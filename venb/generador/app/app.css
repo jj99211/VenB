@@ -75,3 +75,4 @@ footer#pie a { color:var(--gris); }
 /* ruta con imágenes del mapa sin descargar */
 .falta { display: block; color: #9a3b00; font-size: .85rem; margin-top: 2px; }
 button.enlace { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; font: inherit; cursor: pointer; }
+#seg-datos .mal { color:var(--mal); }

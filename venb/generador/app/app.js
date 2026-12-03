@@ -497,6 +497,11 @@ function pintarSeguimiento(texto) {
     el.innerHTML = `<span><b>${kmTxt(D.total_km)}</b> km</span><span><b>+${mTxt(subTot)}</b> m</span><span><small>Pulsa «Dónde estoy»</small></span>`;
     return;
   }
+  if (ultimo && ultimo.min > 500) {        // lejos del track: los km «hechos» serían los del punto más cercano y confunden
+    const d = ultimo.min < 1000 ? Math.round(ultimo.min) + " m" : kmTxt(ultimo.min / 1000) + " km";
+    el.innerHTML = `<span class="mal">Estás a <b>${d}</b> del track</span><span><small>punto más cercano: km ${kmTxt(ultimoKm)}</small></span>`;
+    return;
+  }
   const hecho = Math.min(subTot, subidaHecha(ultimoKm)), alt = interp(KM_TR, ELE_TR, ultimoKm);
   el.innerHTML = `<span><b>${kmTxt(ultimoKm)}</b> km <small>hechos</small></span><span><b>${kmTxt(Math.max(0, D.total_km - ultimoKm))}</b> km <small>faltan</small></span>`
     + `<span><b>${mTxt(alt)}</b> m <small>altitud</small></span>`
