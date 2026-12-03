@@ -310,6 +310,8 @@ En ruta:
 
 **Para los participantes de una prueba**, la página de descargas de VenB tiene una hoja de una página para imprimir o repartir, «Llevar una ruta al móvil» (`Llevar_al_movil_VenB.pdf`), con estos pasos y el código QR de la aplicación.
 
+**Cerrar la aplicación.** Pulsa «atrás» desde Mis rutas o ciérrala como cualquier otra aplicación. Abierta no gasta batería: el GPS solo se usa cuando pulsas **📍 Dónde estoy** o con **Seguirme**.
+
 **Grabar el recorrido.** VenB en ruta no graba el track: una página web no puede seguir el GPS con la pantalla apagada. Para grabar, usa tu ciclocomputador o una aplicación libre como **OpenTracks** (Android, solo graba) u **OsmAnd** (Android e iPhone, también navega con el GPX con waypoints). En las dos, da permiso de ubicación **«Permitir siempre»** y quita el ahorro de batería para la aplicación, o el sistema la cerrará con la pantalla apagada.<span class="solo-venb"> El track grabado se pasa luego a VenB con **Análisis > Importar**.</span>
 
 ### Perfiles de puertos
