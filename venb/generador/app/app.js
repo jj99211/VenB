@@ -626,6 +626,8 @@ document.addEventListener("visibilitychange", () => {
   else if (quiereSeguir && D) empezarSeguir();
 });
 
+window.VENB_OK = true;      // index.html avisa si no se llega aquí
+
 // ---------- arranque: ?ruta=carpeta (de esta web), ?url=… (web de un promotor) o ?compartido=1 (archivo compartido)
 (async () => {
   await pintarLista();

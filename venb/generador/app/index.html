@@ -10,6 +10,34 @@
 <link rel="apple-touch-icon" href="icono-192.png">
 <link rel="stylesheet" href="leaflet.css">
 <link rel="stylesheet" href="app.css">
+<script>
+// Si la aplicación no arranca (p. ej. ficheros de dos versiones mezclados en la memoria del navegador), lo dice y
+// ofrece reiniciarla: borra solo la copia de la aplicación; las rutas guardadas y sus mapas se conservan.
+(function () {
+  var errores = [];
+  function aviso() {
+    if (document.getElementById("fallo-app") || !document.body) return;
+    var d = document.createElement("div");
+    d.id = "fallo-app";
+    d.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:99999;background:#fdecea;border-bottom:2px solid #c0392b;padding:12px 14px;font:16px/1.4 system-ui,sans-serif;color:#222";
+    d.innerHTML = "<b>La aplicación no ha arrancado bien.</b> Pulsa <b>Reiniciar la aplicación</b> (tus rutas guardadas no se borran)."
+      + "<br><button type=\"button\" style=\"margin:8px 0;padding:8px 14px;font-size:16px\">Reiniciar la aplicación</button>"
+      + "<br><small style=\"color:#666\"></small>";
+    d.querySelector("small").textContent = errores.join(" · ").slice(0, 300);
+    d.querySelector("button").onclick = reiniciar;
+    document.body.appendChild(d);
+  }
+  function reiniciar() {
+    var p = [];
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations)
+      p.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+    if (window.caches) p.push(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf("venb-app-") === 0; }).map(function (k) { return caches.delete(k); })); }));
+    Promise.all(p).catch(function () {}).then(function () { location.replace(location.pathname + "?r=" + Date.now()); });
+  }
+  window.addEventListener("error", function (e) { errores.push((e.message || "error") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : "")); aviso(); });
+  window.addEventListener("load", function () { setTimeout(function () { if (!window.VENB_OK) { errores.push("no arrancó"); aviso(); } }, 3000); });
+})();
+</script>
 <script src="leaflet.js"></script>
 </head>
 <body>
