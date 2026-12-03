@@ -24,7 +24,7 @@
  "plan_mapa_base": "ign_mtn",
  "plan_web_base": "",
  "plan_parada_min": 20,
- "plan_salidas": ["tabla", "infografia", "alballut", "personal", "tronos", "web"],
+ "plan_salidas": ["tabla", "infografia", "web"],
  "piezas": ["Cubiertas", "Pastillas o zapatas", "Cables de freno", "Cables de cambio", "Cassette", "Cadena"],
  "km_enlace_garmin": 7,
  "km_aviso_prueba": 190,

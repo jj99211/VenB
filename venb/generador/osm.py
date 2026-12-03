@@ -286,7 +286,8 @@ def extension_km(track):
     return float(max((lat.max() - lat.min()) * 111, (lon.max() - lon.min()) * 111 * np.cos(np.radians(lat.mean()))))
 
 
-def elementos(track, bbox, radio_rios_km=15, radio_cimas_km=20, radio_embalses_km=15, radio_sierras_km=25, servicios=False):
+def elementos(track, bbox, radio_rios_km=15, radio_cimas_km=20, radio_embalses_km=15, radio_sierras_km=25, servicios=False,
+              ilustrados=True):
     """Descarga ríos, sierras, cimas, puertos, embalses, regiones, comarcas y pueblos cercanos (con castillo o no).
 
     En España se cruzan las sierras y los puertos con el Nomenclátor del IGN: la posición oficial manda
@@ -295,6 +296,8 @@ def elementos(track, bbox, radio_rios_km=15, radio_cimas_km=20, radio_embalses_k
     Con servicios, también fuentes, bares, tiendas y gasolineras junto al track (ver servicios_cerca).
     Devuelve un diccionario con listas; "fuente_nombres" es "ign" u "osm". Cada parte se descarga por separado:
     si el servidor falla en una, las demás se conservan y "fallos" dice lo que falta (con "motivo_fallo").
+    Sin ilustrados (solo la infografía), no se piden pueblos, castillos, ciudades ni aldeas, que solo dibujan los
+    mapas ilustrados; los cascos urbanos, solo si hay servicios (los usan para filtrarlos).
     """
     s, o, n, e = bbox
     caja = f"{s:.4f},{o:.4f},{n:.4f},{e:.4f}"
@@ -313,9 +316,11 @@ def elementos(track, bbox, radio_rios_km=15, radio_cimas_km=20, radio_embalses_k
     res = {"rios": {}, "sierras": [], "cimas": [], "puertos": [], "regiones": [],
            "embalses": [], "comarcas": comarcas(bbox), "pueblos": [], "aldeas": [], "cascos": [], "servicios": [],
            "fuente_nombres": "osm", "fallos": [], "extensa": extensa}
+    con_cascos = not extensa and (ilustrados or servicios)
     _descargar_zonas([(celdas_anchas, [F_RIOS, F_CIMAS, F_EMBALSES]),
-                      (celdas_ruta, [F_PUERTOS, F_CASTILLOS, F_PUEBLOS, F_CIUDADES]
-                       + ([] if extensa else [F_CASCOS, F_ALDEAS]) + ([F_SERVICIOS] if servicios else []))])
+                      (celdas_ruta, [F_PUERTOS] + ([F_CASTILLOS, F_PUEBLOS, F_CIUDADES] if ilustrados else [])
+                       + ([F_CASCOS] if con_cascos else []) + ([F_ALDEAS] if ilustrados and not extensa else [])
+                       + ([F_SERVICIOS] if servicios else []))])
 
     def rios_():
         # ríos: tramos con geometría, agrupados por nombre; se quedan los que pasan cerca
@@ -388,7 +393,8 @@ def elementos(track, bbox, radio_rios_km=15, radio_cimas_km=20, radio_embalses_k
             d = cerca.km(*c)
             if d <= 20:
                 res["pueblos"].append({**_item(el, c), "tipo": "city", "castillo": False, "km_ruta": d})
-    _por_partes(res, "pueblos", pueblos_)
+    if ilustrados:
+        _por_partes(res, "pueblos", pueblos_)
 
     def cascos_():
         # cascos urbanos (landuse=residential): los dibujos de pueblos van sobre ellos, no en cualquier hueco
@@ -402,10 +408,11 @@ def elementos(track, bbox, radio_rios_km=15, radio_cimas_km=20, radio_embalses_k
             c = _centro(el)
             if c and cerca.km(*c) <= 3:
                 res["aldeas"].append({**_item(el, c), "km_ruta": cerca.km(*c)})
-    if extensa:
+    if not con_cascos:
         res["cascos"] = None
     else:
         _por_partes(res, "cascos urbanos", cascos_)
+    if ilustrados and not extensa:
         _por_partes(res, "aldeas", aldeas_)
 
     if servicios:

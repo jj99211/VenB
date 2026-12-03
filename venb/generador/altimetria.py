@@ -130,7 +130,13 @@ def leyenda_pendientes(fig, x, y, F, ancho_caja=0.035, familia=None):
     fig.text(x, y, "Pendiente:", fontsize=12 * F, family=familia, color=TINTA, ha="left", va="center")
     x += 0.075
     previo = 0
-    for lim, col in E.COLORES_PENDIENTE_PUERTO:
+    for lim, col in [(None, E.BAJADA_PUERTO)] + E.COLORES_PENDIENTE_PUERTO:
+        if lim is None:         # bajada
+            fig.patches.append(FancyBboxPatch((x, y - 0.006), ancho_caja * 0.35, 0.012, boxstyle="square,pad=0",
+                                              transform=fig.transFigure, fc=col, ec="#555555", lw=0.6, figure=fig))
+            fig.text(x + ancho_caja * 0.42, y, "Bajada", fontsize=11 * F, family=familia, color=TINTA, ha="left", va="center")
+            x += ancho_caja + 0.03
+            continue
         etiqueta = f"{previo}–{lim} %" if lim < 100 else f"{previo} % o más"
         fig.patches.append(FancyBboxPatch((x, y - 0.006), ancho_caja * 0.35, 0.012, boxstyle="square,pad=0",
                                           transform=fig.transFigure, fc=col, ec="#555555", lw=0.6, figure=fig))

@@ -1360,13 +1360,14 @@ def _generar(d):
         exportar_excel(plan, proyecto.salida_dir / 'tabla_tiempos.xlsx')
     osm = None
     aviso_mapas = None
-    if 'infografia' in p['salidas'] or estilos or (ficha is not None and ficha.get('mapa') in ('alballut', 'personal', 'tronos')):
+    ilustrados = bool(estilos) or (ficha is not None and ficha.get('mapa') in ('alballut', 'personal', 'tronos'))
+    if 'infografia' in p['salidas'] or ilustrados:
         from generador.osm import elementos
         tr = plan.track
         print('Datos geográficos: IGN y OpenStreetMap (la primera vez en una zona nueva puede tardar varios minutos)…', flush=True)
         try:
             osm = elementos(tr, (tr.lat.min() - 0.4, tr.lon.min() - 0.6, tr.lat.max() + 0.4, tr.lon.max() + 0.6),
-                            servicios=p.get('servicios', True))
+                            servicios=p.get('servicios', True), ilustrados=ilustrados)
             if osm.get('fallos'):
                 aviso_mapas = _aviso_mapas(osm['fallos'], osm.get('motivo_fallo'))
         except Exception as ex:

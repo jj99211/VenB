@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
 {% block titulo %}VenB: puertos de {{ e.nombre or 'la ruta' }}{% endblock %}
 {% block cuerpo %}
-<p><a href="{{ url_for('puertos') }}">← Perfiles de puertos</a></p>
-<h1>{{ e.nombre or 'Ruta' }}</h1>
+<div class="titulo-pagina"><h1>{{ e.nombre or 'Ruta' }}</h1>
+  <div class="botones-nav">{% if plan %}<a class="boton-nav" href="{{ url_for('plan_ver', pid=plan) }}">← Volver a la ruta</a>{% endif %}<a class="boton-nav" href="{{ url_for('puertos') }}">⛰ Perfiles de puertos</a><a class="boton-nav" href="{{ url_for('planificador') }}">Volver al listado de rutas</a></div></div>
 {% if a %}<p class="suave">{{ a.total_km|n }} km · +{{ a.total_asc|n }} m · altitudes: {{ a.fuente_altitud }}</p>{% endif %}
 <script type="application/json" id="datos-puertos">{{ {'a': a, 'puertos': puertos, 'fase': e.fase, 'tipos': tipos, 'urlEstado': url_for('puertos_estado', aid=e.id), 'urlGuardar': url_for('puertos_guardar', aid=e.id), 'urlGenerar': url_for('puertos_generar', aid=e.id), 'urlDetener': url_for('puertos_detener', aid=e.id), 'urlTramo': url_for('puertos_tramo', aid=e.id), 'urlProponer': url_for('puertos_proponer', aid=e.id), 'urlTrazado': url_for('puertos_trazado', aid=e.id)}|tojson }}</script>
 

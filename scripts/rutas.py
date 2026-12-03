@@ -76,6 +76,25 @@ def _mover_calendario():
 _mover_calendario()
 
 
+def _salidas_ligeras():
+    """Hasta la 4.00, todos los mapas venían marcados al generar; desde la 4.01, solo la tabla, la infografía y la
+    página interactiva (los mapas ilustrados descargan mucho de OpenStreetMap). Si el usuario tenía guardada la
+    selección antigua completa (al guardar Ajustes se guarda aunque no la cambie), pasa a la nueva. Una sola vez."""
+    if not os.path.exists(AJUSTES):
+        return
+    try:
+        with open(AJUSTES, encoding='utf-8') as f:
+            propios = json.load(f)
+    except (OSError, ValueError):
+        return
+    if propios.get('_salidas_401'):
+        return
+    cambios = {'_salidas_401': True}
+    if set(propios.get('plan_salidas') or []) == {'tabla', 'infografia', 'alballut', 'personal', 'tronos', 'web'}:
+        cambios['plan_salidas'] = ['tabla', 'infografia', 'web']
+    guardar_ajustes(cambios)
+
+
 def ajustes():
     """Valores por defecto del programa, con los del usuario por encima."""
     with open(PREDETERMINADOS, encoding='utf-8') as f:
@@ -115,6 +134,12 @@ def quitar_ajustes(claves):
     with open(AJUSTES + '.tmp', 'w', encoding='utf-8') as f:
         json.dump(propios, f, ensure_ascii=False, indent=1)
     os.replace(AJUSTES + '.tmp', AJUSTES)
+
+
+try:
+    _salidas_ligeras()
+except OSError:
+    pass
 
 
 def ruta_garmin():

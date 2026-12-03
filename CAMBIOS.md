@@ -2,6 +2,15 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.01
+
+- **Generar más rápido con conexión lenta:** al generar, van marcadas por defecto la tabla de tiempos, la infografía y la página interactiva; los mapas ilustrados (Al-Ballut, personal y «Juego de Tronos») van desmarcados, en su propio grupo, porque descargan muchos más datos de OpenStreetMap y con una conexión lenta o el servidor saturado salían incompletos. Sin mapas ilustrados, VenB ya no pide a OpenStreetMap pueblos, castillos, ciudades ni aldeas, que solo usan esos mapas: la infografía sola se genera mucho antes en una zona nueva. Si tenías guardada en Ajustes la selección antigua (todo marcado), pasa a la nueva; las rutas que ya tenías conservan lo que marcaste.
+- **Casillas de Generar ordenadas:** documentos y mapas ilustrados en filas alineadas, y las opciones de los mapas (rotular localidades, colorear por pendiente, servicios) en su propio recuadro.
+- **Navegación entre rutas y puertos:** botones junto al título: en el Planificador, **Ver perfiles de puertos de rutas analizadas**; en Perfiles de puertos, **Volver al listado de rutas**; en los puertos de una ruta, **Volver a la ruta**, **Perfiles de puertos** y **Volver al listado de rutas** (antes solo había un enlace a Perfiles de puertos); en una ruta, **Perfiles de puertos de esta ruta** y **Volver al listado de rutas**.
+- **Bajadas en verde:** los tramos en bajada salían del mismo amarillo que los de 0–2 % y no se distinguían. Ahora van en verde, con «Bajada» en la leyenda: en las rutas del Planificador (perfil de la infografía, track coloreado por pendiente y perfil de la página interactiva) y en los Perfiles de puertos (perfil, ficha, mapa del puerto, página interactiva y Perfil 3D, que antes las ponía en gris).
+- **📱 Llevar al móvil:** recuerda que, si mandas la ruta a otra persona, le envíes también el enlace de la aplicación (sin ella, el archivo no se abre).
+- **VenB en ruta:** hora de salida con desplegables (DD/MM/AAAA HH:MM); lejos del track (más de 500 m), dice la distancia al track en lugar de los km y no da adelanto ni retraso; avisa si la salida guardada es de otro día y cuando la ruta pasa varias veces por el mismo sitio; se actualiza entera de una vez y, si no arranca, lo dice y ofrece reiniciarla sin borrar las rutas; cómo cerrarla, en «Cómo se usa». (La aplicación vive en la web: estos cambios ya están en el móvil de quien la usa.)
+
 ## 4.00
 
 - **Ficha «versión club» (nuevo):** un cartel A4 de la ruta, inspirado en los de los clubes, con el logotipo del club en blanco y sus colores: número de etapa, hora y fecha, tipo de ruta, km, desnivel, dificultad, tiempo estimado, velocidad media, puertos puntuables (de categoría Especial a 3.ª, con sus puntos si el club los tiene), código QR del track, perfil con los puntos y los puertos, texto de la ruta, mapa con leyenda y flechas de sentido (personal, Al-Ballut, «Juego de Tronos», IGN u OpenStreetMap) y, al pie, bandera (España, comunidades y ciudades autónomas, varios países o la que subas) y un texto grande. Todo lo que no sale del plan es opcional.

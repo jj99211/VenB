@@ -164,7 +164,7 @@ def _escala(cfg):
 
 def _textos_pendiente():
     lims = [0] + [l for l, _ in E.COLORES_PENDIENTE[:-1]]
-    return [f"< {lims[1]} %"] + [f"{a}–{b} %" for a, b in zip(lims[1:-1], lims[2:])] + [f"> {lims[-1]} %"]
+    return ["Bajada", f"0–{lims[1]} %"] + [f"{a}–{b} %" for a, b in zip(lims[1:-1], lims[2:])] + [f"> {lims[-1]} %"]
 
 
 def _ancho_pendiente(fig, F):
@@ -182,7 +182,7 @@ def _dibujar_pendiente(fig, F, W, H, y):
     fig.text(x / W, y, "Pendiente del track:", **kw)
     x += _medir(fig, "Pendiente del track:", 11 * F, "regular")[0] + 10 * F
     lado = 11 * F * PT * 0.8
-    for (_, c), t in zip(E.COLORES_PENDIENTE, _textos_pendiente()):
+    for c, t in zip([E.COLOR_BAJADA] + [c for _, c in E.COLORES_PENDIENTE], _textos_pendiente()):
         fig.patches.append(Rectangle((x / W, y + 2 / H), lado / W, lado / H, transform=fig.transFigure,
                                      figure=fig, fc=c, ec="#5a4a1a", lw=0.6))
         x += lado + 5 * F
@@ -1003,7 +1003,7 @@ def generar(proyecto, plan, osm=None):
         ax.plot(TX[en_panel], TY[en_panel], color="#1b1b1b", lw=(8.5 if cfg.get("track_pendiente") else 8) * F ** 0.5,
                 alpha=0.9 if cfg.get("track_pendiente") else 0.6, solid_capstyle="round", zorder=5)
         if cfg.get("track_pendiente"):
-            # pendiente en el sentido de la ruta, en tramos de ~200 m como el perfil; llano y bajadas, color claro
+            # pendiente en el sentido de la ruta, en tramos de ~200 m como el perfil; bajadas en verde
             km_t, ele_t = np.asarray(tr.km, float), np.asarray(tr.ele, float)
             paso = max(1, int(round(0.2 / max(km_t[1] - km_t[0], 1e-6))))
             idx = np.arange(0, len(km_t), paso)

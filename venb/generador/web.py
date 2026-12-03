@@ -407,7 +407,7 @@ function dibujarPerfil(res) {
   for (let e = BASE; e < techo; e += pasoE)
     s += `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(e)}" y2="${Y(e)}" stroke="#eee"/><text x="${m.l-4}" y="${Y(e)+4}" font-size="19" text-anchor="end" fill="#666">${e}</text>`;
   const pend = PUERTO ? __PEND_PUERTO__ : __PENDIENTES__;
-  const colorDe = p => { for (const [lim, col] of pend) if (p < lim) return col; return pend[pend.length-1][1]; };
+  const colorDe = p => { if (p < 0) return __BAJADA_PUERTO__; for (const [lim, col] of pend) if (p < lim) return col; return pend[pend.length-1][1]; };
   if (PUERTO) {
     // puerto: bloques de la longitud elegida (1 km, 500 m o 200 m) con su pendiente media, como en la ficha
     const KMS = D.track.map(t => t[3]), ELE = D.track.map(t => t[2]);
@@ -948,7 +948,8 @@ def generar(proyecto, plan):
             .replace("__COLORES__", json.dumps(E.COLORES_DIA))
             .replace("__ICONOS__", json.dumps(E.ICONOS, ensure_ascii=False))
             .replace("__PENDIENTES__", json.dumps(E.COLORES_PENDIENTE))
-            .replace("__PEND_PUERTO__", json.dumps(E.COLORES_PENDIENTE_PUERTO)))
+            .replace("__PEND_PUERTO__", json.dumps(E.COLORES_PENDIENTE_PUERTO))
+            .replace("__BAJADA_PUERTO__", json.dumps(E.BAJADA_PUERTO)))
     ruta = proyecto.salida_dir / "ruta_interactiva.html"
     ruta.write_text(html, encoding="utf-8")
     return ruta

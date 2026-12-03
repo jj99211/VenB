@@ -2,7 +2,8 @@
 {% block titulo %}VenB: Planificador{% endblock %}
 {% block cuerpo %}
 {% if rutas %}{% include '_nueva_version.html' %}{% endif %}
-<h1>Planificador</h1>
+<div class="titulo-pagina"><h1>Planificador</h1>
+  <div class="botones-nav"><a class="boton-nav" href="{{ url_for('puertos') }}">⛰ Ver perfiles de puertos de rutas analizadas</a></div></div>
 <p class="suave">Sube el track y la hoja de ruta de una prueba: VenB calcula a qué hora pasarás por cada punto según la pendiente de cada tramo y tus paradas, y genera la tabla de tiempos, la infografía «Plan de Ruta», los mapas ilustrados y una página interactiva.</p>
 {% if error %}<div class="aviso alto">{{ error }}</div>{% endif %}
 <section class="panel">

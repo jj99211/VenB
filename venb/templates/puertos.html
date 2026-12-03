@@ -1,7 +1,8 @@
 {% extends 'base.html' %}
 {% block titulo %}VenB: Perfiles de puertos{% endblock %}
 {% block cuerpo %}
-<h1>Perfiles de puertos</h1>
+<div class="titulo-pagina"><h1>Perfiles de puertos</h1>
+  <div class="botones-nav"><a class="boton-nav" href="{{ url_for('planificador') }}">← Volver al listado de rutas</a></div></div>
 <p class="suave">A partir de un track, VenB busca las subidas que pueden considerarse puertos de montaña, calcula su <b>Coeficiente de Dificultad</b> y su <b>categoría</b>, y propone puntos de paso de OpenStreetMap (pueblos, puertos, cimas, fuentes, miradores) que puedes cambiar. Con cada puerto que elijas genera una ficha A4 con mapa y perfil detallado, el perfil suelto, los mapas ilustrados, el GPX y una página interactiva.</p>
 {% if error %}<div class="aviso alto">{{ error }}</div>{% endif %}
 <section class="panel">

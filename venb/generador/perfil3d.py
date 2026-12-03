@@ -1,5 +1,5 @@
 """Perfil 3D de un puerto (experimental): el track como una cortina en perspectiva, con la altura de cada punto y el
-color de la pendiente de cada tramo de ~100 m (bajadas en gris), sobre un suelo con cuadrícula.
+color de la pendiente de cada tramo de ~100 m (bajadas en verde), sobre un suelo con cuadrícula.
 
 El ángulo de vista se elige solo: de lado respecto a la dirección general de la subida, girando hasta ±40° para que la
 cortina se tape lo menos posible (herraduras); la exageración vertical también es automática y se indica en la hoja.
@@ -17,7 +17,6 @@ from . import estilo as E  # noqa: E402
 from .altimetria import SUAVE, TINTA, _cabecera, _pie, leyenda_pendientes, num  # noqa: E402
 
 ELEVACION = np.radians(34)          # inclinación de la cámara sobre el horizonte
-GRIS_BAJADA = "#b9b9b9"
 PASO_M = 100                        # longitud de cada tramo coloreado
 PUNTOS_VISIBILIDAD = 260            # tramos con los que se estima lo que se tapa
 
@@ -106,9 +105,7 @@ def _desde(angulo):
 
 
 def _color(pend):
-    if pend < 0:
-        return GRIS_BAJADA
-    return E.color_pendiente_puerto(pend)
+    return E.color_pendiente_puerto(pend)       # bajadas en verde (E.BAJADA_PUERTO)
 
 
 def _oscurecer(c, t):
@@ -208,7 +205,7 @@ def generar(puerto, sub, puntos, nombre, subtitulo, ruta_base, marca=None):
     ax = fig.add_axes([0.03, 0.11, 0.94, 0.66])
     exag, desde, _ = dibujar(ax, sub, puntos, F)
     leyenda_pendientes(fig, 0.04, 0.062, F * 0.9, ancho_caja=0.055)
-    fig.text(0.96, 0.098, f"Bajadas en gris · visto desde {desde} · altura exagerada ×{num(exag, 1) if exag % 1 else num(exag)} · "
+    fig.text(0.96, 0.098, f"Visto desde {desde} · altura exagerada ×{num(exag, 1) if exag % 1 else num(exag)} · "
              "perfil 3D experimental", fontsize=11 * F * 0.9, family=E.SANS, color=SUAVE, ha="right", va="center")
     _pie(fig, F * 0.95, 0.008, marca_texto=(marca or {}).get("texto_pie", ""))
     rutas = [f"{ruta_base}.png", f"{ruta_base}.pdf"]

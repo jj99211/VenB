@@ -1498,7 +1498,13 @@ def _analisis_puertos(aid):
 def puertos_ver(aid):
     e = _analisis_puertos(aid)
     a, ps, par = PU.datos(aid)
-    return render_template('puerto.html', e=e, a=a, puertos=ps, par=par, documentos=PU.documentos(aid), tipos=PU.TIPOS_MENU,
+    plan = e.get('plan')
+    if plan:
+        try:
+            PL.estado(plan)
+        except Exception:
+            plan = None
+    return render_template('puerto.html', e=e, a=a, plan=plan, puertos=ps, par=par, documentos=PU.documentos(aid), tipos=PU.TIPOS_MENU,
                            salidas=PU.SALIDAS, estilos=PU.ESTILOS_FICHA, paletas=PL.PALETAS, clubes=CL.lista(), tramos=PU.TRAMOS)
 
 

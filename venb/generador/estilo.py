@@ -115,7 +115,14 @@ COLORES_PENDIENTE_PUERTO = [(2, "#f3e48a"), (4, "#f2c14e"), (6, "#ee8f35"), (8, 
                             (12, "#741313"), (15, "#4a0c0c"), (999, "#1e0505")]
 
 
+# tramos en bajada, en rutas y puertos (antes, del mismo amarillo que el 0–2 %)
+COLOR_BAJADA = "#7cbf73"
+BAJADA_PUERTO = COLOR_BAJADA
+
+
 def color_pendiente_puerto(pct):
+    if pct < 0:
+        return BAJADA_PUERTO
     for lim, c in COLORES_PENDIENTE_PUERTO:
         if pct < lim:
             return c
@@ -127,6 +134,8 @@ def color_dia(i):
 
 
 def color_pendiente(pct):
+    if pct < 0:
+        return COLOR_BAJADA
     for lim, c in COLORES_PENDIENTE:
         if pct < lim:
             return c

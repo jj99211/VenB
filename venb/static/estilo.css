@@ -73,6 +73,15 @@ input,select,button { font:inherit; padding:6px 8px; border:1px solid var(--bord
 input[readonly] { background:var(--fondo, #eee); color:var(--suave, #666); cursor:not-allowed; }
 button { background:var(--rojo); color:#fff; border-color:var(--rojo); cursor:pointer; }
 button.discreto { background:transparent; color:var(--enlace); border-color:var(--borde); padding:2px 8px; font-size:.85rem; }
+.titulo-pagina { display:flex; align-items:center; justify-content:space-between; gap:10px 16px; flex-wrap:wrap; margin:0 0 12px; }
+.titulo-pagina h1 { margin:0; }
+.titulo-pagina .botones-nav { display:flex; gap:8px; flex-wrap:wrap; }
+a.boton-nav { display:inline-block; padding:6px 12px; border:1px solid var(--enlace); border-radius:5px; font-weight:600; text-decoration:none; white-space:nowrap; }
+a.boton-nav:hover { background:var(--bajo); }
+fieldset.grupo-casillas { display:block; }
+.rejilla-casillas { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:6px 18px; align-items:start; }
+.grupo-casillas .subgrupo { margin:12px 0 6px; padding-top:8px; border-top:1px solid var(--borde); font-weight:600; font-size:.92rem; }
+.grupo-casillas .subgrupo .suave { font-weight:normal; }
 a.boton-enlace { display:inline-block; border:1px solid var(--borde); border-radius:5px; padding:2px 8px; font-size:.85rem; white-space:nowrap; text-decoration:none; }
 table.ejemplo { width:auto; } table.ejemplo td, table.ejemplo th { padding:3px 12px; }
 .etiqueta { font-size:.75rem; padding:1px 7px; border-radius:10px; background:var(--bajo); white-space:nowrap; }
