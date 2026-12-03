@@ -29,6 +29,7 @@ function meta() { try { return JSON.parse(localStorage.getItem(META)) || { rutas
 function guardarMeta(m) { localStorage.setItem(META, JSON.stringify(m)); }
 const mb = b => (b / 1048576).toFixed(b < 10485760 ? 1 : 0).replace(".", ",") + " MB";
 const hhmm = d => d.toTimeString().slice(0, 5);
+const fechaTxt = d => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()} ${hhmm(d)}`;
 function dur(min, signo) {
   const neg = min < 0; min = Math.round(Math.abs(min));
   return (neg ? "−" : signo ? "+" : "") + Math.floor(min / 60) + ":" + String(min % 60).padStart(2, "0");
@@ -414,7 +415,7 @@ async function abrirRuta(id, apilar = true) {
   prepararPerfil();
   $("pantalla-lista").hidden = true; $("pie").hidden = true; $("pantalla-ruta").hidden = false; $("hoja").hidden = true;
   if (apilar) history.pushState({ ruta: id }, "", "?ruta=" + encodeURIComponent(id));
-  $("salida").value = rm && rm.salida ? aLocal(new Date(rm.salida)) : "";
+  ponerSalida(rm && rm.salida ? aLocal(new Date(rm.salida)) : "");
   $("seg-nombre").textContent = D.nombre;
   const logo = D.promotor && D.promotor.logo;
   $("seg-logo").hidden = !logo; if (logo) $("seg-logo").src = logo;
@@ -451,6 +452,32 @@ window.addEventListener("popstate", e => {
   if (s.ruta && s.ruta === rutaId) { $("hoja").hidden = !s.hoja; if (s.hoja) pintarPlan(); return; }
   if (s.ruta) abrirRuta(s.ruta, false); else if (D) cerrarRuta();
 });
+// hora de salida en desplegables DD/MM/AAAA HH:MM (el campo de fecha del móvil usa el formato de su idioma)
+const SAL = ["s-dia", "s-mes", "s-anio", "s-h", "s-m"];
+function opciones(sel, desde, hasta, paso, actual) {
+  const z = n => String(n).padStart(2, "0"), v = [];
+  for (let n = desde; n <= hasta; n += paso) v.push(n);
+  if (actual != null && !v.includes(actual)) { v.push(actual); v.sort((a, b) => a - b); }
+  sel.innerHTML = `<option value="">--</option>` + v.map(n => `<option value="${n}">${sel.id === "s-anio" ? n : z(n)}</option>`).join("");
+}
+function ponerSalida(valor) {           // valor: "AAAA-MM-DDTHH:MM" o ""
+  $("salida").value = valor || "";
+  const d = valor ? new Date(valor) : null, anio = new Date().getFullYear();
+  opciones($("s-dia"), 1, 31, 1, null); opciones($("s-mes"), 1, 12, 1, null);
+  opciones($("s-anio"), Math.min(anio - 1, d ? d.getFullYear() : anio), Math.max(anio + 1, d ? d.getFullYear() : anio), 1, null);
+  opciones($("s-h"), 0, 23, 1, null); opciones($("s-m"), 0, 55, 5, d ? d.getMinutes() : null);
+  const vals = d ? [d.getDate(), d.getMonth() + 1, d.getFullYear(), d.getHours(), d.getMinutes()] : ["", "", "", "", ""];
+  SAL.forEach((id, i) => { $(id).value = String(vals[i]); });
+}
+function leerSalida() {
+  const v = SAL.map(id => $(id).value);
+  if (v.some(x => x === "")) return "";
+  const [dd, mm, aa, h, mi] = v.map(Number), d = new Date(aa, mm - 1, dd, h, mi);
+  return d.getDate() === dd ? aLocal(d) : "";       // 31/02 no existe
+}
+SAL.forEach(id => { $(id).onchange = () => { const v = leerSalida(); if (v || SAL.every(i => $(i).value === "")) { $("salida").value = v; $("salida").onchange(); } }; });
+$("s-ahora").onclick = () => { const d = new Date(); d.setMinutes(Math.round(d.getMinutes() / 5) * 5, 0, 0); ponerSalida(aLocal(d)); $("salida").onchange(); };
+$("s-quitar").onclick = () => { ponerSalida(""); $("salida").onchange(); };
 $("salida").onchange = () => {
   const m = meta(); if (!m.rutas[rutaId]) return;
   m.rutas[rutaId].salida = $("salida").value ? new Date($("salida").value).toISOString() : null; guardarMeta(m);
@@ -545,7 +572,7 @@ function ubicar(pos, recalcular) {
     if (adelante.length) c = adelante[0];
     else if (salida) c = candidatos.reduce((a, b) => Math.abs(horaEnKm(res, b.km) - ahora) < Math.abs(horaEnKm(res, a.km) - ahora) ? b : a);
   }
-  ultimoKm = c.km; ultimo = { pos, ahora, min, km: c.km, res };
+  ultimoKm = c.km; ultimo = { pos, ahora, min, km: c.km, res, pasos: candidatos.map(x => x.km) };
   const m = meta(); if (m.rutas[rutaId]) { m.rutas[rutaId].ultimoKm = c.km; m.rutas[rutaId].ultimoT = Date.now(); guardarMeta(m); }
   if (yo) capasRuta.removeLayer(yo);
   yo = L.marker([lat, lon], { icon: L.divIcon({ className: "yo", iconSize: [22, 22] }), zIndexOffset: 2000 }).addTo(capasRuta);
@@ -561,7 +588,7 @@ function pintarPlan() {
   if (!ultimo) {
     b.className = "neutro"; b.textContent = "⏱ Plan";
     $("hoja-texto").innerHTML = `<p class="grande">Plan</p><p>Pulsa <b>📍 Dónde estoy</b> para ver en qué punto del plan vas.</p>`
-      + (salida ? `<p class="suave">Salida: ${salida.toLocaleString("es", { dateStyle: "short", timeStyle: "short" })}</p>` : `<p class="suave">Pon la <b>hora de salida</b> (abajo) para saber si vas adelantado o retrasado.</p>`);
+      + (salida ? `<p class="suave">Salida: ${fechaTxt(salida)}</p>` : `<p class="suave">Pon la <b>hora de salida</b> (abajo) para saber si vas adelantado o retrasado.</p>`);
     return;
   }
   const { ahora, min, km, res, pos } = ultimo;
@@ -572,6 +599,16 @@ function pintarPlan() {
   const margen = ctrl ? (ctrl.cierre - llegaA(ctrl)) / 60e3 : null;
   let h = "";
   if (min > 60) h += `<p class="${min > 500 ? "mal" : "suave"}">Estás a ${min < 1000 ? Math.round(min) + " m" : kmTxt(min / 1000) + " km"} del track.</p>`;
+  if (salida && Math.abs(ahora - salida) > 2 * 864e5)
+    h += `<p class="suave">La hora de salida guardada es del <b>${fechaTxt(salida)}</b>. Si sales otro día, cámbiala abajo.</p>`;
+  if (min <= 500 && ultimo.pasos && ultimo.pasos.length > 1)
+    h += `<p class="suave">La ruta pasa ${ultimo.pasos.length === 2 ? "dos" : ultimo.pasos.length} veces por aquí (km ${ultimo.pasos.map(kmTxt).slice(0, -1).join(", ")} y ${kmTxt(ultimo.pasos[ultimo.pasos.length - 1])}). Se toma el km ${kmTxt(km)}, el que cuadra con ${salida ? "la hora de salida" : "tu última posición"}.</p>`;
+  if (min > 500) {        // lejos del track: el adelanto o el retraso no tienen sentido (se medirían en el punto más cercano)
+    h += `<p>El adelanto o el retraso sobre el plan se calculan cuando estés en la ruta.</p>`;
+    b.className = "neutro"; b.textContent = "⏱ Plan";
+    $("hoja-texto").innerHTML = h;
+    return;
+  }
   if (salida) {
     const txt = Math.abs(delta) < 2 ? "Vas justo como el plan" : delta < 0 ? `${dur(-delta)} de adelanto` : `${dur(delta)} de retraso`;
     const malo = margen != null ? margen < -TOLERANCIA : delta > TOLERANCIA;
@@ -586,7 +623,7 @@ function pintarPlan() {
   if (sig) h += `<tr><td>Próximo: ${sig.tipo && ICONOS[sig.tipo] ? ICONOS[sig.tipo] + " " : ""}${esc((sig.control ? sig.control + " " : "") + sig.nombre)}<br><span class="suave">en ${kmTxt(sig.km - km)} km</span></td>`
     + (salida ? `<td>${hhmm(llegaA(sig))}<br><span class="suave">(en ${dur((llegaA(sig) - ahora) / 60e3)} h)</span></td></tr>` : `<td>${dur((sig.llegada - previsto) / 60e3)} h</td></tr>`);
   if (ctrl) h += `<tr><td>Cierre de ${esc(ctrl.control + " " + ctrl.nombre)}: ${hhmm(ctrl.cierre)}</td><td class="${margen < -TOLERANCIA ? "mal" : "bien"}">margen ${dur(margen, true)} h</td></tr>`;
-  if (sig !== fin) h += `<tr><td>Final (${kmTxt(D.total_km - km)} km)</td><td>${salida ? hhmm(llegaA(fin)) : dur((fin.llegada - previsto) / 60e3) + " h"}</td></tr>`;
+  if (sig !== fin) h += `<tr><td>Final (${kmTxt(Math.max(0, D.total_km - km))} km)</td><td>${salida ? hhmm(llegaA(fin)) : dur((fin.llegada - previsto) / 60e3) + " h"}</td></tr>`;
   h += `</table><p class="suave">Posición: ±${Math.round(pos.coords.accuracy)} m · ${hhmm(ahora)}</p>`;
   $("hoja-texto").innerHTML = h;
 }

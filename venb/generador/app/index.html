@@ -83,7 +83,11 @@
     <div id="hoja-texto"></div>
     <div id="opciones">
       <label class="casilla"><input type="checkbox" id="seguirme"> <span>Seguirme<small>actualiza tu posición cada pocos segundos mientras la pantalla esté encendida</small></span></label>
-      <label id="lbl-salida">Hora de salida <input type="datetime-local" id="salida"></label>
+      <div id="lbl-salida"><span>Hora de salida</span>
+        <span class="fecha-salida"><select id="s-dia" aria-label="Día"></select>/<select id="s-mes" aria-label="Mes"></select>/<select id="s-anio" aria-label="Año"></select>
+        <select id="s-h" aria-label="Hora"></select>:<select id="s-m" aria-label="Minutos"></select></span>
+        <span class="botones-salida"><button type="button" class="boton discreto" id="s-ahora">Ahora</button> <button type="button" class="boton discreto" id="s-quitar">Quitar</button></span>
+        <input type="hidden" id="salida"></div>
       <p class="suave">Tu posición se calcula en el móvil y no se envía a ningún sitio.</p>
     </div>
   </div>

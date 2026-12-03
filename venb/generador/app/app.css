@@ -76,3 +76,5 @@ footer#pie a { color:var(--gris); }
 .falta { display: block; color: #9a3b00; font-size: .85rem; margin-top: 2px; }
 button.enlace { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; font: inherit; cursor: pointer; }
 #seg-datos .mal { color:var(--mal); }
+#lbl-salida { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin:10px 0; }
+#lbl-salida select { font-size:1rem; padding:4px 2px; }
