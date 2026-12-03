@@ -1,0 +1,41 @@
+// VenB en ruta: la aplicación, las rutas guardadas y su mapa funcionan sin conexión.
+// Arranque: siempre lo guardado primero (con mala cobertura no se queda esperando a la red); la versión nueva se
+// descarga detrás y se usa la vez siguiente. VERSION cambia con cada versión de VenB.
+const VERSION = "venb-app-__VERSION__";
+const APP = ["./", "index.html", "app.js", "app.css", "leaflet.js", "leaflet.css", "manifest.json", "icono-192.png", "icono-512.png"];
+const COMPARTIDO = "venb-compartido";
+self.addEventListener("install", e => {
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(APP)).then(() => self.skipWaiting()));
+});
+self.addEventListener("activate", e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("venb-app-") && k !== VERSION).map(k => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+// lo guardado al momento y, detrás, la copia de la red (si llega) para la próxima vez
+function guardadoPrimero(e, req, clave) {
+  const red = fetch(req).then(r => { if (r.ok) { const c = r.clone(); caches.open(VERSION).then(k => k.put(clave || req, c)); } return r; });
+  e.waitUntil(red.catch(() => {}));
+  return caches.match(clave || req, { ignoreSearch: true }).then(g => g || red);
+}
+self.addEventListener("fetch", e => {
+  const req = e.request;
+  const url = new URL(req.url);
+  const raiz = new URL("./", self.location.href).pathname;
+  const propia = url.origin === self.location.origin && url.pathname.startsWith(raiz);
+  // «Compartir» con VenB en ruta (Android): el archivo de la ruta se deja aquí y la aplicación lo recoge
+  if (req.method === "POST" && propia && url.pathname.endsWith("/compartir")) {
+    e.respondWith((async () => {
+      try {
+        const f = (await req.formData()).get("ruta");
+        if (f) await (await caches.open(COMPARTIDO)).put("compartido.json", new Response(await f.text(), { headers: { "Content-Type": "application/json" } }));
+      } catch (err) {}
+      return Response.redirect(raiz + "?compartido=1", 303);
+    })());
+    return;
+  }
+  if (req.method !== "GET") return;
+  if (req.mode === "navigate" && propia) { e.respondWith(guardadoPrimero(e, req, "index.html")); return; }
+  if (propia && !url.pathname.endsWith("/rutas.json")) { e.respondWith(guardadoPrimero(e, req)); return; }
+  // teselas del mapa: lo guardado primero (sin conexión), si no, la red
+  if (/\.(png|jpe?g)$/.test(url.pathname)) e.respondWith(caches.match(req).then(r => r || fetch(req)));
+});

@@ -10,7 +10,7 @@ PLANTILLA = r"""<!doctype html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>__TITULO__</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -43,8 +43,11 @@ PLANTILLA = r"""<!doctype html>
   .dato span { font-size:14px; color:var(--gris); }
   .dato.ancho { min-width:0; }
   .acciones { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
+  .acciones[hidden] { display:none; }
+  #acciones-sup:not([hidden]) + #acciones { margin-top:10px; }
   .boton { display:inline-flex; align-items:center; gap:8px; padding:9px 18px; border-radius:8px; font:600 17px/1.2 system-ui, sans-serif;
            text-decoration:none; cursor:pointer; border:2px solid var(--acento); }
+  .boton[hidden] { display:none; }
   .boton.principal { background:var(--acento); color:#fff; }
   .boton.principal:hover { background:#234a85; border-color:#234a85; }
   .boton.secundario { background:#fff; color:var(--acento); }
@@ -107,6 +110,47 @@ PLANTILLA = r"""<!doctype html>
   .leaflet-bar a { width:44px !important; height:44px !important; line-height:44px !important; font-size:28px !important; }
   .leaflet-popup-content { margin:0; } .leaflet-popup-content-wrapper { padding:0; border-radius:0; overflow:hidden; }
   footer { color:var(--gris); font-size:15px; padding:0 20px 16px; }
+  /* Vista grande (móvil): solo el mapa o solo el perfil, a toda la ventana, con botones grandes abajo. Capa fija, no
+     la API de pantalla completa (no va en el iPhone ni dentro de un iframe); «atrás» del móvil la cierra */
+  #vista { position:fixed; inset:0; z-index:5000; background:#fff; display:flex; flex-direction:column; }
+  #vista[hidden] { display:none; }
+  #vista-cuerpo { flex:1; min-height:0; position:relative; }
+  #vista-cuerpo #mapa { height:100% !important; min-height:0; border:0; border-radius:0; }
+  #vista-cuerpo #perfil { margin:0; border:0; border-radius:0; }
+  #vista-barra { display:flex; gap:8px; padding:8px; padding-bottom:calc(8px + env(safe-area-inset-bottom)); background:#1f2328; }
+  #vista-barra button { flex:1; min-height:56px; font:600 18px/1.1 system-ui, sans-serif; border:0; border-radius:10px;
+                        background:#fff; color:#1f2328; cursor:pointer; }
+  #vista-barra button.volver { background:var(--acento); color:#fff; }
+  #vista-barra button[hidden] { display:none; }
+  body.con-vista { overflow:hidden; }
+  dialog#movil { max-width:420px; border:1px solid #ccc; border-radius:12px; padding:18px 20px; text-align:center; }
+  dialog#movil svg { width:240px; height:240px; }
+  dialog#movil p { margin:8px 0; }
+  dialog#movil .url { font-size:13px; color:var(--gris); word-break:break-all; }
+  .segmentos[hidden] { display:none; }
+  .segmentos { display:inline-flex; align-items:center; gap:0; font-size:15px; }
+  .segmentos button { border:1px solid var(--acento); background:#fff; color:var(--acento); padding:5px 10px; font:inherit; cursor:pointer; margin-left:-1px; }
+  .segmentos button:first-of-type { border-radius:6px 0 0 6px; margin-left:8px; } .segmentos button:last-of-type { border-radius:0 6px 6px 0; }
+  .segmentos button.activo { background:var(--acento); color:#fff; }
+  dialog#movil .nota-movil { font-size:14px; color:var(--gris); }
+  /* «Imprimir mi versión»: A4 con la cabecera, el mapa, el perfil y la tabla con los tiempos de la página (con los
+     cambios hechos en ella), sin botones ni ajustes */
+  @media print {
+    @page { size:A4; margin:10mm; }
+    body { background:#fff; font-size:12px; }
+    header { margin:0 0 4mm; padding:0; border:0; box-shadow:none; background:none; }
+    .acciones, .controles, #vista, dialog, .leaflet-control-container, .credito { display:none !important; }
+    main { display:block; padding:0; }
+    #mapa { height:115mm !important; min-height:0; break-inside:avoid; }
+    #perfil { height:55mm !important; break-inside:avoid; }
+    .tabla { max-height:none !important; overflow:visible; border:0; break-before:page; }
+    th { position:static; }
+    td input { border:0; width:auto; }
+    .c2, .c3 { display:none; }
+    footer { padding:0; font-size:10px; }
+    .impreso { display:block !important; }
+  }
+  .impreso { display:none; color:var(--gris); font-size:13px; margin-top:4px; }
 </style>
 </head>
 <body>
@@ -116,8 +160,16 @@ PLANTILLA = r"""<!doctype html>
   <p class="subtitulo" id="subtitulo"></p>
   <div class="datos" id="resumen"></div>
   <div class="dias" id="dias"></div>
+  <p class="impreso" id="impreso"></p>
+  <!-- primera fila: volver a la página de origen y llevar en el móvil (solo si hay alguno); segunda: lo demás -->
+  <div class="acciones" id="acciones-sup" hidden>
+    <button type="button" class="boton secundario" id="llevar" hidden title="Abre la ruta en VenB en ruta, la aplicación para el móvil: consulta dónde estás aunque no tengas cobertura"><span aria-hidden="true">📍</span> Llevar en el móvil</button>
+  </div>
   <div class="acciones" id="acciones">
     <button type="button" class="boton principal" id="descargar-gpx" title="Track con los controles, la salida, la llegada y los demás puntos como waypoints (tipos de Garmin Connect)"><span aria-hidden="true">⬇</span> Descargar GPX con waypoints</button>
+    <button type="button" class="boton secundario" id="ver-grande" title="Solo el mapa (o el perfil) a toda la pantalla: cómodo en el móvil"><span aria-hidden="true">🗺</span> Ver mapa en grande</button>
+    <button type="button" class="boton secundario" id="abrir-pdf" hidden title="La infografía de la ruta en PDF, para imprimirla o guardarla"><span aria-hidden="true">📄</span> Infografía (PDF)</button>
+    <button type="button" class="boton secundario" id="imprimir" title="Mapa, perfil y tabla con tus cambios (hora de salida, paradas…): en el diálogo de impresión, elige «Guardar como PDF» si lo quieres en el móvil o el ordenador"><span aria-hidden="true">🖨</span> Imprimir mi versión</button>
   </div>
   <div class="controles">
     <label>Salida <input type="datetime-local" id="salida"></label>
@@ -126,6 +178,8 @@ PLANTILLA = r"""<!doctype html>
     <label>Mapa base
       <select id="base"><option value="ign_mtn">IGN: topográfico (MTN)</option><option value="ign_base">IGN Base</option><option value="ign_orto">IGN: ortofoto con rótulos</option><option value="topo">OpenTopoMap</option><option value="osm">OpenStreetMap</option></select>
     </label>
+    <span class="segmentos" id="tramos" hidden role="group" aria-label="Longitud de los tramos del perfil">Tramos del perfil
+      <button type="button" data-km="1">1 km</button><button type="button" data-km="0.5">500 m</button><button type="button" data-km="0.2">200 m</button></span>
     <label class="casilla"><input type="checkbox" id="nombres" checked><span>Ver los nombres de los puntos<small>en el mapa y en el perfil; sin marcar, al pasar el ratón por encima</small></span></label>
   </div>
 </header>
@@ -136,6 +190,28 @@ PLANTILLA = r"""<!doctype html>
   </section>
   <section class="tabla"><table id="tabla"></table></section>
 </main>
+<div id="vista" hidden role="dialog" aria-label="Vista grande">
+  <div id="vista-cuerpo"></div>
+  <div id="vista-barra">
+    <button type="button" class="volver" id="vista-volver">✕ Volver</button>
+    <button type="button" id="vista-cambiar">Perfil</button>
+    <button type="button" id="vista-pdf" hidden>📄 PDF</button>
+  </div>
+</div>
+<dialog id="movil" aria-labelledby="movil-titulo">
+  <h2 id="movil-titulo" style="margin:0 0 6px;font-size:21px">Llevar la ruta en el móvil</h2>
+  <div id="movil-pc">
+    <p>Escanea el código con la cámara del móvil: se abre <b>VenB en ruta</b> con esta ruta, lista para guardarla y consultar dónde estás aunque no tengas cobertura.</p>
+    <div id="movil-qr"></div>
+    <p class="url" id="movil-url"></p>
+  </div>
+  <div id="movil-tel">
+    <p>Se abre <b>VenB en ruta</b>, la aplicación para llevar rutas en el móvil, con esta ruta lista para guardarla. Después sabrás dónde estás y cuánto falta, aunque no tengas cobertura.</p>
+    <p><a class="boton principal" id="movil-abrir" target="_blank" rel="noopener"><span aria-hidden="true">📍</span> Abrir en VenB en ruta</a></p>
+  </div>
+  <p class="nota-movil">¿No se abre la ruta en la aplicación? <a href="#" id="movil-archivo">Descarga el archivo de la ruta</a> y, en VenB en ruta, pulsa «＋ Añadir una ruta» y elígelo.</p>
+  <p><button type="button" class="boton secundario" onclick="this.closest('dialog').close()">Cerrar</button></p>
+</dialog>
 <footer>Mapa: © OpenStreetMap contributors · OpenTopoMap (CC-BY-SA) · Altitudes: EU-DEM 25 m (OpenTopoData).
 <span id="nota-velocidad">Velocidad según la pendiente media del tramo (ascenso/distancia), con pérdida por fatiga a lo largo de la ruta.</span>
 <span id="nota-pie"></span>
@@ -143,13 +219,25 @@ __CREDITO__</footer>
 <script>
 // FICHA = true en la copia para publicar en una web (Planificador, «Ruta para una web»): tiempos desde la salida, sin fecha, cierres ni márgenes
 const FICHA = false;
+// «Ruta para una web»: VenB en ruta (la aplicación para el móvil) {base, url, qr}. Sin url, la dirección se calcula aquí:
+// la app lee ruta.json, junto a esta página (el .htaccess del ZIP le da permiso); qr, solo si se sabe la dirección de la web
+const APP = null;
 const D = __DATOS__;
 // horario del plan (Planificador): sin hora de salida, tiempos desde la salida; sin límite, sin cierres ni márgenes
 const CON_SALIDA = !FICHA && (!D.horario || D.horario.salida !== false);
 const CON_LIMITE = !FICHA && (!D.horario || D.horario.limite !== false);
 // Perfiles de puertos: la página de un puerto no habla de tiempos (sin velocidad, paradas, llegada ni salida)
 const PUERTO = !!D.puerto;
+// longitud de los bloques del perfil de un puerto: la elegida al generar; se cambia con los botones
+let tramoKm = D.tramo_km || (D.total_km < 3 ? 0.2 : D.total_km <= 6 ? 0.5 : 1);
 if (PUERTO && document.getElementById("nota-velocidad")) document.getElementById("nota-velocidad").remove();
+if (PUERTO) {
+  const caja = document.getElementById("tramos");
+  caja.hidden = false;
+  const marcar = () => caja.querySelectorAll("button").forEach(b => b.classList.toggle("activo", +b.dataset.km === tramoKm));
+  caja.querySelectorAll("button").forEach(b => b.onclick = () => { tramoKm = +b.dataset.km; marcar(); dibujarPerfil(calcular()); });
+  marcar();
+}
 // ruta libre: el límite es un objetivo, no un cierre; llegar tarde cuenta a partir de 5 min (antes suele ser redondeo)
 const OBJETIVO = !!(D.horario && D.horario.objetivo), TOLERANCIA = 5;
 const tarde = r => CON_LIMITE && r.margen < -TOLERANCIA;
@@ -286,6 +374,9 @@ function dibujarPerfil(res) {
   const R = 13, FILA = 2 * R + 20;
   const W = svg.clientWidth || 800, m = { l: 80, r: 12, t: 26, b: 52 };
   const total = D.total_km, maxTrack = Math.max(...D.track.map(t => t[2]));
+  // un puerto: el eje empieza cerca del pie (desde 0, la subida se vería plana)
+  const minTrack = Math.min(...D.track.map(t => t[2]));
+  const BASE = PUERTO ? Math.max(0, Math.floor((minTrack - Math.max(maxTrack - minTrack, 60) * 0.35) / 50) * 50) : 0;
   // fila de cada icono (sube una si toca a otro); el perfil deja arriba sitio para todas. Con «Nombres de los
   // puntos», el nombre va junto al disco (a la derecha; a la izquierda si no cabe) y cuenta para los choques.
   const conNombre = document.getElementById("nombres").checked;
@@ -299,24 +390,39 @@ function dibujarPerfil(res) {
     puestos.push([a, b, n]); filaDe.push(n); ladoDe.push(izq);
   }
   const nFilas = filaDe.length ? Math.max(...filaDe) + 1 : 0;
-  // 340 px de alto (como en la hoja de estilo) más lo que ocupen las filas de iconos a partir de la segunda
-  const H = 340 + Math.max(0, nFilas - 1) * FILA;
+  // 340 px de alto (como en la hoja de estilo) más lo que ocupen las filas de iconos a partir de la segunda; en la
+  // vista grande, todo el alto disponible
+  const enVista = !!svg.closest("#vista-cuerpo");
+  const H = enVista ? Math.max(document.getElementById("vista-cuerpo").clientHeight, 260) : 340 + Math.max(0, nFilas - 1) * FILA;
   svg.style.height = H + "px";
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   const hueco = nFilas * FILA + (nFilas ? 6 : 0);
-  const maxE = maxTrack * 1.1 * (H - m.t - m.b) / Math.max(H - m.t - m.b - hueco, 60);
+  const tope = BASE + (maxTrack - BASE) * 1.1;
+  const maxE = BASE + (tope - BASE) * (H - m.t - m.b) / Math.max(H - m.t - m.b - hueco, 60);
   const fila0 = m.t + hueco - 6;   // línea base del km de la primera fila (la más baja)
-  const X = km => m.l + km / total * (W - m.l - m.r), Y = e => H - m.b - e / maxE * (H - m.t - m.b);
+  const X = km => m.l + km / total * (W - m.l - m.r), Y = e => H - m.b - (Math.max(e, BASE) - BASE) / (maxE - BASE) * (H - m.t - m.b);
   let s = "";
-  const techo = maxTrack * 1.1;   // las altitudes rotuladas, solo hasta el perfil (no en la fila de iconos)
-  for (let e = 0; e < techo; e += techo > 2600 ? 500 : 250)
+  const techo = tope;   // las altitudes rotuladas, solo hasta el perfil (no en la fila de iconos)
+  const pasoE = PUERTO ? (techo - BASE > 600 ? 100 : 50) : techo > 2600 ? 500 : 250;
+  for (let e = BASE; e < techo; e += pasoE)
     s += `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(e)}" y2="${Y(e)}" stroke="#eee"/><text x="${m.l-4}" y="${Y(e)+4}" font-size="19" text-anchor="end" fill="#666">${e}</text>`;
-  const pend = __PENDIENTES__;
-  for (let i = 0; i < D.track.length - 1; i++) {
+  const pend = PUERTO ? __PEND_PUERTO__ : __PENDIENTES__;
+  const colorDe = p => { for (const [lim, col] of pend) if (p < lim) return col; return pend[pend.length-1][1]; };
+  if (PUERTO) {
+    // puerto: bloques de la longitud elegida (1 km, 500 m o 200 m) con su pendiente media, como en la ficha
+    const KMS = D.track.map(t => t[3]), ELE = D.track.map(t => t[2]);
+    const alt = k => { let i = 1; while (i < KMS.length - 1 && KMS[i] < k) i++; const f = Math.max(0, Math.min(1, (k - KMS[i-1]) / Math.max(KMS[i] - KMS[i-1], 1e-9))); return ELE[i-1] + f * (ELE[i] - ELE[i-1]); };
+    for (let k0 = 0; k0 < total - 1e-6; k0 += tramoKm) {
+      const k1 = Math.min(total, k0 + tramoKm), p = (alt(k1) - alt(k0)) / Math.max((k1 - k0) * 1000, 1) * 100;
+      const pts = [[k0, alt(k0)], ...D.track.filter(t => t[3] > k0 && t[3] < k1).map(t => [t[3], t[2]]), [k1, alt(k1)]];
+      s += `<path d="M${X(k0)},${Y(BASE)}${pts.map(q => `L${X(q[0])},${Y(q[1])}`).join("")}L${X(k1)},${Y(BASE)}Z" fill="${colorDe(p)}" stroke="#fff" stroke-width="1.2"/>`;
+      const ancho = X(k1) - X(k0), txt = p.toFixed(1).replace(".", ",") + " %", yMin = Math.min(alt(k0), alt(k1));
+      if (ancho > 22) s += `<text x="${(X(k0) + X(k1)) / 2}" y="${(Y(BASE) + Y(yMin)) / 2}" font-size="${Math.min(17, ancho / 3.2)}" font-weight="700" text-anchor="middle" fill="#222"${ancho < txt.length * 9 ? ` transform="rotate(-90 ${(X(k0) + X(k1)) / 2} ${(Y(BASE) + Y(yMin)) / 2})"` : ""}>${txt}</text>`;
+    }
+  } else for (let i = 0; i < D.track.length - 1; i++) {
     const a = D.track[i], b = D.track[i+1];
     const p = (b[2] - a[2]) / Math.max((b[3] - a[3]) * 1000, 1) * 100;
-    let c = pend[pend.length-1][1]; for (const [lim, col] of pend) if (p < lim) { c = col; break; }
-    s += `<path d="M${X(a[3])},${Y(0)}L${X(a[3])},${Y(a[2])}L${X(b[3])},${Y(b[2])}L${X(b[3])},${Y(0)}Z" fill="${c}"/>`;
+    s += `<path d="M${X(a[3])},${Y(BASE)}L${X(a[3])},${Y(a[2])}L${X(b[3])},${Y(b[2])}L${X(b[3])},${Y(BASE)}Z" fill="${colorDe(p)}"/>`;
   }
   s += `<polyline fill="none" stroke="#5a4a1a" stroke-width=".8" points="${D.track.map(t => X(t[3]) + "," + Y(t[2])).join(" ")}"/>`;
   // banda de días
@@ -332,7 +438,7 @@ function dibujarPerfil(res) {
   const rej = total <= 300 ? 10 : total <= 1000 ? 50 : 100;
   const rot = [1, 2, 5, 10, 20, 50].map(f => f * rej).find(p => (W - m.l - m.r) * p / total >= 50) || 50 * rej;
   for (let k = rej; k < total; k += rej)
-    s += `<line x1="${X(k)}" x2="${X(k)}" y1="${m.t}" y2="${Y(0)}" stroke="#000" stroke-opacity=".16" stroke-width="1"/>`;
+    s += `<line x1="${X(k)}" x2="${X(k)}" y1="${m.t}" y2="${Y(BASE)}" stroke="#000" stroke-opacity=".16" stroke-width="1"/>`;
   for (let k = 0; k <= total; k += rot)
     s += `<text x="${X(k)}" y="${H-8}" font-size="19" text-anchor="middle" fill="#666">${k}</text>`;
   for (const r of res) if (r.control) {
@@ -344,7 +450,7 @@ function dibujarPerfil(res) {
   conIcono.forEach((r, i) => {
     const x = X(r.km), n = filaDe[i];
     const yk = fila0 - n * FILA, y = yk - 14 - R;
-    s += `<g><title>${esc(r.nombre)}</title><line x1="${x}" x2="${x}" y1="${Y(0)}" y2="${yk}" stroke="#333" stroke-width="1.2" stroke-dasharray="4 3"/>`
+    s += `<g><title>${esc(r.nombre)}</title><line x1="${x}" x2="${x}" y1="${Y(BASE)}" y2="${yk}" stroke="#333" stroke-width="1.2" stroke-dasharray="4 3"/>`
        + `<text x="${x}" y="${yk}" font-size="14" text-anchor="middle" fill="#333" stroke="#fff" stroke-width="4" paint-order="stroke">${kmTexto(r.km)}</text>`
        + `<circle cx="${x}" cy="${y}" r="${R}" fill="#fff" stroke="#333" stroke-width="1.5"/>`
        + `<text x="${x}" y="${y + 1}" font-size="15" text-anchor="middle" dominant-baseline="central">${ICONOS[r.tipo]}</text>`
@@ -395,7 +501,7 @@ function dibujarResumen(res) {
   if (PUERTO) {
     const pend = D.total_km ? (res[res.length - 1].alt - res[0].alt) / (D.total_km * 10) : 0;
     document.getElementById("resumen").innerHTML =
-      dato(D.total_km.toFixed(1).replace(".", ",") + " km", "distancia") + dato("+" + Math.round(res[res.length - 1].alt - res[0].alt).toLocaleString("es") + " m", "desnivel")
+      dato(D.total_km.toFixed(1).replace(".", ",") + " km", "distancia") + dato("+" + Math.round(D.desnivel_puerto || (res[res.length - 1].alt - res[0].alt)).toLocaleString("es") + " m", "desnivel")
       + dato(pend.toFixed(1).replace(".", ",") + " %", "pendiente media");
     document.getElementById("dias").innerHTML = "";
     return;
@@ -404,14 +510,14 @@ function dibujarResumen(res) {
     document.getElementById("resumen").innerHTML =
       basicos() + dato(dur(totalMin) + " h", "tiempo previsto") + (dias.length > 1 ? dato(dias.length, "días") : "")
        + (CON_LIMITE ? dato(dur(estado.limite * 60) + " h", OBJETIVO ? "objetivo" : "límite")
-                       + dato(dur(fin.margen, true) + " h", "margen en meta", fin.margen < -TOLERANCIA ? "neg" : "pos") : "");
+                       + dato(dur(fin.margen, true) + " h", "margen en el final", fin.margen < -TOLERANCIA ? "neg" : "pos") : "");
     document.getElementById("dias").innerHTML = dias.length > 1 ? dias.map(d => `<span class="chip" style="background:${color(d)}">Día ${d + 1}</span>`).join("") : "";
     return;
   }
   document.getElementById("resumen").innerHTML =
     basicos() + dato(`${fin.llegada.getDate()}/${fin.llegada.getMonth()+1} ${hhmm(fin.llegada)}`, "llegada")
     + dato(dur(totalMin) + " h", "tiempo previsto") + (!CON_LIMITE ? "" :
-      dato(dur(fin.margen, true) + " h", "margen en meta", fin.margen < -TOLERANCIA ? "neg" : "pos")
+      dato(dur(fin.margen, true) + " h", "margen en el final", fin.margen < -TOLERANCIA ? "neg" : "pos")
       + dato(dur(peor.margen, true) + " h", `margen mínimo (${esc(peor.control)} ${esc(peor.nombre)})`, peor.margen < -TOLERANCIA ? "neg" : "pos"));
   document.getElementById("dias").innerHTML = dias.map(d => {
     const f = new Date(estado.salida.getFullYear(), estado.salida.getMonth(), estado.salida.getDate() + d);
@@ -450,16 +556,165 @@ document.getElementById("descargar-gpx").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 todo();
+
+// ---------- vista grande: mapa o perfil a toda la ventana (sobre todo para el móvil)
+const vista = document.getElementById("vista"), cuerpo = document.getElementById("vista-cuerpo");
+const elMapa = document.getElementById("mapa"), elPerfil = document.getElementById("perfil");
+const sitio = elMapa.parentNode;
+let modoVista = null;
+// insertada en otra web (iframe), salvo la capa de pantalla completa de venb-insertar.js (que ya ocupa toda la ventana)
+const EN_CAPA = window.self !== window.top && window.name === "venb-pantalla";
+const ENMARCADA = window.self !== window.top && !EN_CAPA;
+let vistaDeCapa = false;     // abierta por venb-insertar.js directamente en el mapa o el perfil: «Volver» cierra la capa
+// Pantalla completa desde un iframe: la pide a la página que la contiene (venb-insertar.js la abre en una capa, sin
+// pestaña nueva; «atrás» la cierra). Si no responde (un venb-insertar.js anterior o ninguno), en una pestaña nueva.
+let capaOk = false;
+window.addEventListener("message", e => { if (e.source === window.parent && e.data && e.data.tipo === "venb-ruta" && e.data.abierta) capaOk = true; });
+function pantallaCompleta(vista) {
+  capaOk = false;
+  window.parent.postMessage({ tipo: "venb-ruta", version: 1, abrir: "pantalla", vista: vista || "" }, "*");
+  setTimeout(() => { if (!capaOk) window.open(location.href.split("#")[0] + (vista ? "#" + vista : ""), "_blank", "noopener"); }, 400);
+}
+function colocar(m) {
+  // vuelve a su sitio lo que no se ve y pone en la vista lo que toca
+  sitio.insertBefore(elMapa, sitio.firstChild);
+  sitio.appendChild(elPerfil);
+  elPerfil.style.height = "";
+  if (m) cuerpo.appendChild(m === "mapa" ? elMapa : elPerfil);
+}
+function abrirVista(m, apilar = true) {
+  if (ENMARCADA) { pantallaCompleta(m); return; }
+  modoVista = m;
+  vista.hidden = false; document.body.classList.add("con-vista");
+  colocar(m);
+  document.getElementById("vista-cambiar").textContent = m === "mapa" ? "⛰ Perfil" : "🗺 Mapa";
+  if (apilar) history.pushState({ venbVista: m }, "", "#" + m);
+  if (m === "mapa") { mapa.invalidateSize(); mapa.fitBounds(L.latLngBounds(TRAZO.map(t => [t[0], t[1]])), { padding: [20, 20] }); }
+  else dibujarPerfil(calcular());
+}
+function cerrarVista(desdeHistorial = false) {
+  if (!modoVista) return;
+  if (vistaDeCapa && !desdeHistorial) { window.parent.postMessage({ tipo: "venb-ruta", version: 1, cerrar: "pantalla" }, "*"); return; }
+  modoVista = null;
+  vista.hidden = true; document.body.classList.remove("con-vista");
+  colocar(null);
+  mapa.invalidateSize(); dibujarPerfil(calcular());
+  if (!desdeHistorial && history.state && history.state.venbVista) history.back();
+}
+document.getElementById("ver-grande").onclick = () => abrirVista("mapa");
+document.getElementById("vista-volver").onclick = () => cerrarVista();
+document.getElementById("vista-cambiar").onclick = () => {
+  const otro = modoVista === "mapa" ? "perfil" : "mapa";
+  history.replaceState({ venbVista: otro }, "", "#" + otro);
+  abrirVista(otro, false);
+};
+window.addEventListener("popstate", e => {
+  const m = e.state && e.state.venbVista;
+  if (m) abrirVista(m, false); else cerrarVista(true);
+});
+window.addEventListener("resize", () => { if (modoVista === "perfil") dibujarPerfil(calcular()); });
+// abierta con #mapa o #perfil (desde un iframe, o al volver): la vista directamente; «atrás» la cierra sin salir
+if (!ENMARCADA && ["#mapa", "#perfil"].includes(location.hash)) {
+  const m = location.hash.slice(1);
+  history.replaceState(null, "", location.href.split("#")[0]);
+  vistaDeCapa = EN_CAPA;
+  abrirVista(m, !EN_CAPA);     // en la capa, «atrás» ya la cierra (la entrada del historial es de la página que la contiene)
+}
+
+// ---------- infografía en PDF: la del plan original (no se puede rehacer aquí); si cambiaste algo, se avisa antes
+const vMedia = (() => {
+  const res = calcular(), fin = res[res.length - 1];
+  const mov = (fin.llegada - estado.salida) / 36e5 - res.reduce((a, r) => a + (r.parada || 0), 0) / 60;
+  return mov > 0 ? D.total_km / mov : 0;
+})();
+const original = { salida: +estado.salida, limite: estado.limite, defecto: estado.defecto, paradas: estado.paradas.slice() };
+const cambiado = () => estado.paradas.some((v, i) => v !== original.paradas[i])
+  || (!FICHA && (+estado.salida !== original.salida || estado.limite !== original.limite || estado.defecto !== original.defecto));
+function abrirPDF() {
+  if (cambiado() && !confirm(`La infografía muestra el plan original (media de ${vMedia.toFixed(1).replace(".", ",")} km/h y las paradas previstas); `
+      + "tus cambios de esta página no están en ella. Para tenerlos en papel, usa «Imprimir mi versión».\n\n¿Abrir la infografía?")) return;
+  window.open(D.infografia, "_blank", "noopener");
+}
+if (D.infografia) {
+  document.getElementById("abrir-pdf").hidden = false;
+  document.getElementById("vista-pdf").hidden = false;
+  document.getElementById("abrir-pdf").onclick = abrirPDF;
+  document.getElementById("vista-pdf").onclick = abrirPDF;
+}
+
+// ---------- imprimir mi versión (window.print: en el diálogo, «Guardar como PDF»)
+document.getElementById("imprimir").onclick = () => window.print();
+window.addEventListener("beforeprint", () => {
+  cerrarVista();
+  const res = calcular(), fin = res[res.length - 1];
+  document.getElementById("impreso").textContent = (CON_SALIDA ? `Salida ${estado.salida.toLocaleString("es", { dateStyle: "short", timeStyle: "short" })} · ` : "")
+    + `tiempo previsto ${dur((fin.llegada - estado.salida) / 60e3)} h` + (cambiado() ? " · con los cambios hechos en la página" : "");
+  mapa.invalidateSize(); mapa.fitBounds(L.latLngBounds(TRAZO.map(t => [t[0], t[1]])), { padding: [10, 10] });
+});
+window.addEventListener("afterprint", () => { mapa.invalidateSize(); dibujarPerfil(calcular()); });
+
+// ---------- llevar en el móvil (VenB en ruta): en el móvil, botón para abrirla; en el ordenador, un código QR.
+// Siempre, el archivo de la ruta (.venb.json) por si la web no deja a la aplicación leer ruta.json
+const urlApp = () => APP.url || (/^https?:$/.test(location.protocol) ? APP.base + "?url=" + encodeURIComponent(new URL("ruta.json", location.href).href) : null);
+if (APP && APP.base) {
+  const b = document.getElementById("llevar");
+  b.hidden = false;
+  document.getElementById("acciones-sup").hidden = false;
+  b.onclick = () => {
+    const url = urlApp(), movil = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 820;
+    document.getElementById("movil-tel").hidden = !movil || !url;
+    document.getElementById("movil-pc").hidden = movil || !url;
+    if (url) {
+      document.getElementById("movil-abrir").href = url;
+      document.getElementById("movil-qr").innerHTML = APP.qr || "";
+      document.getElementById("movil-url").textContent = APP.qr ? url : "Abre esta página en el móvil y pulsa «Llevar en el móvil».";
+    }
+    document.getElementById("movil").showModal();
+  };
+  document.getElementById("movil-archivo").onclick = e => {
+    e.preventDefault();
+    const datos = Object.assign({}, D, { ficha: FICHA }); delete datos.gpx;
+    const nombre = (D.nombre || "ruta").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "ruta";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(datos)], { type: "application/json" }));
+    a.download = nombre + ".venb.json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+}
 // Insertada en otra web (iframe): envía su altura a la página que la contiene; venb-insertar.js (cargado en esa página)
 // ajusta el iframe y no hay desplazamiento dentro. Formato fijo y con versión: {tipo: "venb-ruta", version: 1, altura};
 // si venb-insertar.js carga después, pide la altura con {tipo: "venb-ruta", version: 1, pedir: "altura"}.
 // Sin venb-insertar.js, el mensaje no hace nada.
-if (window.self !== window.top) {
+// Abierta suelta desde otra página (un enlace del blog que la abre en una pestaña nueva): botón para volver a esa página,
+// sobre todo en el móvil, donde no se ven las pestañas
+if (window.self === window.top && document.referrer) {
+  try {
+    const ref = new URL(document.referrer);
+    if (ref.href.split("#")[0] !== location.href.split("#")[0]) {
+      const v = document.createElement("button");
+      v.type = "button"; v.className = "boton secundario";
+      v.innerHTML = `<span aria-hidden="true">←</span> Volver a ${esc(ref.hostname.replace(/^www\./, ""))}`;
+      v.title = "Vuelve a la página desde la que abriste la ruta";
+      // con historial, atrás; abierta en una pestaña nueva (sin historial), se cierra y se vuelve a la pestaña de la que
+      // vino, que sigue donde estaba; si el navegador no deja cerrarla, a la página de origen
+      v.onclick = () => {
+        if (history.length > 1) { history.back(); return; }
+        window.close();
+        setTimeout(() => { location.href = document.referrer; }, 300);
+      };
+      const sup = document.getElementById("acciones-sup");
+      sup.prepend(v); sup.hidden = false;
+    }
+  } catch (e) { /* referrer no válido: sin botón */ }
+}
+if (ENMARCADA) {
   document.documentElement.classList.add("insertada");
-  // en un blog con barra lateral el iframe queda estrecho: la misma página en una pestaña nueva
-  const grande = document.createElement("a");
-  grande.className = "boton secundario"; grande.href = location.href; grande.target = "_blank"; grande.rel = "noopener";
-  grande.innerHTML = '<span aria-hidden="true">⛶</span> Ver a pantalla completa'; grande.title = "Abre la ruta en una pestaña nueva, a pantalla completa";
+  // en un blog con barra lateral el iframe queda estrecho: la ruta a pantalla completa, sobre la misma página
+  const grande = document.createElement("button");
+  grande.type = "button"; grande.className = "boton secundario";
+  grande.innerHTML = '<span aria-hidden="true">⛶</span> Ver a pantalla completa'; grande.title = "La ruta a toda la pantalla; «Volver» o «atrás» la cierran";
+  grande.onclick = () => pantallaCompleta("");
   document.getElementById("acciones").appendChild(grande);
   let ultima = 0;
   const avisar = () => {
@@ -493,7 +748,7 @@ def _logo_b64(ruta, alto=160):
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def _marca_html(proyecto):
+def _marca_html(proyecto, datos=False):
     """(cabecera, pie): el promotor (club de VenB Rutas o marca propia de Ajustes) destacado arriba, con su nombre y un
     botón a su web; el crédito de VenB / Vivir en bici, discreto, al pie. Sin promotor, la cabecera queda vacía."""
     import html as h
@@ -524,6 +779,9 @@ def _marca_html(proyecto):
                   f'title="Abre la web en una pestaña nueva">{h.escape(dominio)} <span aria-hidden="true">↗</span></a>') if web else ""
         partes.append(f'<div class="promotor-texto"><div class="promotor-nombre">{h.escape(nombre or dominio)}</div>{enlace}</div>')
     cabecera = f'<div class="promotor">{"".join(partes)}</div>' if partes else ""
+    if datos:     # el promotor para VenB en ruta (ruta.json): nombre, web y su primer logotipo, pequeño
+        ok = [r for r in logos if Path(r).exists()]
+        return {"nombre": nombre, "web": web, "logo": _logo_b64(ok[0], 96) if ok else None} if (nombre or web or ok) else None
     pie = ('<div class="credito"><a href="https://www.vivirenbici.es" target="_blank" rel="noopener">'
            f'<img src="{_logo_b64(Path(__file__).parent / "recursos" / "logo_marca.png", 48)}" alt="">'
            'Ruta preparada con VenB · vivirenbici.es</a></div>')
@@ -621,9 +879,33 @@ def generar_gpx(proyecto, plan):
     return ruta
 
 
+PDF_COMPLETA = "infografia_completa.pdf"     # varias hojas de infografía, en un solo PDF para la página interactiva
+
+
+def _pdf_infografia(carpeta):
+    """Nombre del PDF de la infografía junto a la página (enlace relativo), o None si no se generó. Con varias hojas,
+    las une en PDF_COMPLETA. El PDF no va dentro del HTML: pesa varios MB."""
+    pdfs = sorted(p for p in carpeta.glob("infografia_*.pdf") if p.name != PDF_COMPLETA)
+    if not pdfs:
+        return None
+    if len(pdfs) == 1:
+        return pdfs[0].name
+    try:
+        import pypdfium2 as pdfium
+        doc = pdfium.PdfDocument.new()
+        for p in pdfs:
+            src = pdfium.PdfDocument(str(p))
+            doc.import_pages(src)
+        doc.save(str(carpeta / PDF_COMPLETA))
+        return PDF_COMPLETA
+    except Exception:
+        return pdfs[0].name
+
+
 def generar(proyecto, plan):
     tr = plan.track
-    paso = max(1, int(round(0.25 / (tr.km[1] - tr.km[0]))))   # perfil: un punto cada ~250 m
+    # perfil: un punto cada ~250 m; en un puerto, cada ~25 m (bloques de 200 m)
+    paso = max(1, int(round((0.025 if getattr(plan, "puerto", None) else 0.25) / (tr.km[1] - tr.km[0]))))
     idx = np.r_[np.arange(0, len(tr.km), paso), len(tr.km) - 1]
     track = [[round(float(tr.lat[i]), 5), round(float(tr.lon[i]), 5), round(float(tr.ele[i]), 1),
               round(float(tr.km[i]), 3)] for i in idx]
@@ -648,11 +930,15 @@ def generar(proyecto, plan):
              "salida": plan.salida.isoformat(), "limite_h": plan.limite_h, "parada_defecto": defecto,
              "horario": getattr(plan, "horario", {"salida": True, "limite": True}),
              "puerto": bool(getattr(plan, "puerto", None)),
+             "desnivel_puerto": (getattr(plan, "puerto", None) or {}).get("desnivel"),
+             "tramo_km": (getattr(plan, "puerto", None) or {}).get("paso_bloques"),
              "total_km": plan.total_km, "total_asc": plan.total_asc, "track": track, "puntos": puntos,
              "trazo": _trazo(tr),   # geometría del mapa; "track" (cada ~250 m) queda para el perfil
              "velocidades": plan.velocidades, "base": _base(tr),
              # «Descargar GPX»: el mismo fichero que genera el Planificador (track completo y waypoints)
              "gpx": dict(zip(("nombre", "texto"), gpx_waypoints(proyecto, plan)))}
+    datos["infografia"] = _pdf_infografia(proyecto.salida_dir)
+    datos["promotor"] = _marca_html(proyecto, datos=True)
     import html as h
     # "</" escapado: un nombre de la hoja no puede cerrar el <script> que lleva los datos
     cabecera, pie = _marca_html(proyecto)
@@ -661,7 +947,8 @@ def generar(proyecto, plan):
             .replace("__DATOS__", json.dumps(datos, ensure_ascii=False).replace("</", "<\\/"))
             .replace("__COLORES__", json.dumps(E.COLORES_DIA))
             .replace("__ICONOS__", json.dumps(E.ICONOS, ensure_ascii=False))
-            .replace("__PENDIENTES__", json.dumps(E.COLORES_PENDIENTE)))
+            .replace("__PENDIENTES__", json.dumps(E.COLORES_PENDIENTE))
+            .replace("__PEND_PUERTO__", json.dumps(E.COLORES_PENDIENTE_PUERTO)))
     ruta = proyecto.salida_dir / "ruta_interactiva.html"
     ruta.write_text(html, encoding="utf-8")
     return ruta

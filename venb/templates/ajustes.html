@@ -63,10 +63,13 @@
     {{ numero('plan_parada_min', 'Parada en cada control', min=0, max=600, unidad='min') }}
     <div class="campo apilado"><label for="c-web">Dirección para publicar rutas en una web</label>
       <span class="control"><input id="c-web" name="plan_web_base" type="url" size="40" placeholder="https://tu-web/rutas/" value="{{ a.plan_web_base or '' }}"></span>
-      <span class="ayuda">Opcional. Carpeta de tu web donde subes las rutas exportadas («Ruta para una web» en cada plan): así el código para insertarlas sale con la dirección final.</span></div>
+      <span class="ayuda">Opcional. Carpeta de tu web donde subes las rutas exportadas («Ruta para una web» en cada plan): así el código para insertarlas sale con la dirección final y el botón «Llevar en el móvil» de cada ruta muestra en el ordenador un código QR para abrirla en VenB en ruta, la aplicación para el móvil.</span></div>
     <div class="campo"><span class="etiqueta-campo">Documentos marcados al generar</span>
       <span class="control casillas">{% for k, t in salidas_plan.items() %}<label class="casilla"><input type="checkbox" name="plan_salidas" value="{{ k }}" {% if k in a.plan_salidas %}checked{% endif %}> {{ t }}</label>{% endfor %}</span>
       <span class="ayuda">Valores con los que empieza cada ruta nueva; en cada ruta se pueden cambiar.</span></div>
+    <div class="campo"><label for="c-pdf">Comprimir los PDF generados</label>
+      <span class="control"><input id="c-pdf" type="checkbox" name="comprimir_pdf" value="1" {% if a.comprimir_pdf %}checked{% endif %}></span>
+      <span class="ayuda">{% if ghostscript %}Infografías, fichas y mapas en PDF pasan de unos 10 MB a 1 MB, sin diferencia visible en pantalla ni al imprimir en A4: mejor para publicarlos o mandarlos al móvil. Desmárcalo si los quieres sin tocar para una imprenta.{% else %}Necesita Ghostscript, que no está instalado{% if windows %}: descárgalo de <a href="https://ghostscript.com/releases/gsdnld.html" target="_blank" rel="noopener">ghostscript.com</a> (gratuito) e instálalo; VenB lo usará la próxima vez que generes{% else %} (en Linux, el paquete <code>ghostscript</code>){% endif %}. Sin él, los PDF se guardan tal cual.{% endif %}</span></div>
   </section>
 {% if not rutas %}
   <section class="panel">
@@ -97,10 +100,9 @@
   <p class="botones"><button>Guardar ajustes</button>
     <button type="submit" class="discreto" formaction="{{ url_for('ajustes_defecto') }}" onclick="return confirm('¿Volver a los valores por defecto de estos apartados? No cambia la temporada, la bici del rodillo, tu calendario, el origen del peso ni la cuenta de Garmin.')">Valores por defecto</button></p>
 </form>
-{% if rutas %}
 <section class="panel" id="clubes">
   <h2>Perfiles de club u organizador</h2>
-  <p>Cada perfil guarda el nombre, la web, el texto de la marca y uno o varios logotipos de un club u organizador. Puedes tener <b>todos los perfiles que quieras</b>: al generar los documentos de una ruta, en el Planificador, eliges cuál usar. Su marca va en los mapas, la infografía y la página interactiva, siempre junto a la de VenB.</p>
+  <p>Cada perfil guarda el nombre, la web, el texto de la marca y uno o varios logotipos de un club u organizador. Puedes tener <b>todos los perfiles que quieras</b>: al generar los documentos de una ruta, en el Planificador, eliges cuál usar. Su marca va en los mapas, la infografía y la página interactiva, siempre junto a la de VenB. Los colores y los puntos por puerto se usan en la <b>ficha «versión club»</b>, con el logotipo en blanco.</p>
   {% if error_club %}<div class="aviso medio">{{ error_club }}</div>{% endif %}
   {% if ok_club %}<div class="aviso">{{ ok_club }}</div>{% endif %}
   {% for x in avisos_club or [] %}<div class="aviso medio">{{ x }}</div>{% endfor %}
@@ -112,7 +114,14 @@
       <span class="ayuda">Opcional. Sin texto, los documentos ponen «Nombre - web». Siempre se añade «VenB: vivirenbici.es».</span></div>
     <div class="campo"><label for="c-club-logos">{{ 'Añadir logotipos' if c and c.logos else 'Logotipos' }}</label><span class="control"><input id="c-club-logos" type="file" name="logos" accept=".png,.jpg,.jpeg,.webp" multiple>
       <label class="casilla"><input type="checkbox" name="fondo_nuevos" value="1"> Quitar el fondo de color liso (blanco u otro)</label></span>
-      <span class="ayuda">Hasta 4. Van seguidos, en el orden en que se suben, y después el logotipo de VenB, más pequeño. Si el logotipo tiene un fondo de un solo color, VenB puede volverlo transparente; el original se guarda por si quieres recuperarlo.</span></div>
+      <span class="ayuda">Hasta 4. Van seguidos, en el orden en que se suben, y después el logotipo de VenB, más pequeño. Si el logotipo tiene un fondo de un solo color, VenB puede volverlo transparente; el original se guarda por si quieres recuperarlo. Se guardan sin márgenes y, si son muy grandes, reducidos a 1024 píxeles de lado, con una versión en blanco para la ficha «versión club».</span></div>
+    <div class="campo"><span class="etiqueta-campo">Colores de la ficha «versión club»</span><span class="control" style="display:flex;flex-direction:row;gap:14px;align-items:center">
+      <label class="casilla">Fondo <input type="color" name="color" value="{{ c.color if c else '#d7322b' }}"></label>
+      <label class="casilla">Acento <input type="color" name="acento" value="{{ c.acento if c else '#f5c400' }}"></label></span>
+      <span class="ayuda">El fondo de la ficha y el color de acento de las barras de datos y del relleno del perfil.</span></div>
+    <div class="campo"><span class="etiqueta-campo">Puntos por puerto (ficha «versión club»)</span><span class="control" style="display:flex;flex-direction:row;flex-wrap:wrap;gap:10px;align-items:center">
+      {% for k, t in [('E', 'Especial'), ('1', '1.ª'), ('2', '2.ª'), ('3', '3.ª')] %}<label class="casilla">{{ t }} <input name="puntos_{{ k }}" inputmode="numeric" size="3" maxlength="3" value="{{ (c.puntos or {}).get(k, '') if c else '' }}"></label> {% endfor %}</span>
+      <span class="ayuda">Opcional. Si tu club puntúa los puertos de montaña, la ficha muestra los puntos de cada categoría y el total de la ruta. Los de 4.ª categoría no cuentan.</span></div>
   {% endmacro %}
   {% if clubes %}<div class="tabla"><table>
     <tr><th>Club</th><th>Web</th><th>Logotipos</th><th></th></tr>
@@ -132,8 +141,10 @@
       {% for l in c.logos %}<span class="logo-ficha"><img class="logo-club cuadros" src="{{ url_for('club_logo', cid=c.id, nombre=l) }}?v={{ range(100000)|random }}" alt="Logotipo {{ loop.index }}">
         {% if l in (c.originales or {}) %}<button class="discreto" name="fondo_restaurar" value="{{ l }}">Recuperar el original</button>
         {% else %}<button class="discreto" name="fondo_quitar" value="{{ l }}">Quitar el fondo</button>{% endif %}
+        <img class="logo-club logo-blanco" style="background:{{ c.color }}" src="{{ url_for('club_logo', cid=c.id, nombre=l[:-4] ~ '_blanco.png') }}?v={{ range(100000)|random }}" alt="Versión blanca del logotipo {{ loop.index }}">
+        <button class="discreto" name="invertir" value="{{ l }}" title="Cambia qué partes del logotipo quedan en blanco y cuáles transparentes">Invertir la versión blanca</button>
         <label class="casilla"><input type="checkbox" name="quitar_logo" value="{{ l }}"> Borrar</label></span>{% endfor %}
-      </span><span class="ayuda">El fondo a cuadros indica las zonas transparentes.</span></div>{% endif %}
+      </span><span class="ayuda">El fondo a cuadros indica las zonas transparentes. Debajo, la versión blanca sobre el color de fondo de la ficha: si las letras desaparecen, prueba «Invertir la versión blanca».</span></div>{% endif %}
     <p class="botones"><button>Guardar cambios</button> <a href="{{ url_for('ajustes', _anchor='club-nuevo') }}">Cancelar</a></p>
   </form>
   </div>
@@ -151,7 +162,6 @@
   {% else %}<p><a class="boton-enlace" href="{{ url_for('ajustes', nuevo=1, _anchor='club-nuevo') }}">＋ Añadir otro club u organizador</a> <span class="suave">(deja de editar «{{ c.nombre }}»)</span></p>{% endif %}
   </div>
 </section>
-{% endif %}
 {% if not rutas %}
 <section class="panel" id="garmin">
   <h2>Garmin Connect</h2>

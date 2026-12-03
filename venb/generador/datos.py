@@ -706,6 +706,10 @@ class Plan:
 
     @property
     def total_asc(self):
+        # un puerto (Perfiles de puertos) da el desnivel del puerto, el mismo en perfil, ficha y mapas
+        pu = getattr(self, 'puerto', None)
+        if pu and 'desnivel' in pu:
+            return float(pu['desnivel'])
         return self.puntos[-1].asc_total
 
     @property

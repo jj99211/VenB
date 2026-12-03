@@ -1,5 +1,5 @@
 """Guías rápidas de instalación y actualización (una página por edición): Instalar_VenB-X.YZ.pdf e
-Instalar_VenB_Rutas-X.YZ.pdf. Lo imprescindible para instalar de cero o actualizar; los detalles (Python paso a paso,
+Instalar_VenB_Rutas-X.YZ.pdf; y la hoja «Llevar una ruta al móvil» (Movil_VenB-X.YZ.pdf), para imprimir o repartir. Lo imprescindible para instalar de cero o actualizar; los detalles (Python paso a paso,
 problemas, cada página) están en el manual de usuario y en la Ayuda, y aquí solo se remite a ellos.
 HTML maquetado con Chrome sin ventana (google-chrome o chromium). Lo llama empaquetar.py; también a mano:
     python scripts/guia.py X.YZ [carpeta_de_salida]
@@ -113,6 +113,71 @@ def html(edicion, version):
 </body></html>'''
 
 
+APP = 'https://www.vivirenbici.es/uploads/rutas/app/'
+
+
+def _qr(texto):
+    try:
+        import io
+        import segno
+        b = io.BytesIO()
+        segno.make(texto, error='m').save(b, kind='svg', scale=4, border=1, xmldecl=False)
+        return b.getvalue().decode()
+    except ImportError:
+        return ''
+
+
+def html_movil(version):
+    """Hoja de una página: llevar una ruta al móvil con VenB en ruta (para imprimir o dar a los participantes)."""
+    with open(os.path.join(RAIZ, 'venb', 'static', 'logo.png'), 'rb') as f:
+        logo = base64.b64encode(f.read()).decode()
+    return f'''<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Llevar una ruta al móvil · VenB en ruta</title>
+<style>{ESTILO}
+.qr {{ float: right; margin: 0 0 6px 14px; text-align: center; font-size: 8.5pt; color: #444; }} .qr svg {{ width: 34mm; height: 34mm; display: block; }}
+</style></head><body>
+<div class="cab"><img src="data:image/png;base64,{logo}" alt=""><div><h1>Llevar una ruta al móvil · VenB en ruta</h1>
+<div class="sub">Mapa, perfil, dónde estás y cuánto falta, también sin cobertura</div></div></div>
+<div class="qr">{_qr(APP)}Abre la aplicación</div>
+<p><b>VenB en ruta</b> es una aplicación web gratuita para el móvil: no está en las tiendas de aplicaciones, se instala desde el
+navegador y no pide registrarse. Guarda la ruta con su mapa y, en ruta, te dice dónde estás, los km hechos y los que faltan,
+la altitud y lo que queda por subir y, si la ruta tiene horario, si vas en plan. Tu posición no sale del móvil.</p>
+<h2>1. Instalar la aplicación (una sola vez, con conexión)</h2>
+<ol>
+<li>Escanea el código con la cámara del móvil, o escribe <code>{APP.replace("https://", "")}</code>.</li>
+<li><b>Android</b> (Chrome): menú <b>⋮ → Instalar aplicación</b> (o <b>Añadir a pantalla de inicio</b>).
+<b>iPhone</b> (Safari): <b>Compartir → Añadir a pantalla de inicio</b>.</li>
+<li>Abre <b>VenB en ruta</b> desde su icono.</li>
+</ol>
+<h2>2. Guardar la ruta (antes de salir, mejor con wifi)</h2>
+<ul>
+<li><b>Desde la página de la ruta</b>: botón <b>Llevar en el móvil</b>. En el ordenador muestra un código para escanear con el móvil.</li>
+<li><b>Con el archivo de la ruta</b> (<code>.venb.json</code>, por correo o mensajería): en la aplicación, <b>＋ Añadir una ruta</b>
+y elígelo. En Android, también desde el correo o la mensajería con <b>Compartir → VenB en ruta</b>.</li>
+<li>Las rutas de vivirenbici.es están en la propia aplicación, en <b>Rutas de vivirenbici.es</b>.</li>
+</ul>
+<p>Al guardar, la aplicación descarga el mapa a lo largo del track (unos 15–40 MB) y pide permiso para usar tu ubicación: <b>permítelo</b>.
+Cuando diga <b>«✓ Lista para usarse sin cobertura»</b>, ponla a prueba: <b>modo avión</b>, abre la ruta y pulsa <b>📍 Dónde estoy</b>.</p>
+<h2>3. En ruta</h2>
+<ul>
+<li><b>📍 Dónde estoy</b>: tu posición en el mapa y en el perfil, km hechos y que faltan, altitud y metros por subir.</li>
+<li><b>⏱ Plan</b>: en verde si vas en plan; en rojo con más de 5 minutos de retraso o sin margen en el próximo control.
+Abre el próximo punto, la hora a la que llegarás y, en un brevet, el cierre. Sin hora de salida, escribe la tuya.</li>
+<li><b>Seguirme</b> (en ⏱ Plan): actualiza la posición cada 10 segundos con la pantalla encendida.</li>
+</ul>
+<h2>4. Si no te sitúa</h2>
+<ul>
+<li>Activa la ubicación del móvil y da permiso al navegador: <b>Android</b>: Ajustes → Aplicaciones → Chrome → Permisos → Ubicación →
+<b>Permitir solo mientras se usa</b>. <b>iPhone</b>: Ajustes → Privacidad → Localización → Safari → <b>Mientras se usa</b>.</li>
+<li>Quita el <b>ahorro de batería</b> para el navegador: con él, la posición puede tardar.</li>
+</ul>
+<h2>5. Grabar el recorrido</h2>
+<p>VenB en ruta no graba tu track (una web no puede usar el GPS con la pantalla apagada). Para grabarlo, usa tu ciclocomputador o una
+aplicación libre como <b>OpenTracks</b> (Android) u <b>OsmAnd</b> (Android e iPhone, que además navega con el GPX de la ruta).
+Dales permiso de ubicación <b>«Permitir siempre»</b> y quita el ahorro de batería para ellas, o el sistema las cerrará con la pantalla apagada.</p>
+<div class="pie">VenB en ruta {version} © José A. Jiménez · www.vivirenbici.es · Licencia CC BY-NC-SA 4.0 · Ayuda: {CORREO}</div>
+</body></html>'''
+
+
 def navegador():
     for n in ('google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'):
         if shutil.which(n):
@@ -133,8 +198,16 @@ def generar(version, salida):
                             '--no-pdf-header-footer', f'--print-to-pdf={pdf}', f'file://{h}'],
                            check=True, capture_output=True, timeout=120)
             hechas.append(pdf)
+        h = os.path.join(tmp, 'movil.html')       # hoja «Llevar una ruta al móvil»
+        with open(h, 'w', encoding='utf-8') as f:
+            f.write(html_movil(version))
+        pdf = os.path.join(os.path.abspath(salida), f'Movil_VenB-{version}.pdf')
+        subprocess.run([navegador(), '--headless=new', '--disable-gpu', '--no-sandbox', f'--user-data-dir={tmp}/perfil',
+                        '--no-pdf-header-footer', f'--print-to-pdf={pdf}', f'file://{h}'],
+                       check=True, capture_output=True, timeout=120)
+        hechas.append(pdf)
     for f in os.listdir(salida):   # guías de versiones anteriores
-        if f.startswith(('Instalar_VenB-', 'Instalar_VenB_Rutas-')) and f.endswith(('.pdf', '.odt')) \
+        if f.startswith(('Instalar_VenB-', 'Instalar_VenB_Rutas-', 'Movil_VenB-')) and f.endswith(('.pdf', '.odt')) \
                 and os.path.join(os.path.abspath(salida), f) not in hechas:
             os.remove(os.path.join(salida, f))
     return hechas

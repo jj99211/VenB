@@ -2,6 +2,7 @@
 Autor: José A. Jiménez (https://www.vivirenbici.es). Licencia CC BY-NC-SA 4.0 (ver LICENSE.md).
 Uso: python3 app.py (solo accesible desde este ordenador, salvo que en Ajustes se abra a la red local con clave;
 el puerto, `puerto` o, en VenB Rutas, `puerto_rutas` de config/predeterminados.json)"""
+import io
 import os
 import re
 import shutil
@@ -16,6 +17,7 @@ import actualizaciones as AC
 import bicis as BI
 import brevets as BR
 import clubes as CL
+from generador import ficha_opciones as FC
 import copia as CO
 import datos_venb as D
 import diario as DI
@@ -776,6 +778,12 @@ def evento_borrar(eid):
     return redirect(url_for('calendario'))
 
 
+def _mes_mas(mes, n):
+    """'AAAA-MM' desplazado n meses, como MM/AAAA (para ?mes=)."""
+    a, m = int(mes[:4]), int(mes[5:7]) - 1 + n
+    return f'{m % 12 + 1:02d}/{a + m // 12}'
+
+
 @app.route('/bicis')
 def bicis():
     bs = BI.cargar_bicis()
@@ -789,7 +797,7 @@ def bicis():
     activas = BI.activas()
     filas_km = BI.km_filas()
     cierres = BI.cierres()
-    meses_hist = sorted({r['mes'] for r in filas_km} | set(cierres), reverse=True)[:24]
+    meses_hist = sorted({r['mes'] for r in filas_km} | set(cierres), reverse=True)
     hist_mes = [{'mes': m, 'txt': f'{m[5:7]}/{m[:4]}', 'cerrado': m in cierres, 'bicis': [sum(r['km'] for r in filas_km if r['mes'] == m and r['bici'] == b['id']) for b in activas]} for m in meses_hist]
     garmin = D.km_garmin_mes(mes)
     mes_km = {(r['bici'], r['rodadura']): f"{r['km']:g}" for r in filas_km if r['mes'] == mes}
@@ -816,7 +824,7 @@ def bicis():
                            propuesta=propuesta, salidas=D.salidas_exterior_mes(mes), auto=auto, asignadas=asignadas, fuera=fuera,
                            libre_ext=asig['libre_ext'], opciones_bici=BI.opciones_bici(), equipo=BI.equipo_garmin(), usar_garmin=D.usar_garmin(),
                            garmin_listo=bool(D.usuario_garmin() and D._python_garmindb()), leyendo_equipo=D.leyendo_equipo(), error_equipo=request.args.get('error_equipo'),
-                           cerrable=BI.admite_cierre(mes), cerrado=mes in cierres, hist_mes=hist_mes, sin_cerrar=[f'{m[5:7]}/{m[:4]}' for m in BI.sin_cerrar()], dia_inicio=a['cierre_dia_inicio'], dia_fin=a['cierre_dia_fin'],
+                           cerrable=BI.admite_cierre(mes), cerrado=mes in cierres, hist_mes=hist_mes, mes_ant=_mes_mas(mes, -1), mes_sig=_mes_mas(mes, 1) if mes < f'{hoy.year}-{hoy.month:02d}' else None, sin_cerrar=[f'{m[5:7]}/{m[:4]}' for m in BI.sin_cerrar()], dia_inicio=a['cierre_dia_inicio'], dia_fin=a['cierre_dia_fin'],
                            hoy=fecha(hoy), piezas=piezas, nombres={b['id']: b['nombre'] for b in bs}, visitas=BI.VISITAS, desc_temporada=BI.descripcion_temporada(), hay_importados=any(p['origen'] == 'importado' for p in piezas))
 
 
@@ -884,12 +892,12 @@ AJUSTES_NUM = (('mes_inicio_temporada', 1, 12), ('cierre_dia_inicio', 15, 28), (
                ('plan_parada_min', 0, 600))
 # Lo que «Valores por defecto» devuelve a predeterminados.json (no el calendario, el peso, Garmin ni las bicis)
 AJUSTES_DEFECTO = [k for k, _, _ in AJUSTES_NUM if k != 'mes_inicio_temporada'] + ['sueno_referencia_h', 'sensores_vigilar', 'plan_mapa_base', 'plan_web_base',
-                                                                                'plan_salidas', 'calendario_defecto_ver']
+                                                                                'plan_salidas', 'calendario_defecto_ver', 'comprimir_pdf']
 
 
 @app.post('/ajustes/defecto')
 def ajustes_defecto():
-    R.quitar_ajustes(['plan_parada_min', 'plan_mapa_base', 'plan_salidas', 'plan_web_base'] if RUTAS else AJUSTES_DEFECTO)
+    R.quitar_ajustes(['plan_parada_min', 'plan_mapa_base', 'plan_salidas', 'plan_web_base', 'comprimir_pdf'] if RUTAS else AJUSTES_DEFECTO)
     return redirect(url_for('ajustes'))
 
 
@@ -903,13 +911,14 @@ def club_guardar():
     try:
         cid, avisos = CL.guardar(cid, f.get('nombre'), f.get('web'), f.get('texto'), subidos, f.getlist('quitar_logo'),
                                  fondo_nuevos=bool(f.get('fondo_nuevos')), fondo_quitar=f.getlist('fondo_quitar'),
-                                 fondo_restaurar=f.getlist('fondo_restaurar'))
+                                 fondo_restaurar=f.getlist('fondo_restaurar'), color=f.get('color'), acento=f.get('acento'),
+                                 puntos={k: f.get(f'puntos_{k}') for k in CL.CATEGORIAS_PUNTOS}, invertir=f.getlist('invertir'))
     except CL.ErrorClub as e:
         return pagina_ajustes(error_club=str(e), club_editar=CL.club(cid) if cid else None)
     except KeyError:
         abort(404)
     # con logotipos nuevos o cambios de fondo se vuelve al perfil para ver cómo han quedado
-    if subidos or f.getlist('fondo_quitar') or f.getlist('fondo_restaurar'):
+    if subidos or f.getlist('fondo_quitar') or f.getlist('fondo_restaurar') or f.getlist('invertir'):
         return pagina_ajustes(club_editar=CL.club(cid), avisos_club=avisos,
                               ok_club='Guardado. Revisa cómo han quedado los logotipos (el fondo a cuadros es el transparente).')
     return redirect(url_for('ajustes', club_guardado=cid, _anchor='clubes'))
@@ -952,6 +961,7 @@ def ajustes():
         except (KeyError, ValueError):
             abort(400)
         cambios['plan_salidas'] = [k for k in request.form.getlist('plan_salidas') if k in PL.SALIDAS]
+        cambios['comprimir_pdf'] = bool(request.form.get('comprimir_pdf'))
         base = request.form.get('plan_mapa_base', 'ign_mtn')
         if base not in PL.ESTILOS_INFOGRAFIA:
             abort(400)
@@ -981,23 +991,28 @@ def ajustes():
         if origen and not D.elegir_peso_desde_garmin(origen == 'garmin'):
             return redirect(url_for('ajustes', error_peso=1))
         return redirect(url_for('ajustes'))
-    if RUTAS and request.args.get('club'):
+    if request.args.get('club'):
         return pagina_ajustes(club_editar=CL.club(request.args['club']))
-    guardado = CL.club(request.args['club_guardado']) if RUTAS and request.args.get('club_guardado') else None
+    guardado = CL.club(request.args['club_guardado']) if request.args.get('club_guardado') else None
     if guardado:
         return pagina_ajustes(ok_club=f'Perfil «{guardado["nombre"]}» guardado. Si quieres, añade otro club u organizador: puedes tener todos los que necesites.')
     return pagina_ajustes()
 
 
 def pagina_ajustes(**extra):
+    try:        # perfiles de club anteriores a la 4.00: logotipos estándar y versión blanca
+        CL.migrar()
+    except Exception:
+        pass
     # el mensaje de un apartado de abajo no se vería al recargar la página: se salta a ese apartado
     saltar = next((s for claves, s in ((('error_club', 'club_editar', 'ok_club'), 'clubes'), (('error_garmin', 'ok_garmin'), 'garmin'), (('error_copia', 'importado'), 'copia'), (('error_red',), 'red'))
                    if any(extra.get(k) for k in claves)), '')
-    return render_template('ajustes.html', saltar=saltar, a=R.ajustes(), meses_temporada=[(m, D.MES[m - 1].capitalize()) for m in R.MESES_TEMPORADA], mes_inicio=R.mes_inicio(), bicis=BI.activas(), conectado=D.calendario_propio(),
+    from generador.pdf import ghostscript
+    return render_template('ajustes.html', saltar=saltar, a=R.ajustes(), ghostscript=bool(ghostscript()), windows=os.name == 'nt', meses_temporada=[(m, D.MES[m - 1].capitalize()) for m in R.MESES_TEMPORADA], mes_inicio=R.mes_inicio(), bicis=BI.activas(), conectado=D.calendario_propio(),
                            garmindb=D.garmindb_configurado(), peso_garmin=D.peso_desde_garmin(), error_peso=request.args.get('error_peso'),
                            instalado=D._python_garmindb() is not None, usuario_garmin=D.usuario_garmin(), descarga=D.estado_descarga(), usar_garmin=D.usar_garmin(),
                            red=pagina_red(), sensores=D.SENSORES, estilos_infografia=PL.ESTILOS_INFOGRAFIA, salidas_plan=PL.SALIDAS,
-                           clubes=CL.lista() if RUTAS else [], **extra)
+                           clubes=CL.lista(), **extra)
 
 
 def pagina_red():
@@ -1315,9 +1330,31 @@ def _plan(pid):
 def plan_ver(pid):
     e = _plan(pid)
     PL.asegurar_gpx(pid)
-    return render_template('plan.html', e=e, a=PL.analisis(pid), p=PL.parametros(pid), ficheros=PL.ficheros(pid), documentos=PL.documentos(pid), reciente=PL.velocidad_reciente(),
+    return render_template('plan.html', e=e, qr_app=PL._qr_svg(PL.APP_EN_RUTA), app_en_ruta=PL.APP_EN_RUTA, a=PL.analisis(pid), p=PL.parametros(pid), ficheros=PL.ficheros(pid), documentos=PL.documentos(pid), reciente=PL.velocidad_reciente(),
                            iframe=PL.codigo_iframe(pid), carpeta_web=PL.carpeta_web(pid), reglas=PL.reglas_rm(), modalidades=PL.MODALIDADES, salidas=PL.SALIDAS, tipos=PL.TIPOS_PARADA, paletas=PL.PALETAS, estilos=PL.ESTILOS_INFOGRAFIA, aj=R.ajustes(),
-                           clubes=CL.lista() if RUTAS else [])
+                           clubes=CL.lista(), banderas=PL.banderas(), mapas_ficha=FC.MAPAS, tipos_ruta=FC.TIPOS_RUTA, max_texto_ficha=PL.MAX_TEXTO_FICHA)
+
+
+@app.post('/planificador/bandera')
+def plan_bandera():
+    """Sube una bandera propia para la ficha «versión club» (sirve para todos los planes)."""
+    request.max_content_length = 8 * 1024 ** 2
+    f = request.files.get('bandera')
+    if not f or not f.filename:
+        return jsonify({'error': 'Elige una imagen.'}), 400
+    try:
+        bid = PL.subir_bandera(f, request.form.get('nombre') or None)
+    except PL.ErrorPlan as e:
+        return jsonify({'error': str(e)}), 400
+    return jsonify({'id': bid, 'nombre': next((b['nombre'] for b in PL.banderas() if b['id'] == bid), bid)})
+
+
+@app.route('/planificador/bandera/<bid>.png')
+def plan_bandera_ver(bid):
+    ruta = PL.ruta_bandera(bid)
+    if not ruta:
+        abort(404)
+    return send_file(ruta)
 
 
 @app.route('/planificador/<pid>/trazado.json')
@@ -1415,6 +1452,26 @@ def plan_web(pid):
     return send_file(ruta, as_attachment=True, download_name=os.path.basename(ruta)[4:], mimetype='application/zip')
 
 
+@app.post('/planificador/<pid>/ficha/sugerida')
+def plan_ficha_sugerida(pid):
+    """Contenido sugerido de la ficha «versión club» para lo que hay en la página (club, salida, nombre)."""
+    _plan(pid)
+    j = request.get_json(silent=True) or {}
+    return jsonify(PL.ficha_sugerida(pid, j.get('club') or None, j.get('salida') or None, bool(j.get('sin_salida')),
+                                     j.get('nombre')))
+
+
+@app.route('/planificador/<pid>/ruta.venb.json')
+def plan_archivo_ruta(pid):
+    """Archivo de la ruta para llevarla al móvil (VenB en ruta, «Añadir una ruta»)."""
+    _plan(pid)
+    try:
+        nombre, texto = PL.archivo_ruta(pid)
+    except PL.ErrorPlan as e:
+        return redirect(url_for('plan_ver', pid=pid, error=str(e), _anchor='documentos'))
+    return send_file(io.BytesIO(texto.encode('utf-8')), as_attachment=True, download_name=nombre, mimetype='application/json')
+
+
 @app.route('/puertos')
 def puertos():
     return render_template('puertos.html', analisis=PU.lista(), planes=PL.lista(), error=request.args.get('error'))
@@ -1442,7 +1499,7 @@ def puertos_ver(aid):
     e = _analisis_puertos(aid)
     a, ps, par = PU.datos(aid)
     return render_template('puerto.html', e=e, a=a, puertos=ps, par=par, documentos=PU.documentos(aid), tipos=PU.TIPOS_MENU,
-                           salidas=PU.SALIDAS, estilos=PU.ESTILOS_FICHA, paletas=PL.PALETAS, clubes=CL.lista() if RUTAS else [])
+                           salidas=PU.SALIDAS, estilos=PU.ESTILOS_FICHA, paletas=PL.PALETAS, clubes=CL.lista(), tramos=PU.TRAMOS)
 
 
 @app.route('/planificador/<pid>/puertos')
@@ -1532,6 +1589,16 @@ def puertos_fichero(aid, ruta):
     return send_file(f, as_attachment=request.args.get('descargar') == '1')
 
 
+@app.route('/puertos/<aid>/perfil3d/<carpeta>', methods=['POST'])
+def puertos_perfil3d(aid, carpeta):
+    _analisis_puertos(aid)
+    try:
+        PU.perfil_3d(aid, carpeta)
+    except KeyError:
+        abort(404)
+    return redirect(url_for('puertos_ver', aid=aid) + f'#doc-{carpeta}')
+
+
 @app.route('/puertos/<aid>/zip')
 def puertos_zip(aid):
     _analisis_puertos(aid)
@@ -1576,6 +1643,7 @@ def ayuda(capitulo):
         j = texto.find('\n## ', i + 5)
         texto = '# Manual del Planificador de VenB Rutas\n' + texto[i:j if j > 0 else None].replace('\n## Planificador', '', 1)
         texto = re.sub(r'\[([^\]]+)\]\((?:garmin\.md|manual\.md)?#[^)]*\)', r'\1', texto)   # enlaces a otros capítulos: solo el texto
+        texto = re.sub(r'<span class="solo-venb">.*?</span>', '', texto, flags=re.S)   # frases solo de VenB completo (Importar…)
     md = markdown.Markdown(extensions=['tables', 'fenced_code', 'toc'], extension_configs={'toc': {'toc_depth': '2-2'}})
     html = md.convert(texto)
     html = html.replace('href="garmin.md', 'href="' + url_for('ayuda', capitulo='garmin')).replace('href="manual.md', 'href="' + url_for('ayuda'))

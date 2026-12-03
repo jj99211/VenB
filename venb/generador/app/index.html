@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2c5aa0">
+<title>__NOMBRE_APP__</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icono-192.png">
+<link rel="apple-touch-icon" href="icono-192.png">
+<link rel="stylesheet" href="leaflet.css">
+<link rel="stylesheet" href="app.css">
+<script src="leaflet.js"></script>
+</head>
+<body>
+<!-- VenB en ruta: rutas de VenB guardadas en el móvil y «Dónde estoy» a demanda, sin conexión.
+     VenB © José A. Jiménez (https://www.vivirenbici.es). Licencia CC BY-NC-SA 4.0. -->
+<header id="cabecera">
+  <img id="logo-app" src="icono-192.png" alt="">
+  <div><h1>__NOMBRE_APP__</h1><p class="suave">Tus rutas en el móvil: dónde estás y cuánto falta</p></div>
+  <button type="button" id="instalar" class="boton" hidden>Instalar</button>
+</header>
+
+<!-- Pantalla: mis rutas -->
+<section id="pantalla-lista">
+  <div id="estado-app" class="aviso" hidden></div>
+  <div id="aviso" class="aviso" hidden></div>
+  <div id="ios" class="aviso" hidden>Para tenerla como una aplicación: en Safari, pulsa <b>Compartir</b> y después <b>Añadir a pantalla de inicio</b>.</div>
+  <h2>Mis rutas</h2>
+  <ul id="mis-rutas" class="rutas"></ul>
+  <p id="sin-rutas" class="vacio" hidden>Todavía no tienes ninguna ruta en el móvil.</p>
+  <p class="centrado"><button type="button" class="boton principal grande" id="anadir">＋ Añadir una ruta</button></p>
+  <p class="suave centrado" id="espacio"></p>
+  <p class="centrado"><button type="button" class="boton discreto" id="borrar-todo" hidden>Borrar todas las rutas</button></p>
+  <h2 id="titulo-publicadas" hidden>Rutas de vivirenbici.es</h2>
+  <ul id="publicadas" class="rutas"></ul>
+</section>
+
+<!-- Pantalla: una ruta -->
+<section id="pantalla-ruta" hidden>
+  <div id="seguimiento">
+    <div class="fila1"><img id="seg-logo" alt="" hidden><b id="seg-nombre"></b><span id="seg-siguiendo" hidden>Siguiendo</span></div>
+    <div id="seg-datos" class="fila2"></div>
+  </div>
+  <div id="mapa"></div>
+  <svg id="perfil" preserveAspectRatio="none" aria-label="Perfil de la ruta"></svg>
+  <div id="barra">
+    <button type="button" id="volver">✕ Mis rutas</button>
+    <button type="button" id="donde" class="principal">📍 Dónde estoy</button>
+    <button type="button" id="plan" class="neutro">⏱ Plan</button>
+  </div>
+  <!-- Hoja del plan: solo se abre con el botón «Plan» -->
+  <div id="hoja" hidden role="dialog" aria-label="Plan">
+    <button type="button" class="cerrar-hoja" id="cerrar-hoja" aria-label="Cerrar">✕</button>
+    <div id="hoja-texto"></div>
+    <div id="opciones">
+      <label class="casilla"><input type="checkbox" id="seguirme"> <span>Seguirme<small>actualiza tu posición cada pocos segundos mientras la pantalla esté encendida</small></span></label>
+      <label id="lbl-salida">Hora de salida <input type="datetime-local" id="salida"></label>
+      <p class="suave">Tu posición se calcula en el móvil y no se envía a ningún sitio.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Añadir una ruta -->
+<dialog id="anadir-dlg">
+  <h2>Añadir una ruta</h2>
+  <p>Si te han enviado el <b>archivo de la ruta</b> (termina en <b>.venb.json</b>) por WhatsApp, correo o Drive: guárdalo en el móvil y elígelo aquí.</p>
+  <p><label class="boton principal grande" for="fichero">📂 Elegir el archivo de la ruta</label>
+     <input type="file" id="fichero" accept=".json,application/json,application/octet-stream" hidden></p>
+  <p class="suave" id="anadir-android">En Android también puedes abrir el archivo en WhatsApp o en «Descargas», pulsar <b>Compartir</b> y elegir <b>VenB en ruta</b> (con la aplicación instalada).</p>
+  <p class="suave">Las rutas publicadas en una web se añaden con su botón <b>«Llevar en el móvil»</b>.</p>
+  <p class="botones"><button type="button" class="boton discreto" onclick="this.closest('dialog').close()">Cerrar</button></p>
+</dialog>
+
+<!-- Guardar una ruta: datos y mapa a lo largo del track -->
+<dialog id="guardar">
+  <h2 id="guardar-titulo">Guardar la ruta en el móvil</h2>
+  <p id="guardar-texto"></p>
+  <progress id="guardar-barra" max="100" value="0" hidden></progress>
+  <p class="suave" id="guardar-estado"></p>
+  <p class="botones"><button type="button" class="boton principal" id="guardar-si">Guardar</button>
+    <button type="button" class="boton discreto" id="guardar-no">Ahora no</button></p>
+</dialog>
+
+<!-- Tras guardar: permiso de ubicación y consejos -->
+<dialog id="lista-dlg">
+  <h2>Ruta guardada ✓</h2>
+  <div id="lista-texto"></div>
+  <p class="botones"><button type="button" class="boton principal" id="lista-ok">Abrir la ruta</button></p>
+</dialog>
+
+<dialog id="acerca">
+  <h2>Cómo se usa</h2>
+  <ol class="pasos">
+    <li><b>Guarda la ruta con conexión</b> (mejor con wifi): se guardan sus datos y el mapa a lo largo del track.</li>
+    <li>En ruta, pulsa <b>📍 Dónde estoy</b>: verás en qué km vas, cuánto falta y, en <b>⏱ Plan</b>, si vas adelantado o retrasado, el próximo punto y los cierres.</li>
+    <li><b>Sin cobertura también funciona.</b> Si la cobertura es mala y la aplicación tarda, pon el <b>modo avión</b>: la ubicación (GPS) sigue funcionando.</li>
+  </ol>
+  <p><b>¿Grabar la salida?</b> Esta aplicación no graba el track. Grábalo con tu GPS o con una aplicación como <b>OsmAnd</b> u <b>OpenTracks</b>, que siguen grabando con la pantalla apagada (dales permiso de ubicación «todo el tiempo» y quítales el ahorro de batería), y usa VenB en ruta solo para ubicarte y ver el plan.</p>
+  <p><b>Si no te deja usar la ubicación:</b> abre <span class="dir" id="dir-app"></span> en Chrome (o Safari en el iPhone), pulsa el candado junto a la dirección y permite la ubicación. Después vuelve a abrir la aplicación.</p>
+  <h2>Acerca de</h2>
+  <p><b>VenB en ruta</b> forma parte de VenB, de José A. Jiménez (<a href="https://www.vivirenbici.es" target="_blank" rel="noopener">vivirenbici.es</a>). Licencia CC BY-NC-SA 4.0. Código: <a href="https://github.com/jj99211/VenB" target="_blank" rel="noopener">github.com/jj99211/VenB</a>. Versión <span id="version-app"></span>.</p>
+  <p>Mapas: © Instituto Geográfico Nacional de España (CC BY 4.0) y © OpenStreetMap contributors, OpenTopoMap (CC BY-SA). Se guardan solo a lo largo de cada ruta.</p>
+  <p>Para borrar todo lo que guarda esta aplicación: «Borrar todas las rutas» o, en los ajustes del navegador, «Borrar datos del sitio».</p>
+  <p class="botones"><button type="button" class="boton principal" onclick="this.closest('dialog').close()">Cerrar</button></p>
+</dialog>
+
+<footer id="pie"><a href="https://www.vivirenbici.es" target="_blank" rel="noopener">Vivir en bici · vivirenbici.es</a> · <a href="#" id="ver-acerca">Cómo se usa</a></footer>
+<script>const VERSION_APP = "__VERSION__";</script>
+<script src="app.js"></script>
+</body>
+</html>

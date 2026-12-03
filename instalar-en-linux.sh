@@ -154,7 +154,8 @@ Description=Aviso semanal de VenB
 Type=oneshot
 ExecStart="$VENV/bin/python" "$DIR/scripts/aviso_semanal.py"
 EOF
-        cat > "$U/venb-aviso.timer" <<'EOF'
+        if [ ! -e "$U/venb-aviso.timer" ]; then     # como el de garmindb: se respeta si el usuario lo cambió
+            cat > "$U/venb-aviso.timer" <<'EOF'
 # Lunes a las 17:00; si el ordenador estaba apagado, poco después de encenderlo.
 [Unit]
 Description=Aviso semanal de VenB (lunes)
@@ -167,6 +168,7 @@ AccuracySec=1min
 [Install]
 WantedBy=timers.target
 EOF
+        fi
         chmod 644 "$U/venb-aviso.service" "$U/venb-aviso.timer"
         systemctl --user daemon-reload
         systemctl --user enable --now venb-aviso.timer
@@ -206,7 +208,9 @@ Type=oneshot
 WorkingDirectory=%h/.venb/garmin
 ExecStart=%h/.venb/python/garmindb/bin/python "$DIR/scripts/garmin_diario.py" %h/.venb/python/garmindb/bin/python %h/.venb/garmin
 EOF
-        cat > "$U/garmindb.timer" <<'EOF'
+        # el temporizador solo se crea la primera vez: si el usuario cambió la hora o los días, se respeta
+        if [ ! -e "$U/garmindb.timer" ]; then
+            cat > "$U/garmindb.timer" <<'EOF'
 [Unit]
 Description=Descarga diaria de Garmin a las 23:30
 
@@ -217,6 +221,7 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 EOF
+        fi
         chmod 644 "$U/garmindb.service" "$U/garmindb.timer"
         systemctl --user daemon-reload
         systemctl --user enable --now garmindb.timer

@@ -7,6 +7,7 @@
 <div class="aviso">Todavía no hay bicis. Da de alta la primera para llevar sus kilómetros y sus piezas.</div>
 {% else %}
 {% if activas %}<section class="panel" id="mes">
+  <p class="meses-nav"><a class="boton discreto" href="?mes={{ mes_ant }}#mes">‹ Mes anterior</a>{% if mes_sig %} <a class="boton discreto" href="?mes={{ mes_sig }}#mes">Mes siguiente ›</a>{% endif %} <a href="#meses-anteriores">Meses anteriores</a></p>
   <h2>{% if cerrado %}Editar{% elif cerrable %}Cerrar{% else %}Anotar{% endif %} {{ mes_txt }}{% if cerrado %} <span class="etiqueta">Cerrado</span>{% endif %}</h2>
   <p class="suave">Las actividades registran en este mes {{ garmin.exterior|n }} km en exterior y {{ garmin.rodillo|n }} km en rodillo.{% if asignadas %} Ya tienen bici asignada: {% for n, km in asignadas %}{{ n }}, {{ km|n }} km{% if not loop.last %}; {% endif %}{% endfor %}{% if auto %} (en las casillas, sin guardar todavía){% endif %}.{% endif %}{% if rodillo_nombre %} El rodillo sin bici asignada aparece en {{ rodillo_nombre }}.{% endif %} Vaciar una casilla elimina ese dato.</p>
   <form class="linea" method="post" action="{{ url_for('bicis_mes') }}" id="form-mes">
@@ -37,6 +38,14 @@
   <form class="linea" method="get"><label>Ver otro mes <input name="mes" placeholder="MM/AAAA" pattern="\d{2}/\d{4}" size="9" required></label><button class="discreto">Abrir</button></form>
 </section>{% endif %}
 
+{% if hist_mes %}<details class="panel plegable" id="meses-anteriores"><summary>Meses anteriores</summary>
+  <p class="suave">Los km de cada bici mes a mes. «Ver» abre el mes arriba para revisarlo o corregirlo.</p>
+  <div class="tabla tabla-caja"><table>
+    <tr><th>Mes</th>{% for b in activas %}<th class="num">{{ b.nombre }}</th>{% endfor %}<th>Estado</th><th></th></tr>
+    {% for m in hist_mes %}<tr><td class="f">{{ m.txt }}</td>{% for v in m.bicis %}<td class="num">{{ v|n }}</td>{% endfor %}<td>{% if m.cerrado %}Cerrado{% endif %}</td><td><a href="?mes={{ m.txt }}#mes">Ver</a></td></tr>{% endfor %}
+  </table></div>
+</details>{% endif %}
+
 {% if usar_garmin and (garmin_listo or equipo.bicis) %}<details class="panel" id="garmin" {% if error_equipo or (equipo.bicis and not equipo.correspondencia.values()|select|list) %}open{% endif %}><summary>Bicis de Garmin Connect</summary>
   {% if error_equipo %}<div class="aviso medio">No se han podido leer las bicis de Garmin Connect: {{ error_equipo }}</div>{% endif %}
   <p class="suave">Garmin Connect guarda la bici de cada actividad si la eliges en su «Equipo». Indica a qué bici de VenB corresponde cada una: sus actividades quedan asignadas a ella (lo que elijas tú en VenB manda). Una bici de Garmin sin correspondencia deja sus actividades pendientes de asignar.{% if equipo.fecha %} Leídas el {{ equipo.fecha[8:10] }}/{{ equipo.fecha[5:7] }}/{{ equipo.fecha[:4] }} a las {{ equipo.fecha[11:16] }}; VenB las vuelve a leer una vez al día al abrir esta página.{% endif %}{% if leyendo_equipo %} <b>Leyendo ahora de Garmin Connect…</b>{% endif %}</p>
@@ -48,12 +57,7 @@
   {% if garmin_listo %}<form method="post" action="{{ url_for('bicis_garmin_leer') }}"><button class="discreto">Leer ahora de Garmin Connect</button></form>{% endif %}
 </details>{% endif %}
 
-{% if hist_mes %}<details class="panel"><summary>Registros mensuales</summary>
-  <div class="tabla ver-alto"><table>
-    <tr><th>Mes</th>{% for b in activas %}<th class="num">{{ b.nombre }}</th>{% endfor %}<th>Estado</th><th></th></tr>
-    {% for m in hist_mes %}<tr><td class="f">{{ m.txt }}</td>{% for v in m.bicis %}<td class="num">{{ v|n }}</td>{% endfor %}<td>{% if m.cerrado %}Cerrado{% endif %}</td><td><a href="?mes={{ m.txt }}#mes">Editar</a></td></tr>{% endfor %}
-  </table></div>
-</details>{% endif %}
+
 
 {% if activas %}<section class="panel" id="pieza">
   <h2>Anotar mecánico o pieza cambiada</h2>

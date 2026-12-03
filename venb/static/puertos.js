@@ -223,7 +223,7 @@
   }
   function datosGenerar() {
     return {puertos: recoger(), salidas: [...document.querySelectorAll('.salida:checked')].map(c => c.value),
-            estilo_mapa: document.getElementById('estilo-mapa').value, paleta: document.getElementById('paleta').value,
+            estilo_mapa: document.getElementById('estilo-mapa').value, paleta: document.getElementById('paleta').value, tramo: document.getElementById('tramo').value,
             club: club ? club.value : ''};
   }
   const estadoG = document.getElementById('guardar-estado');

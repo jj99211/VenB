@@ -1,0 +1,170 @@
+[
+{
+"id": "es",
+"nombre": "España"
+},
+{
+"id": "es-an",
+"nombre": "Andalucía"
+},
+{
+"id": "es-ar",
+"nombre": "Aragón"
+},
+{
+"id": "es-as",
+"nombre": "Asturias"
+},
+{
+"id": "es-ib",
+"nombre": "Illes Balears"
+},
+{
+"id": "es-cn",
+"nombre": "Canarias"
+},
+{
+"id": "es-cb",
+"nombre": "Cantabria"
+},
+{
+"id": "es-cl",
+"nombre": "Castilla y León"
+},
+{
+"id": "es-cm",
+"nombre": "Castilla-La Mancha"
+},
+{
+"id": "es-ct",
+"nombre": "Cataluña"
+},
+{
+"id": "es-vc",
+"nombre": "Comunitat Valenciana"
+},
+{
+"id": "es-ex",
+"nombre": "Extremadura"
+},
+{
+"id": "es-ga",
+"nombre": "Galicia"
+},
+{
+"id": "es-md",
+"nombre": "Comunidad de Madrid"
+},
+{
+"id": "es-mc",
+"nombre": "Región de Murcia"
+},
+{
+"id": "es-nc",
+"nombre": "Navarra"
+},
+{
+"id": "es-pv",
+"nombre": "País Vasco"
+},
+{
+"id": "es-ri",
+"nombre": "La Rioja"
+},
+{
+"id": "es-ce",
+"nombre": "Ceuta"
+},
+{
+"id": "es-ml",
+"nombre": "Melilla"
+},
+{
+"id": "pt",
+"nombre": "Portugal"
+},
+{
+"id": "fr",
+"nombre": "Francia"
+},
+{
+"id": "it",
+"nombre": "Italia"
+},
+{
+"id": "de",
+"nombre": "Alemania"
+},
+{
+"id": "gb",
+"nombre": "Reino Unido"
+},
+{
+"id": "ie",
+"nombre": "Irlanda"
+},
+{
+"id": "be",
+"nombre": "Bélgica"
+},
+{
+"id": "nl",
+"nombre": "Países Bajos"
+},
+{
+"id": "ch",
+"nombre": "Suiza"
+},
+{
+"id": "at",
+"nombre": "Austria"
+},
+{
+"id": "ad",
+"nombre": "Andorra"
+},
+{
+"id": "dk",
+"nombre": "Dinamarca"
+},
+{
+"id": "se",
+"nombre": "Suecia"
+},
+{
+"id": "no",
+"nombre": "Noruega"
+},
+{
+"id": "us",
+"nombre": "Estados Unidos"
+},
+{
+"id": "ca",
+"nombre": "Canadá"
+},
+{
+"id": "mx",
+"nombre": "México"
+},
+{
+"id": "ar",
+"nombre": "Argentina"
+},
+{
+"id": "co",
+"nombre": "Colombia"
+},
+{
+"id": "au",
+"nombre": "Australia"
+},
+{
+"id": "jp",
+"nombre": "Japón"
+},
+{
+"id": "eu",
+"nombre": "Unión Europea"
+}
+]

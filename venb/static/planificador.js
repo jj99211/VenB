@@ -202,7 +202,7 @@
     $('etiqueta-objetivo').innerHTML = m === 'libre' ? 'Tiempo deseado' : 'Tiempo objetivo <span class="suave">(opcional)</span>';
     const hoja = A.puntos.some(p => p.cierre_hoja);
     $('explica-modalidad').textContent = m === 'brevet'
-      ? 'Brevet: apertura y cierre de los controles según la tabla de Randonneurs Mondiaux' + (hoja ? '; en los intermedios mandan las horas de la hoja del organizador.' : '.') + ' La meta cierra en el tiempo límite oficial.'
+      ? 'Brevet: apertura y cierre de los controles según la tabla de Randonneurs Mondiaux' + (hoja ? '; en los intermedios mandan las horas de la hoja del organizador.' : '.') + ' El final cierra en el tiempo límite oficial.'
       : m === 'sb' ? 'Super Brevet (1.200 km o más): tiempo límite del reglamento de Randonneurs Mondiaux (90 h en 1.200 km; 12 km/h de media de 1.300 a 1.800 km; 10 km/h desde 1.900 km). Apertura según la tabla de RM; cierres intermedios a la media mínima' + (hoja ? ', salvo donde la hoja del organizador trae hora.' : '.')
       : m === 'sr' ? 'Super Randonnée (600 km): sin horas de control; el cierre de cada punto reparte el tiempo límite (60 h) en proporción a la distancia.'
       : 'Recorrido libre: la distancia es la del track y el tiempo, el que quieras emplear. La columna «Objetivo» reparte ese tiempo en proporción a la distancia, y la velocidad se calcula para cumplirlo.';
@@ -249,6 +249,74 @@
     if (ultimo && [...$('club').options].some(o => o.value === ultimo)) $('club').value = ultimo;
   }
   if ($('club')) $('club').addEventListener('change', () => localStorage.setItem('venb-ultimo-club', $('club').value));
+  // ---------- ficha «versión club»: su panel, solo si se va a generar
+  const casillaFicha = document.querySelector('input[name=salida][value=ficha]');
+  const verFicha = () => { $('panel-ficha').hidden = !(casillaFicha && casillaFicha.checked); };
+  if (casillaFicha) casillaFicha.addEventListener('change', verFicha);
+  const cuentaTexto = () => { $('fc-texto-cuenta').textContent = $('fc-texto').value.length; };
+  $('fc-texto').addEventListener('input', cuentaTexto);
+  const vistaBandera = () => {
+    const v = $('fc-bandera').value, img = $('fc-bandera-vista');
+    img.hidden = !v;
+    if (v) img.src = img.dataset.base.replace('ID', encodeURIComponent(v));
+  };
+  $('fc-bandera').addEventListener('change', vistaBandera);
+  $('fc-bandera-subir').addEventListener('change', ev => {
+    const f = ev.target.files[0];
+    if (!f) return;
+    const fd = new FormData(); fd.append('bandera', f);
+    $('fc-bandera-aviso').textContent = 'Subiendo…';
+    fetch(ev.target.dataset.url, { method: 'POST', body: fd }).then(r => r.json()).then(j => {
+      if (j.error) { $('fc-bandera-aviso').textContent = j.error; return; }
+      let o = [...$('fc-bandera').options].find(x => x.value === j.id);
+      if (!o) { o = new Option(j.nombre, j.id); $('fc-bandera').add(o); }
+      $('fc-bandera').value = j.id; vistaBandera();
+      $('fc-bandera-aviso').textContent = 'Bandera guardada: sirve también para tus otras rutas.';
+    }).catch(() => { $('fc-bandera-aviso').textContent = 'No se ha podido subir.'; });
+  });
+  // Contenido sugerido: lo que el usuario no ha cambiado (fcEditados) se rellena con lo que propone VenB para el plan y el
+  // club; se vuelve a pedir si cambian el club, el nombre o la salida. Lo borrado a propósito queda vacío.
+  const FC = { etapa: 'fc-etapa', palabra_etapa: 'fc-palabra', tipo_ruta: 'fc-tipo', mapa: 'fc-mapa', ibp: 'fc-ibp', dificultad: 'fc-dificultad',
+    puntuacion: 'fc-puntuacion', url_track: 'fc-url', texto_qr: 'fc-texto-qr', pie: 'fc-pie', bandera: 'fc-bandera', texto: 'fc-texto',
+    color: 'fc-color', acento: 'fc-acento' };
+  const ocultos = () => [...document.querySelectorAll('input[name=fc-ocultar]:checked')].map(c => c.value);
+  const fcPoner = (k, v) => {
+    if (k === 'ocultar') { document.querySelectorAll('input[name=fc-ocultar]').forEach(c => { c.checked = (v || []).includes(c.value); }); return; }
+    if (!FC[k]) return;
+    const el = $(FC[k]);
+    if (el.tagName === 'SELECT' && v && ![...el.options].some(o => o.value === v)) return;
+    el.value = v == null ? '' : v;
+  };
+  let fcEditados = new Set();
+  if (P && P.ficha) {
+    const F = P.ficha;
+    Object.keys(FC).forEach(k => { if (F[k] !== undefined) fcPoner(k, F[k]); });
+    fcPoner('ocultar', F.ocultar);
+    // planes de antes de la 4.00 (sin la lista): todo lo guardado cuenta como escrito por el usuario
+    fcEditados = new Set(Array.isArray(F._editados) ? F._editados : Object.keys(FC).concat('ocultar'));
+  }
+  Object.entries(FC).forEach(([k, id]) => ['input', 'change'].forEach(ev => $(id).addEventListener(ev, () => fcEditados.add(k))));
+  document.querySelectorAll('input[name=fc-ocultar]').forEach(c => c.addEventListener('change', () => fcEditados.add('ocultar')));
+  let fcPedido = null;
+  const sugerir = (todo) => {
+    clearTimeout(fcPedido);
+    fcPedido = setTimeout(() => {
+      fetch($('panel-ficha').dataset.sugerida, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ club: $('club') ? $('club').value : '', salida: salida.value || null, sin_salida: sinSalida.checked, nombre: $('nombre').value }) })
+        .then(r => r.json()).then(j => {
+          if (todo) fcEditados.clear();
+          Object.entries(j).forEach(([k, v]) => { if (!fcEditados.has(k)) fcPoner(k, v); });
+          cuentaTexto(); vistaBandera();
+          if (todo) $('fc-sugerido-aviso').textContent = 'Hecho: todo vuelve a ser lo sugerido.';
+        }).catch(() => {});
+    }, 300);
+  };
+  $('fc-sugerido').addEventListener('click', () => sugerir(true));
+  if ($('club')) $('club').addEventListener('change', () => sugerir());
+  $('nombre').addEventListener('input', () => sugerir());
+  ['input', 'change'].forEach(ev => $('salida').addEventListener(ev, () => sugerir()));
+  sinSalida.addEventListener('change', () => sugerir());
+  cuentaTexto(); vistaBandera();
   if (P) {
     document.querySelectorAll('input[name=salida]').forEach(c => { c.checked = P.salidas.includes(c.value); });
     if ($('club') && P.club) $('club').value = P.club;
@@ -256,6 +324,8 @@
     const paradasCtrl = P.puntos.filter((x, i) => A.puntos[i].control && i > 0 && i < N - 1).map(x => x.parada);
     if (paradasCtrl.length) comun.value = ent(paradasCtrl[0]);
   }
+  verFicha();
+  sugerir();
 
   // ---------- etapas (BRM de 400 km o más, SR, Super Brevets y recorridos libres)
   const rec = $('usar-reciente');
@@ -330,7 +400,7 @@
       }
       const d = brevet(), rm = d ? horasBrm(p.km_hoja, +distBrm.value, i === N - 1) : null;
       const ch = horasHoja ? p.cierre_hoja : null, ah = horasHoja ? p.apertura_hoja : null;
-      // en un brevet, la meta cierra siempre en el tiempo límite oficial
+      // en un brevet, el final cierra siempre en el tiempo límite oficial
       r.cierre = !isFinite(t0) && !ch ? null : rm && i === N - 1 ? new Date(t0.getTime() + rm[1] * 3600e3)
         : ch ? new Date(ch) : !isFinite(t0) ? null : rm ? new Date(t0.getTime() + rm[1] * 3600e3)
         : isFinite(lim) ? new Date(t0.getTime() + p.km / TOTAL * lim * 3600e3) : null;
@@ -419,7 +489,7 @@
       + cifra('Tiempo total', dur((fin.llegada - t0) / 60e3), `${dur(mov * 60)} en movimiento`)
       + (horaReal() ? cifra('Llegada', fechaHora(fin.llegada), `media ${fmt(TOTAL / ((fin.llegada - t0) / 36e5), 1)} km/h con paradas`)
         : cifra('Media', fmt(TOTAL / ((fin.llegada - t0) / 36e5), 1) + ' km/h', 'con paradas'))
-      + (cl ? cifra('Margen en meta', dur(fin.margen, true), peor && iPeor >= 0 ? `mínimo ${dur(peor.margen, true)} en ${esc(A.puntos[iPeor].control)}` : '') : '');
+      + (cl ? cifra('Margen en el final', dur(fin.margen, true), peor && iPeor >= 0 ? `mínimo ${dur(peor.margen, true)} en ${esc(A.puntos[iPeor].control)}` : '') : '');
     $('aviso-generar').textContent = fuera ? (libre() ? `Llegas más de ${TOLERANCIA} min después del objetivo a ${fuera} control${fuera > 1 ? 'es' : ''}.`
       : `Atención: llegas fuera de cierre a ${fuera} control${fuera > 1 ? 'es' : ''}.`) : antes ? `Llegas a ${antes} control${antes > 1 ? 'es' : ''} antes de su apertura.` : '';
     perfil(res);
@@ -568,6 +638,7 @@
       velocidades: { tramos: V.tramos.map(t => [t[0] * 100, t[1]]), resto: V.resto, fatiga_pct: V.fatiga_pct, fatiga_cada_pct: V.fatiga_cada * 100,
         fatiga_max_pct: V.fatiga_max_pct, factor: V.factor },
       salidas, paleta: $('paleta').value, estilo_infografia: $('estilo-infografia').value, club: $('club') ? $('club').value : '', auto_lugares: $('auto-lugares').checked, track_pendiente: $('track-pendiente').checked, orientacion: $('orientacion').value, servicios: $('servicios').checked,
+      ficha: Object.assign(Object.fromEntries(Object.entries(FC).map(([k, id]) => [k, $(id).value])), { ocultar: ocultos(), _editados: [...fcEditados] }),
     };
   }
   boton.addEventListener('click', () => {
@@ -625,7 +696,7 @@
     });
   }
   function enviarPuntos(lista, avisoEn, boton, generar = false) {
-    if (lista.length < 2) { avisoEn.textContent = 'La ruta necesita al menos la salida y la meta.'; return; }
+    if (lista.length < 2) { avisoEn.textContent = 'La ruta necesita al menos la salida y el final.'; return; }
     if (lista.some(x => !x.nombre || !isFinite(num(x.km)))) { avisoEn.textContent = 'Cada punto necesita un nombre y un km.'; return; }
     boton.disabled = true; avisoEn.textContent = 'Actualizando…';
     fetch(X.urlPuntos, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...recoger(), lista, generar }) })
@@ -637,7 +708,7 @@
   // Las paradas para dormir pasan a la tabla: un punto existente a menos de 1 km o uno nuevo, de tipo «Dormir»
   $('et-aplicar').addEventListener('click', () => {
     const lista = listaFilas(), diario = num(etDescanso.value) || 0, avisoEt = $('et-aviso');
-    if (ET.some(x => !isFinite(num(x.km)) || num(x.km) <= 0 || num(x.km) >= A.puntos[N - 1].km_hoja)) { avisoEt.textContent = 'Cada parada necesita un km entre la salida y la meta.'; return; }
+    if (ET.some(x => !isFinite(num(x.km)) || num(x.km) <= 0 || num(x.km) >= A.puntos[N - 1].km_hoja)) { avisoEt.textContent = 'Cada parada necesita un km entre la salida y el final.'; return; }
     if (ET.some(x => !(x.descanso >= 0 && x.descanso <= 48))) { avisoEt.textContent = 'El descanso de cada noche debe estar entre 0 y 48 h.'; return; }
     const nuevas = ET.map(x => num(x.km));
     (E0 ? E0.paradas : []).forEach(k => {     // paradas aplicadas antes que ya no están

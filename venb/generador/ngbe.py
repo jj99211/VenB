@@ -112,12 +112,14 @@ def _km(a, b):
     return math.hypot((a["lat"] - b["lat"]) * 111, (a["lon"] - b["lon"]) * 111 * math.cos(math.radians(a["lat"])))
 
 
-def combinar(de_osm, de_ign, todos_ign=False):
+def combinar(de_osm, de_ign, todos_ign=False, solo_alineaciones=False):
     """Une las listas de OSM y del IGN.
 
     Si un nombre está en las dos (igual y a menos de 15 km, o casi igual y a menos de 4 km), se queda el del IGN, con su
     nombre y su posición, y la altitud de OSM si la tiene. Del IGN se añaden además los que no están en
-    OSM, solo los de nombre de sierra (o todos, con `todos_ign`: puertos junto al track).
+    OSM, solo los de nombre de sierra (o todos, con `todos_ign`: puertos junto al track). Con `solo_alineaciones`
+    (rutas extensas), de esos solo las alineaciones montañosas: una «Montaña» llamada «Sierra de…» es un monte
+    pequeño que, a esa escala, se rotularía como una gran sierra.
     """
     res, usados = [], set()
     for o in de_osm:
@@ -132,7 +134,8 @@ def combinar(de_osm, de_ign, todos_ign=False):
             res.append({**par, "ele": o.get("ele") or par.get("ele")})
     vistos = {_clave(x["nombre"]) for x in res}
     for i in de_ign:
-        if id(i) not in usados and _clave(i["nombre"]) not in vistos and (todos_ign or _SIERRA.match(i["nombre"])):
+        if id(i) not in usados and _clave(i["nombre"]) not in vistos and (todos_ign or (
+                _SIERRA.match(i["nombre"]) and (not solo_alineaciones or i.get("tipo") == "Alineación montañosa"))):
             res.append(i)
             vistos.add(_clave(i["nombre"]))
     return res

@@ -76,8 +76,55 @@ def coeficiente(km, ele, km0, km1, paso=1.0):
     return float(sum(coef_pendiente(p) * (b - a) for a, b, _, _, p in tramos(km, ele, km0, km1, paso)))
 
 
-def datos_puerto(km, ele, km0, km1):
-    """Cifras de la subida entre km0 (pie) y km1 (cima), en km del track."""
+def ascenso(e, umbral=3.0):
+    """Metros de subida acumulada con histéresis de `umbral` (sin contar el ruido del perfil)."""
+    sube, ref = 0.0, float(e[0]) if len(e) else 0.0
+    for x in e[1:]:
+        if x - ref >= umbral:
+            sube += x - ref
+            ref = x
+        elif ref - x >= umbral:
+            ref = x
+    return sube
+
+
+def ajustar_extremos(km, ele, km0, km1, busca_km=3.5, baja_min=10.0, sobra_min=5.0):
+    """Pie en el punto más bajo de los primeros `busca_km` si el tramo empieza bajando al menos `baja_min` m, y cima en
+    el punto más alto si el tramo sigue después y baja al menos `sobra_min` m. Devuelve (km0, km1)."""
+    km, ele = np.asarray(km, float), np.asarray(ele, float)
+    sel = np.flatnonzero((km >= km0) & (km <= km1))
+    if len(sel) < 3:
+        return km0, km1
+    inicio = sel[km[sel] <= km0 + min(busca_km, 0.4 * (km1 - km0))]
+    i = inicio[int(np.argmin(ele[inicio]))]
+    if _alt(km, ele, km0) - ele[i] >= baja_min:
+        km0 = float(km[i])
+    j = sel[int(np.argmax(ele[sel]))]
+    if ele[j] - _alt(km, ele, km1) >= sobra_min and km[j] > km0:
+        km1 = float(km[j])
+    return km0, km1
+
+
+# longitud de los bloques de color del perfil (solo el dibujo: coeficiente y máximas no cambian)
+TRAMOS = {"auto": "Automática", "1": "1 km", "0.5": "500 m", "0.2": "200 m"}
+
+
+def paso_tramos(largo, eleccion="auto"):
+    """km de cada bloque del perfil: el elegido o, automático, 200 m en puertos de menos de 3 km, 500 m hasta 6 km y
+    1 km en los demás (en los cortos, los bloques por km dicen poco)."""
+    if str(eleccion) in ("1", "0.5", "0.2"):
+        return float(eleccion)
+    return 0.2 if largo < 3 else 0.5 if largo <= 6 else 1.0
+
+
+def texto_tramo(paso):
+    return "1 km" if paso >= 1 else f"{round(paso * 1000)} m"
+
+
+def datos_puerto(km, ele, km0, km1, tramo="auto"):
+    """Cifras de la subida entre km0 (pie) y km1 (cima), en km del track. «desnivel» es la subida acumulada (con las
+    bajadas intermedias se sube más que la diferencia entre cima y pie); esa diferencia es «desnivel_neto», y con ella
+    se calcula la pendiente media."""
     km0, km1 = float(km0), float(km1)
     largo = km1 - km0
     e0, e1 = _alt(km, ele, km0), _alt(km, ele, km1)
@@ -89,15 +136,23 @@ def datos_puerto(km, ele, km0, km1):
     coef = coeficiente(km, ele, km0, km1, 1.0)
     coef_100 = coeficiente(km, ele, km0, km1, 0.1)
     cat, abrev = categoria(coef)
+    paso = paso_tramos(largo, tramo)
+    por_km_d = [{"km0": round(a, 3), "km1": round(b, 3), "alt0": round(ea), "alt1": round(eb), "pendiente": round(pp, 1)}
+                for a, b, ea, eb, pp in por_km]
     return {"km0": round(km0, 3), "km1": round(km1, 3), "longitud": round(largo, 2),
-            "alt_pie": round(e0), "alt_cima": round(e1), "desnivel": round(e1 - e0), "ascenso": round(sube),
+            "alt_pie": round(e0), "alt_cima": round(e1), "desnivel_neto": round(e1 - e0),
+            "desnivel": max(round(ascenso(e)), round(e1 - e0)) if len(e) > 1 else round(e1 - e0), "ascenso": round(sube),
             "pendiente_media": round((e1 - e0) / max(largo * 1000, 1) * 100, 2),
             "pendiente_max_km": round(pendiente_maxima(km, ele, km0, km1, 1.0), 1),
             "pendiente_max_100": round(pendiente_maxima(km, ele, km0, km1, 0.1), 1),
             "coef": round(coef), "coef_100": round(coef_100), "categoria": cat, "cat": abrev,
             "por_km": [{"km0": round(a, 3), "km1": round(b, 3), "alt0": round(ea), "alt1": round(eb),
                         "pendiente": round(p, 1), "coef": round(float(coef_pendiente(p)) * (b - a), 1)}
-                       for a, b, ea, eb, p in por_km]}
+                       for a, b, ea, eb, p in por_km],
+            # bloques del dibujo del perfil, de la longitud elegida
+            "paso_bloques": paso, "bloques": por_km_d if paso == 1.0 else [
+                {"km0": round(a, 3), "km1": round(b, 3), "alt0": round(ea), "alt1": round(eb), "pendiente": round(pp, 1)}
+                for a, b, ea, eb, pp in tramos(km, ele, km0, km1, paso)]}
 
 
 def _giros(ele, umbral):

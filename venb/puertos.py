@@ -26,9 +26,11 @@ from planificador import ErrorPlan, EnMarcha, R, _escribir, _estado, _latir, _le
 CARPETA = os.path.join(R.PERSISTE, 'puertos')
 SALIDAS = {'ficha': 'Ficha A4 (mapa y perfil)', 'perfil': 'Perfil suelto (PNG y SVG)', 'gpx': 'GPX del puerto con waypoints',
            'web': 'Página interactiva', 'alballut': 'Mapa ilustrado (estilo Al-Ballut)', 'personal': 'Mapa personal',
-           'tronos': 'Mapa «Juego de Tronos»'}
+           'tronos': 'Mapa «Juego de Tronos»', 'pagina': 'Ficha web del puerto (HTML, para publicar)',
+           'perfil3d': 'Perfil 3D (experimental; PNG y PDF)'}
 SALIDAS_DEFECTO = ['ficha', 'perfil', 'gpx']
 ESTILOS_FICHA = {k: v for k, v in PL.ESTILOS_INFOGRAFIA.items()}
+from generador.puertos import TRAMOS  # noqa: E402  (longitud de los bloques del perfil)
 TIPOS = PL.TIPOS_PARADA
 # en el desplegable, con el icono de cada tipo (los mismos que en la Previsión del Planificador, static/planificador.js)
 ICONOS_TIPO = {'salida': '🚩', 'cafe': '☕', 'comida': '🍽', 'dormir': '🛏', 'agua': '🚰', 'cruce': '🔀', 'peligro': '⚠️',
@@ -221,7 +223,8 @@ def _perfil_vista(d, puntos=600):
 def parametros(aid):
     p = _leer(_carpeta(aid), 'parametros.json') or {}
     return {'salidas': p.get('salidas') or list(SALIDAS_DEFECTO), 'estilo_mapa': p.get('estilo_mapa') or 'ign_mtn',
-            'paleta': p.get('paleta') or 'verde', 'club': p.get('club') if 'club' in p else None}
+            'paleta': p.get('paleta') or 'verde', 'club': p.get('club') if 'club' in p else None,
+            'tramo': p.get('tramo') if p.get('tramo') in TRAMOS else 'auto'}
 
 
 # ------------------------------------------------------------------ perfil y cálculos
@@ -288,8 +291,28 @@ def _osm_puntos(track):
                 continue
             lugares.append({'nombre': nombre, 'clase': cl, 'tipo': tipo, 'lat': c[0], 'lon': c[1], 'km': round(km, 3),
                             'dist': round(dist), 'ele': osm._num(tags.get('ele'))})
+    # pasos de montaña del Nomenclátor del IGN (España): OSM no tiene muchos puertos con nombre
+    if osm._en_espana(track):
+        try:
+            from generador import ngbe
+            vistos = {osm_norm(l['nombre']) for l in lugares if l['clase'] == 'puerto'}
+            for c in ngbe.clasificar(ngbe.lugares(osm._celdas(track, 1)))[1]:
+                km, dist = km_en_track(c['lat'], c['lon'], track.lat, track.lon, track.km)
+                if km is None or dist > CLASES_OSM['puerto'][1] or osm_norm(c['nombre']) in vistos:
+                    continue
+                vistos.add(osm_norm(c['nombre']))
+                lugares.append({'nombre': c['nombre'], 'clase': 'puerto', 'tipo': 'puerto', 'lat': c['lat'], 'lon': c['lon'],
+                                'km': round(km, 3), 'dist': round(dist), 'ele': None})
+        except Exception as ex:
+            print(f'  aviso: sin pasos de montaña del IGN ({ex})', flush=True)
     lugares.sort(key=lambda x: x['km'])
     return lugares
+
+
+def osm_norm(s):
+    import unicodedata
+    s = unicodedata.normalize('NFKD', s).encode('ascii', 'ignore').decode().lower()
+    return ' '.join(s.replace('-', ' ').split())
 
 
 def _cerca(lugares, km, radio, clases=None):
@@ -365,6 +388,10 @@ def nuevo_tramo(aid, km0, km1):
     """Añade un tramo elegido a mano (por ejemplo, una subida que no llega a puerto), con puntos de OSM."""
     d = _carpeta(aid)
     ps = _leer(d, 'puertos.json', []) or []
+    # si el tramo elegido empieza bajando o sigue después de la cima, pie y cima a su sitio
+    from generador.puertos import ajustar_extremos
+    t = _perfil_npz(d)
+    km0, km1 = (round(x, 3) for x in ajustar_extremos(t['km'], t['ele'], km0, km1))
     nombre, sub, puntos = proponer(_leer(d, 'osm_puntos.json', []) or [], km0, km1, len(ps) + 1)
     ps.append({'id': secrets.token_hex(3), 'nombre': nombre, 'subtitulo': sub, 'km0': km0, 'km1': km1, 'incluir': True,
                'manual': True, 'puntos': puntos})
@@ -402,10 +429,13 @@ def guardar_parametros(aid, datos_):
     salidas = [s for s in datos_.get('salidas') or [] if s in SALIDAS]
     if not salidas:
         raise ErrorPlan('Elige al menos un documento.')
+    if 'pagina' in salidas:     # la ficha web muestra la ficha, el perfil y el track: van con ella
+        salidas += [x for x in ('ficha', 'perfil', 'gpx') if x not in salidas]
     p = {'salidas': salidas, 'estilo_mapa': datos_.get('estilo_mapa') if datos_.get('estilo_mapa') in ESTILOS_FICHA else 'ign_mtn',
          'paleta': datos_.get('paleta') if datos_.get('paleta') in PL.PALETAS else 'verde',
          # VenB Rutas: club u organizador cuya marca llevan los documentos ('' = la de VenB)
-         'club': datos_.get('club') if R.RUTAS and datos_.get('club') and PL._club_valido(datos_.get('club')) else ''}
+         'club': datos_.get('club') if datos_.get('club') and PL._club_valido(datos_.get('club')) else '',
+         'tramo': datos_.get('tramo') if datos_.get('tramo') in TRAMOS else 'auto'}
     _escribir(d, 'parametros.json', p)
     return p
 
@@ -431,9 +461,9 @@ def _slug(texto):
     return re.sub(r'[^a-z0-9]+', '_', t).strip('_')[:40] or 'puerto'
 
 
-TITULOS = [('ficha_', 'Ficha del puerto'), ('perfil_', 'Perfil'), ('mapa_ilustrado', 'Mapa ilustrado (Al-Ballut)'),
+TITULOS = [('ficha_', 'Ficha del puerto'), ('perfil_puerto', 'Perfil'), ('perfil3d_', 'Perfil 3D (experimental)'), ('mapa_ilustrado', 'Mapa ilustrado (Al-Ballut)'),
            ('mapa_personal', 'Mapa personal'), ('mapa_tronos', 'Mapa «Juego de Tronos»'), ('ruta_interactiva', 'Página interactiva'),
-           ('PUERTO_', 'GPX con waypoints')]
+           ('PUERTO_', 'GPX con waypoints'), ('pagina_puerto', 'Ficha web del puerto')]
 
 
 def documentos(aid):
@@ -461,6 +491,26 @@ def documentos(aid):
         docs.sort(key=lambda x: x['orden'])
         salida.append({'carpeta': c, 'nombre': info.get('nombre') or c, 'categoria': info.get('categoria'), 'coef': info.get('coef'), 'docs': docs})
     return salida
+
+
+def perfil_3d(aid, carpeta):
+    """Perfil 3D de un puerto ya generado (botón junto al perfil normal): con su tramo y sus puntos guardados."""
+    import numpy as np
+    from generador import perfil3d
+    d = _carpeta(aid)
+    if not re.fullmatch(r'\d\d_[\w-]+', carpeta or '') or not os.path.isdir(os.path.join(d, 'salida', carpeta)):
+        raise KeyError(carpeta)
+    sd = os.path.join(d, 'salida', carpeta)
+    info, datos_ = _leer(sd, 'puerto.json', {}) or {}, _leer(sd, 'datos.json', {}) or {}
+    t = _perfil_npz(d)
+    km0, km1 = info['km0'], info['km1']
+    sel = (t['km'] > km0) & (t['km'] < km1)
+    km = np.r_[km0, t['km'][sel], km1]
+    sub = {k: np.interp(km, t['km'], t[k]) for k in ('lat', 'lon', 'ele')}
+    sub['km'] = km - km0
+    par = _leer(d, 'parametros.json') or {}
+    perfil3d.generar(datos_['puerto'], sub, datos_.get('puntos', []), info['nombre'], info.get('subtitulo', ''),
+                     os.path.join(sd, 'perfil3d_puerto'), _marca(par.get('club') or ''))
 
 
 def fichero(aid, ruta):
@@ -493,6 +543,11 @@ def _analizar(d):
     e = _leer(d, 'estado.json', {})
     print('Leyendo el track y consultando las altitudes del terreno…', flush=True)
     tr = leer_gpx(os.path.join(d, 'entrada', e['gpx']))
+    # en España, el perfil con el modelo del terreno de 5 m del IGN (sin las ondulaciones falsas del de 25 m en las
+    # carreteras de ladera); fuera, sin red o en rutas muy extensas, el de siempre
+    from generador import mdt05
+    print('Afinando el perfil con el modelo del terreno de 5 m del IGN (la primera vez en una zona, unos segundos)…', flush=True)
+    tr = mdt05.refinar(tr, aviso=lambda m: print(m, flush=True)) or tr
     print(f'  altitudes: {tr.fuente_altitud}', flush=True)
     np.savez_compressed(os.path.join(d, 'perfil.npz'), km=tr.km, ele=tr.ele, lat=tr.lat, lon=tr.lon,
                         orig_km=tr.orig_km, orig_lat=tr.orig_lat, orig_lon=tr.orig_lon)
@@ -512,7 +567,9 @@ def _analizar(d):
                       'Añade puntos a mano o vuelve a analizar más tarde.')
     _escribir(d, 'osm_puntos.json', lugares)
     puertos = []
+    from generador.puertos import ajustar_extremos
     for i, s in enumerate(subidas, 1):
+        s['km0'], s['km1'] = ajustar_extremos(tr.km, tr.ele, s['km0'], s['km1'])
         nombre, sub, puntos = proponer(lugares, s['km0'], s['km1'], i)
         puertos.append(_con_cifras(t, {'id': secrets.token_hex(3), 'nombre': nombre, 'subtitulo': sub, 'km0': s['km0'], 'km1': s['km1'],
                                        'incluir': True, 'puntos': puntos}))
@@ -528,7 +585,7 @@ def _analizar(d):
 
 
 def _marca(club=''):
-    if R.RUTAS and club:     # VenB Rutas: la marca del club, con la de VenB siempre al lado (como en el Planificador)
+    if club:     # la marca del club, con la de VenB siempre al lado (como en el Planificador)
         import clubes
         m = clubes.marca(club)
         if m:
@@ -577,10 +634,11 @@ def _generar_puerto(d, t, p, n, par, marca):
     km = np.r_[km0, t['km'][sel], km1]
     sub = {k: np.interp(km, t['km'], t[k]) for k in ('lat', 'lon', 'ele')}
     sub['km'] = km - km0
-    rel = datos_puerto(sub['km'], sub['ele'], 0, km1 - km0)       # cifras con los km desde el pie
+    rel = datos_puerto(sub['km'], sub['ele'], 0, km1 - km0, par.get('tramo', 'auto'))   # cifras con los km desde el pie
     puntos = [{'n': i, 'nombre': x['nombre'], 'km': x['km'] - km0, 'alt': x['alt'], 'tipo': x['tipo']}
               for i, x in enumerate(p['puntos'], 1)]
     _escribir(sd, 'puerto.json', {k: p[k] for k in ('nombre', 'subtitulo', 'km0', 'km1', 'categoria', 'coef', 'coef_100')})
+    _escribir(sd, 'datos.json', {'nombre': p['nombre'], 'subtitulo': p['subtitulo'], 'puerto': rel, 'puntos': puntos})
     sal = par['salidas']
     if 'ficha' in sal:
         print('  ficha A4 (mapa y perfil)…', flush=True)
@@ -588,6 +646,10 @@ def _generar_puerto(d, t, p, n, par, marca):
     if 'perfil' in sal:
         print('  perfil…', flush=True)
         A.perfil(rel, sub['km'], sub['ele'], puntos, p['nombre'], p['subtitulo'], os.path.join(sd, 'perfil_puerto'), marca)
+    if 'perfil3d' in sal:
+        print('  perfil 3D…', flush=True)
+        from generador import perfil3d
+        perfil3d.generar(rel, sub, puntos, p['nombre'], p['subtitulo'], os.path.join(sd, 'perfil3d_puerto'), marca)
     estilos = [s for s in ('alballut', 'personal', 'tronos') if s in sal]
     if not (estilos or 'gpx' in sal or 'web' in sal):
         return None
@@ -622,6 +684,11 @@ def _generar_puerto(d, t, p, n, par, marca):
             osm = elementos(tr, (tr.lat.min() - 0.08, tr.lon.min() - 0.1, tr.lat.max() + 0.08, tr.lon.max() + 0.1))
             if osm.get('fallos'):
                 aviso = PL._aviso_mapas(osm['fallos'], osm.get('motivo_fallo'))
+            if ('personal' in estilos or 'tronos' in estilos) and osm.get('fuente_nombres') == 'ign':
+                # un puerto cabe en pocos km: cortijos, arroyos, parajes y pueblos con su posición oficial
+                from generador.detalle import detalle
+                m = 0.05
+                osm['detalle'] = detalle((tr.lat.min() - m, tr.lon.min() - m * 1.3, tr.lat.max() + m, tr.lon.max() + m * 1.3))
         except Exception as ex:
             aviso = PL._aviso_mapas(None, str(ex))
         print('  mapas ilustrados…', flush=True)
@@ -645,6 +712,91 @@ def _generar_puerto(d, t, p, n, par, marca):
     return aviso
 
 
+CSS_PAGINA = """*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#222}
+main{max-width:1100px;margin:0 auto;padding:1rem 1.2rem 3rem}h1{font-size:1.7rem;margin:.4rem 0 .2rem;line-height:1.25}
+h1 small{display:block;font-size:1.05rem;font-weight:400;color:#555}h2{font-size:1.2rem;margin:2rem 0 .6rem;border-bottom:1px solid #ddd;padding-bottom:.2rem}
+.cabecera{border-bottom:1px solid #ddd;padding-bottom:.8rem}.descargas{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.8rem}
+.boton{display:inline-block;padding:.5rem .9rem;border-radius:4px;font-weight:600;text-decoration:none;border:1px solid #1d5fa8;color:#1d5fa8;background:#fff}
+.boton.principal{background:#1d5fa8;color:#fff}.cat{display:inline-block;font-size:.8rem;font-weight:600;padding:.1em .5em;border-radius:3px;color:#fff;vertical-align:middle}
+.ce{background:#5b1a1a}.c1{background:#b3261e}.c2{background:#d9651b}.c3{background:#c99a12}.c4{background:#4f8a3a}.c0{background:#888}
+.datos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.6rem}.dato{border:1px solid #e3e3e3;border-radius:4px;padding:.45rem .7rem}
+.dato span{display:block;color:#666;font-size:.8rem}.dato b{font-size:1.2rem}figure{margin:0 0 1rem}
+figure img{width:100%;height:auto;display:block;border:1px solid #e3e3e3;border-radius:4px}details{margin:.4rem 0 1rem}summary{cursor:pointer;color:#1d5fa8}
+table{border-collapse:collapse;font-size:.92rem}td,th{padding:.3rem .6rem;border-bottom:1px solid #eee;text-align:right}th:first-child,td:first-child{text-align:left}
+.pasos{margin-top:.8rem}footer{margin-top:2.5rem;padding-top:1rem;border-top:1px solid #ddd;color:#666;font-size:.85rem}"""
+
+
+def _pagina_puerto(sd, marca):
+    """Ficha web del puerto (pagina_puerto.html en la carpeta del puerto), con la estructura de las fichas de
+    vivirenbici.es: cabecera con las descargas (ficha y mapa topográfico, ilustración y track), datos, perfil, ficha con
+    el mapa del IGN e ilustración. Las imágenes van reducidas para la web (_web_*.jpg) y los enlaces son relativos: la
+    carpeta del puerto se puede subir tal cual a una web."""
+    import html as H
+    from PIL import Image
+    info = _leer(sd, 'datos.json')
+    if not info:
+        return
+    p, puntos = info['puerto'], info.get('puntos') or []
+    e = H.escape
+    n = lambda x, dec=1: f'{x:.{dec}f}'.replace('.', ',')
+    ent = lambda x: f'{round(x):,}'.replace(',', '.')
+    cl = {'E': 'ce', '1': 'c1', '2': 'c2', '3': 'c3', '4': 'c4'}.get(p.get('cat'), 'c0')
+    corto = {'E': 'Especial', '1': '1.ª', '2': '2.ª', '3': '3.ª', '4': '4.ª'}.get(p.get('cat'), 'Sin categoría')
+
+    def ligera(origen, destino, ancho):
+        if not os.path.isfile(os.path.join(sd, origen)):
+            return None
+        im = Image.open(os.path.join(sd, origen))
+        if im.width > ancho:
+            im = im.resize((ancho, round(im.height * ancho / im.width)), Image.LANCZOS)
+        im.convert('RGB').save(os.path.join(sd, destino), quality=82, optimize=True, progressive=True)
+        return destino
+    perfil = ligera('perfil_puerto.png', '_web_perfil.jpg', 1600)
+    ficha = ligera('ficha_puerto.png', '_web_ficha.jpg', 1300)
+    ilus_png = next((f for f in ('mapa_personal.png', 'mapa_tronos.png', 'mapa_ilustrado.png') if os.path.isfile(os.path.join(sd, f))), None)
+    ilus = ligera(ilus_png, '_web_ilustracion.jpg', 1600) if ilus_png else None
+    gpx = next(iter(sorted(glob.glob(os.path.join(sd, 'PUERTO_*.gpx')))), None)
+    desc = []
+    if os.path.isfile(os.path.join(sd, 'ficha_puerto.pdf')):
+        desc.append('<a class="boton" href="ficha_puerto.pdf" target="_blank">Ficha y mapa topográfico (PDF)</a>')
+    if ilus_png and os.path.isfile(os.path.join(sd, ilus_png[:-4] + '.pdf')):
+        desc.append(f'<a class="boton" href="{ilus_png[:-4]}.pdf" target="_blank">Ilustración personalizada (PDF)</a>')
+    if gpx:
+        desc.append(f'<a class="boton principal" href="{os.path.basename(gpx)}" download>Track (GPX)</a>')
+    dato = lambda et, val: f'<div class="dato"><span>{et}</span><b>{val}</b></div>'
+    datos = ''.join([dato('Longitud', f"{n(p['longitud'], 2)} km"), dato('Pie', f"{ent(p['alt_pie'])} m"),
+                     dato('Cima', f"{ent(p['alt_cima'])} m"), dato('Desnivel', f"{ent(p['desnivel'])} m"),
+                     dato('Desnivel neto', f"{ent(p.get('desnivel_neto', p['alt_cima'] - p['alt_pie']))} m"),
+                     dato('Pendiente media', f"{n(p['pendiente_media'])} %"), dato('Máx. 1 km', f"{n(p['pendiente_max_km'])} %"),
+                     dato('Máx. 100 m', f"{n(p['pendiente_max_100'])} %"), dato('Coeficiente', str(p['coef'])),
+                     dato('Coeficiente*', str(p['coef_100']))])
+    pasos = [x for x in puntos[1:-1] if x.get('nombre')]
+    pasos = ('<p class="pasos">Pasa por: ' + ', '.join(f"{e(x['nombre'])} (km {n(x['km'])})" for x in pasos) + '.</p>') if pasos else ''
+    filas = ''.join(f"<tr><td>{n(t['km0'], 0)}–{n(t['km1'])}</td><td>{ent(t['alt1'])}</td><td>{n(t['pendiente'])} %</td></tr>" for t in p.get('por_km', []))
+    fig = lambda src, alt, enlace: (f'<figure><a href="{enlace}" target="_blank"><img src="{src}" alt="{alt}" loading="lazy"></a></figure>'
+                                    if src else '')
+    pie = e((marca or {}).get('texto') or '')
+    html = f"""<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{e(info['nombre'])}{(' ' + e(info['subtitulo'])) if info.get('subtitulo') else ''}</title><style>{CSS_PAGINA}</style></head>
+<body><main>
+<header class="cabecera"><h1>{e(info['nombre'])} <small>{e(info.get('subtitulo') or '')}</small> <span class="cat {cl}">{corto}</span></h1>
+<div class="descargas">{''.join(desc)}</div></header>
+<h2>Datos</h2><div class="datos">{datos}</div>{pasos}
+{('<h2>Perfil</h2>' + fig(perfil, 'Perfil por kilómetros', 'perfil_puerto.svg' if os.path.isfile(os.path.join(sd, 'perfil_puerto.svg')) else perfil)) if perfil else ''}
+{('<details><summary>Pendiente de cada kilómetro</summary><table><tr><th>Km</th><th>Altitud (m)</th><th>Pendiente</th></tr>' + filas + '</table></details>') if filas else ''}
+{('<h2>Ficha y mapa topográfico</h2>' + fig(ficha, 'Ficha con el mapa topográfico del IGN', 'ficha_puerto.pdf')) if ficha else ''}
+{('<h2>Ilustración personalizada</h2>' + fig(ilus, 'Ilustración de la subida', ilus_png[:-4] + '.pdf')) if ilus else ''}
+<footer>Coeficiente de dificultad según <a href="https://www.altimetrias.net">altimetrias.net</a>: suma, por kilómetros, de un valor que crece con la pendiente;
+el coeficiente* hace el mismo cálculo cada 100 m. Categorías: 4.ª desde 15, 3.ª desde 30, 2.ª desde 60, 1.ª desde 120 y Especial por encima de 240.
+Desnivel: todos los metros que se suben; neto: cima menos pie. Máximas: el tramo más duro de esa longitud, empiece donde empiece.
+Generado con <a href="https://github.com/jj99211/VenB">VenB</a>{(' · ' + pie) if pie else ''}.</footer>
+</main></body></html>
+"""
+    with open(os.path.join(sd, 'pagina_puerto.html'), 'w', encoding='utf-8') as f:
+        f.write(html)
+
+
 def _generar(d):
     par = _leer(d, 'parametros.json') or {'salidas': SALIDAS_DEFECTO, 'estilo_mapa': 'ign_mtn', 'paleta': 'verde'}
     t = _perfil_npz(d)
@@ -660,6 +812,12 @@ def _generar(d):
         aviso = _generar_puerto(d, t, p, n, par, marca)
         if aviso and aviso not in avisos:
             avisos.append(aviso)
+        if 'pagina' in par['salidas']:
+            print('  ficha web…', flush=True)
+            _pagina_puerto(glob.glob(os.path.join(sd, f'{n:02d}_*'))[0], marca)
+    if R.ajustes().get('comprimir_pdf', True):
+        from generador.pdf import comprimir_carpeta
+        comprimir_carpeta(sd, aviso=lambda m: print(m, flush=True))
     _estado(d, fase='hecho', error=None, aviso_mapas=' '.join(avisos) or None, generado=datetime.now().isoformat(timespec='seconds'))
     print('Hecho.', flush=True)
 

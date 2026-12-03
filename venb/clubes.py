@@ -1,4 +1,8 @@
-"""Perfiles de club u organizador (solo VenB Rutas): nombre, web, texto de la marca y uno o varios logotipos.
+"""Perfiles de club u organizador (VenB y VenB Rutas): nombre, web, texto de la marca, uno o varios logotipos,
+colores y puntos por categoría de puerto (ficha «versión club»).
+
+Cada logotipo se guarda con un tamaño estándar (sin márgenes, lado mayor LADO_LOGO px como mucho) y con una versión
+monocroma blanca sobre transparente (<logo>_blanco.png) para fondos de color.
 
 Al generar los documentos de una ruta se elige el club, y su marca va en mapas, infografías y página interactiva.
 La marca de VenB (logotipo pequeño y vivirenbici.es) va siempre al lado: no se puede quitar.
@@ -20,6 +24,11 @@ LOGO_VENB = os.path.join(AQUI, 'generador', 'recursos', 'logo_marca.png')
 MARCA_VENB = 'VenB: vivirenbici.es'
 EXT_LOGO = ('.png', '.jpg', '.jpeg', '.webp')
 MAX_LOGOS = 4
+LADO_LOGO = 1024        # lado mayor de los logotipos guardados (los menores no se amplían)
+FORMATO = 2             # 2 (4.00): logotipos estándar y versión blanca; los perfiles anteriores se adaptan al abrir Ajustes
+COLOR = '#d7322b'       # colores por defecto de la ficha «versión club»: fondo y acento (degradados y relleno del perfil)
+ACENTO = '#f5c400'
+CATEGORIAS_PUNTOS = ('E', '1', '2', '3')    # puertos que puntúan en la ficha: Especial y de 1.ª a 3.ª
 
 
 class ErrorClub(Exception):
@@ -40,7 +49,26 @@ def club(cid):
         return None
     c['id'] = cid
     c['logos'] = [n for n in c.get('logos', []) if os.path.exists(os.path.join(_carpeta(cid), n))]
+    c.setdefault('color', COLOR)
+    c.setdefault('acento', ACENTO)
+    c.setdefault('puntos', {})
+    c.setdefault('invertidos', [])
     return c
+
+
+def blanco(n):
+    """Nombre de la versión blanca de un logotipo."""
+    return n[:-4] + '_blanco.png'
+
+
+def ruta_blanco(cid, n):
+    """Versión blanca del logotipo n del club (la crea si falta)."""
+    c = club(cid)
+    d = _carpeta(cid)
+    ruta = os.path.join(d, blanco(n))
+    if not os.path.exists(ruta) and c and n in c['logos']:
+        _hacer_blanco(d, n, n in c['invertidos'])
+    return ruta
 
 
 def lista():
@@ -53,6 +81,8 @@ def ruta_logo(cid, nombre):
     if nombre != os.path.basename(nombre):
         raise KeyError(nombre)
     ruta = os.path.join(_carpeta(cid), nombre)
+    if not os.path.exists(ruta) and nombre.endswith('_blanco.png'):
+        ruta = ruta_blanco(cid, nombre[:-len('_blanco.png')] + '.png')
     if not os.path.exists(ruta):
         raise KeyError(nombre)
     return ruta
@@ -64,10 +94,13 @@ def _id_nuevo(nombre):
     return f'{base}-{secrets.token_hex(2)}'
 
 
-def guardar(cid, nombre, web, texto, logos_nuevos=(), quitar=(), fondo_nuevos=False, fondo_quitar=(), fondo_restaurar=()):
+def guardar(cid, nombre, web, texto, logos_nuevos=(), quitar=(), fondo_nuevos=False, fondo_quitar=(), fondo_restaurar=(),
+            color=None, acento=None, puntos=None, invertir=()):
     """Crea (cid None) o cambia un perfil. logos_nuevos: ficheros subidos (werkzeug); quitar: nombres de logos;
     fondo_nuevos: quitar el fondo liso a los que se suben ahora; fondo_quitar / fondo_restaurar: logos ya guardados
-    a los que quitar el fondo o devolver el original. Devuelve (id, avisos)."""
+    a los que quitar el fondo o devolver el original; color, acento: colores de la ficha «versión club» (#rrggbb);
+    puntos: {categoría: puntos} de los puertos; invertir: logos cuya versión blanca se invierte (o se deja de invertir).
+    Devuelve (id, avisos)."""
     from PIL import Image
     nombre = (nombre or '').strip()[:80]
     if not nombre:
@@ -84,7 +117,7 @@ def guardar(cid, nombre, web, texto, logos_nuevos=(), quitar=(), fondo_nuevos=Fa
     logos = [n for n in (c['logos'] if c else []) if n not in quitar]
     originales = {k: v for k, v in (c.get('originales') or {}).items() if k in logos} if c else {}
     for n in quitar:
-        for x in (n, (c.get('originales') or {}).get(n) if c else None):
+        for x in (n, (c.get('originales') or {}).get(n) if c else None, blanco(n), 'subido_' + n):
             if x and x == os.path.basename(x) and os.path.exists(os.path.join(d, x)):
                 os.remove(os.path.join(d, x))
     avisos = []
@@ -109,18 +142,156 @@ def guardar(cid, nombre, web, texto, logos_nuevos=(), quitar=(), fondo_nuevos=Fa
         except Exception:
             raise ErrorClub(f'No se puede leer la imagen {f.filename}.')
         n = f'logo_{secrets.token_hex(3)}.png'
-        im.convert('RGBA').save(os.path.join(d, n), 'PNG', optimize=True)
+        im = im.convert('RGBA')
+        im.save(os.path.join(d, 'subido_' + n), 'PNG', optimize=True)     # tal como se subió, por si hace falta
+        _estandar(im).save(os.path.join(d, n), 'PNG', optimize=True)
         logos.append(n)
         if fondo_nuevos and not _fondo_fuera(d, n, originales):
             avisos.append(f'{f.filename}: no tiene un fondo de color liso (o ya es transparente); se ha guardado tal cual.')
-    datos = {'nombre': nombre, 'web': web, 'texto': (texto or '').strip()[:120], 'logos': logos, 'originales': originales}
+    invertidos = [n for n in (c.get('invertidos') or [] if c else []) if n in logos]
+    for n in invertir:
+        if n in logos:
+            invertidos.remove(n) if n in invertidos else invertidos.append(n)
+    hechos = set()
+    for n in logos:     # versión blanca: la de los logos nuevos o cambiados
+        if (n not in (c['logos'] if c else []) or n in fondo_quitar or n in fondo_restaurar or n in invertir
+                or not os.path.exists(os.path.join(d, blanco(n)))):
+            _hacer_blanco(d, n, n in invertidos)
+            hechos.add(n)
+    previo = c or {}
+    pts = {}
+    for k in CATEGORIAS_PUNTOS:
+        v = (puntos or {}).get(k) if puntos is not None else previo.get('puntos', {}).get(k)
+        try:
+            v = int(str(v).strip())
+        except (TypeError, ValueError):
+            continue
+        if 0 <= v <= 999:
+            pts[k] = v
+    datos = {'nombre': nombre, 'web': web, 'texto': (texto or '').strip()[:120], 'logos': logos, 'originales': originales,
+             'color': _color(color, previo.get('color', COLOR)), 'acento': _color(acento, previo.get('acento', ACENTO)),
+             'puntos': pts, 'invertidos': invertidos, 'formato': FORMATO}
     with open(os.path.join(d, 'club.json.tmp'), 'w', encoding='utf-8') as fh:
         json.dump(datos, fh, ensure_ascii=False, indent=1)
     os.replace(os.path.join(d, 'club.json.tmp'), os.path.join(d, 'club.json'))
     for x in os.listdir(d):     # originales que ya no corresponden a ningún logo
-        if x.startswith('original_') and x not in originales.values():
+        if (x.startswith('original_') and x not in originales.values()) or \
+                (x.startswith('subido_') and x[len('subido_'):] not in logos):
             os.remove(os.path.join(d, x))
     return cid, avisos
+
+
+def _color(v, defecto):
+    v = (v or '').strip().lower()
+    return v if re.fullmatch(r'#[0-9a-f]{6}', v) else defecto
+
+
+def _recortar_margen(im):
+    """Quita los márgenes transparentes (los que no lo son, como un fondo blanco, se quedan)."""
+    caja = im.getchannel('A').point(lambda a: 255 if a > 8 else 0).getbbox()
+    return im.crop(caja) if caja else im
+
+
+def _estandar(im):
+    """Logotipo sin márgenes transparentes y con el lado mayor de LADO_LOGO px como mucho (sin ampliar)."""
+    from PIL import Image
+    im = _recortar_margen(im.convert('RGBA'))
+    if max(im.size) > LADO_LOGO:
+        f = LADO_LOGO / max(im.size)
+        im = im.resize((max(1, round(im.width * f)), max(1, round(im.height * f))), Image.LANCZOS)
+    return im
+
+
+def version_blanca(im, invertir=False):
+    """Versión monocroma blanca sobre transparente de un logotipo RGBA (con el fondo ya transparente).
+    Lo blanco o casi blanco del logotipo (el interior de unas ruedas, letras blancas sobre un disco de color, un fondo
+    blanco que no se ha quitado) queda transparente y todo lo demás (colores y negro) pasa a blanco, para que el dibujo
+    se siga leyendo sobre el color del club. Con invertir, al revés: solo lo blanco queda en blanco (para un logotipo
+    blanco al que no se le ha podido quitar del todo un fondo de color). Si el logotipo es todo blanco o no tiene
+    blanco, todo lo visible pasa a blanco. Un logotipo de color sin blanco dentro (un escudo morado y amarillo) se separa
+    por tonos: lo oscuro a blanco y lo claro transparente (o al revés, con invertir)."""
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(im.convert('RGBA'), dtype=np.float32)
+    alfa = a[..., 3] / 255
+    rgb = a[..., :3]
+    lum = rgb @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
+    sat = rgb.max(axis=2) - rgb.min(axis=2)
+    # «blancura» de cada píxel: 1 en el blanco, 0 en lo oscuro o de color (con transición suave para el antialias)
+    blancura = np.clip((lum - 200) / 35, 0, 1) * np.clip((60 - sat) / 30, 0, 1)
+    vis = alfa > 0.5
+    opaco = np.ones_like(alfa)
+    if vis.sum() > 50:
+        from scipy import ndimage
+        blanco_px = vis & (blancura > 0.5)
+        frac = float(blanco_px.sum() / vis.sum())
+        # blanco dentro del dibujo (no unido al borde de la imagen, que sería un fondo blanco sin quitar)
+        etiq, _ = ndimage.label(blanco_px)
+        en_borde = np.unique(np.concatenate([etiq[0], etiq[-1], etiq[:, 0], etiq[:, -1]]))
+        interior = blanco_px & ~np.isin(etiq, en_borde[en_borde > 0])
+        color = vis & ~blanco_px
+        dos_tonos = None
+        if color.sum() > 50 and interior.sum() < 0.03 * color.sum():
+            # sin blanco dentro (un escudo morado y amarillo): lo oscuro a blanco y lo claro transparente, si hay dos
+            # tonos bien separados (umbral de Otsu sobre la luminancia de lo que no es blanco)
+            v = lum[color]
+            hist, bordes = np.histogram(v, bins=64, range=(0, 255))
+            p = hist / hist.sum()
+            centros = (bordes[:-1] + bordes[1:]) / 2
+            w0, m = np.cumsum(p), np.cumsum(p * centros)
+            with np.errstate(divide='ignore', invalid='ignore'):
+                entre = (m[-1] * w0 - m) ** 2 / (w0 * (1 - w0))
+            umbral = centros[int(np.nanargmax(entre))]
+            claros = float((v > umbral).mean())
+            if 0.08 < claros < 0.92 and v[v > umbral].mean() - v[v <= umbral].mean() > 60:
+                dos_tonos = np.clip((umbral + 15 - lum) / 30, 0, 1)        # 1 en lo oscuro, 0 en lo claro
+        if dos_tonos is not None:
+            opaco = (1 - blancura) * ((1 - dos_tonos) if invertir else dos_tonos)
+        elif 0.02 < frac < 0.97:
+            opaco = blancura if invertir else 1 - blancura
+    sal = np.zeros(a.shape, dtype=np.uint8)
+    sal[..., :3] = 255
+    sal[..., 3] = np.clip(alfa * opaco * 255, 0, 255).astype(np.uint8)
+    return Image.fromarray(sal, 'RGBA')
+
+
+def _hacer_blanco(d, n, invertir=False):
+    from PIL import Image
+    version_blanca(Image.open(os.path.join(d, n)), invertir).save(os.path.join(d, blanco(n)), 'PNG', optimize=True)
+
+
+def migrar():
+    """Perfiles anteriores a la 4.00: logotipos al tamaño estándar (el original se guarda como subido_<logo>) y versión
+    blanca. Se llama al abrir Ajustes y al generar; no hace nada si ya están al día."""
+    from PIL import Image
+    if not os.path.isdir(DIR):
+        return
+    for cid in os.listdir(DIR):
+        try:
+            d = _carpeta(cid)
+            with open(os.path.join(d, 'club.json'), encoding='utf-8') as f:
+                datos = json.load(f)
+        except (OSError, ValueError, KeyError):
+            continue
+        if datos.get('formato', 1) >= FORMATO:
+            continue
+        for n in datos.get('logos', []):
+            ruta = os.path.join(d, n)
+            if not os.path.exists(ruta):
+                continue
+            im = Image.open(ruta).convert('RGBA')
+            if not os.path.exists(os.path.join(d, 'subido_' + n)):
+                shutil.copyfile(ruta, os.path.join(d, 'subido_' + n))
+            est = _estandar(im)
+            if est.size != im.size:
+                est.save(ruta, 'PNG', optimize=True)
+            _hacer_blanco(d, n)
+        datos.update(formato=FORMATO)
+        datos.setdefault('color', COLOR)
+        datos.setdefault('acento', ACENTO)
+        with open(os.path.join(d, 'club.json.tmp'), 'w', encoding='utf-8') as fh:
+            json.dump(datos, fh, ensure_ascii=False, indent=1)
+        os.replace(os.path.join(d, 'club.json.tmp'), os.path.join(d, 'club.json'))
 
 
 def _fondo_fuera(d, n, originales):
@@ -132,7 +303,7 @@ def _fondo_fuera(d, n, originales):
         return False
     o = 'original_' + n
     os.replace(ruta, os.path.join(d, o))
-    nuevo.save(ruta, 'PNG', optimize=True)
+    _estandar(nuevo).save(ruta, 'PNG', optimize=True)
     originales[n] = o
     return True
 

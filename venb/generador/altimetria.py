@@ -47,8 +47,8 @@ def dibujar_perfil(ax, km, ele, puerto, puntos, F=1.0, ancho_px=2000, alto_px=90
     rango = max(float(ele.max() - ele.min()), 30.0)
     base = float(np.floor((ele.min() - rango * 0.12) / 50) * 50)
     px_km = ancho_px / max(largo, 0.1)
-    # bloques por km, del color de su pendiente
-    for t in puerto["por_km"]:
+    # bloques (por km, 500 m o 200 m según lo elegido), del color de su pendiente
+    for t in puerto.get("bloques") or puerto["por_km"]:
         sel = (km >= t["km0"] - 1e-9) & (km <= t["km1"] + 1e-9)
         k = np.r_[t["km0"], km[sel], t["km1"]]
         e = np.interp(k, km, ele)
@@ -109,7 +109,9 @@ def dibujar_perfil(ax, km, ele, puerto, puntos, F=1.0, ancho_px=2000, alto_px=90
     paso = next(p for p in (1, 2, 5, 10, 20, 50) if p * px_km >= 40 * F)
     ax.set_xticks(np.arange(0, largo + 1e-6, paso))
     ax.set_xticklabels([f"{k:.0f}" for k in np.arange(0, largo + 1e-6, paso)], fontsize=12 * F, family=familia, color=tinta)
-    ax.set_xlabel("km desde el pie", fontsize=12 * F, family=familia, color=tinta)
+    from .puertos import texto_tramo
+    ax.set_xlabel(f"km desde el pie · pendiente en tramos de {texto_tramo(puerto.get('paso_bloques', 1.0))}",
+                  fontsize=12 * F, family=familia, color=tinta)
     ax.tick_params(axis="y", labelsize=11 * F, colors=SUAVE)
     for l in ax.get_yticklabels():
         l.set_family(familia)
@@ -191,7 +193,7 @@ def perfil(puerto, km, ele, puntos, nombre, subtitulo, ruta_base, marca=None):
     _cabecera(fig, puerto, nombre, subtitulo, F, 0.985, 0.20)
     ax = fig.add_axes([0.075, 0.13, 0.885, 0.62])
     dibujar_perfil(ax, km, ele, puerto, puntos, F, ancho_px=0.885 * W, alto_px=0.62 * H)
-    leyenda_pendientes(fig, 0.04, 0.045, F * 0.9, ancho_caja=0.055)
+    leyenda_pendientes(fig, 0.04, 0.062, F * 0.9, ancho_caja=0.055)
     _pie(fig, F * 0.95, 0.008, marca_texto=(marca or {}).get("texto_pie", ""))
     rutas = [f"{ruta_base}.png", f"{ruta_base}.svg"]
     fig.savefig(rutas[0], dpi=100, facecolor="white")

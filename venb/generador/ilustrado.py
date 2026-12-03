@@ -526,10 +526,12 @@ def _comarcas(lz, comarcas, maximo, TX, TY):
     paso = 0.025 * min(lz.W, lz.H)
     desplazamientos = [(0, 0)] + [(np.cos(a) * k * paso, np.sin(a) * k * paso)
                                   for k in (1, 2, 3) for a in np.linspace(0, 2 * np.pi, 8, endpoint=False)]
-    puestas = 0
+    puestas, nombres = 0, set()
     for _, c, x, y in sorted(candidatas, key=lambda t: t[0]):
         if puestas >= maximo:
             break
+        if c["nombre"].lower() in nombres:      # dos comarcas con el mismo nombre (Tierra del Vino): la más cercana
+            continue
         texto = _espaciado(c["nombre"])
         kw = dict(**lz.letra("comarca", 15 * lz.F), color=lz.c["comarca"])
         w, h = lz.medir(texto, **kw)
@@ -540,6 +542,7 @@ def _comarcas(lz, comarcas, maximo, TX, TY):
                            path_effects=lz.halo(3), **kw)
                 lz.ocupado.append(r)
                 puestas += 1
+                nombres.add(c["nombre"].lower())
                 break
 
 
@@ -592,14 +595,19 @@ def _cumbres(lz, cimas, maximo):
         puestos.append((x, y))
 
 
-def _puertos(lz, puertos):
-    hechos = set()
+def _puertos(lz, puertos, lugares=()):
+    """Puertos y collados junto al track (OpenStreetMap e IGN): símbolo de puerto y nombre. Se saltan los que ya
+    son un lugar de la ruta (los dibuja _pueblos_ruta)."""
+    hechos = {_norm(l["nombre"]) for l in lugares}
+    ya = [lz.px(l["lon"], l["lat"]) for l in lugares]
     for p in puertos:
         clave = _norm(p["nombre"])
         if clave in hechos:
             continue
         hechos.add(clave)
         x, y = lz.px(p["lon"], p["lat"])
+        if any(np.hypot(x - a, y - b) < 45 * lz.F ** 0.6 for a, b in ya):
+            continue
         nombre = lz.mayus(_limpia(p["nombre"])).replace("PUERTO ", "PTO. ").replace("Puerto ", "Pto. ")
         texto = f"{nombre} · {p['ele']:.0f}" if p["ele"] else nombre
         kw = dict(**lz.letra("lugar", 14 * lz.F), color="#5a3d1e")
@@ -609,7 +617,7 @@ def _puertos(lz, puertos):
             x0 = x + dx if ha == "left" else x + dx - w if ha == "right" else x - w / 2
             r = (x0, y + dy - h / 2, x0 + w, y + dy + h / 2)
             if lz.libre(r, track_max=0.15):
-                lz.ax.plot(x, y, marker="^", ms=8 * lz.F, mfc="#5a3d1e", mec="white", mew=1, zorder=7)
+                lz.ocupado.append(_simbolo_puerto(lz, x, y, 30 * lz.F ** 0.6))
                 lz.ax.text(x + dx, y + dy, texto, ha=ha, va="center", zorder=7,
                            path_effects=lz.halo(3), **kw)
                 lz.ocupado.append(r)
@@ -636,12 +644,15 @@ def _lugares(plan, separacion_km=1.5):
                 l["control"] = l["control"] or p.es_control
                 if p.extra.get("mostrar") is not None:   # elección en el Planificador de VenB
                     l["mostrar"] = l.get("mostrar") or p.extra["mostrar"]
+                if p.tipo_parada == "puerto":
+                    l["tipo"] = "puerto"
                 if num:
                     l["numeros"].append(num)
                 break
         else:
             lugares.append({"nombre": p.nombre, "lat": p.lat, "lon": p.lon,
                             "control": p.es_control, "km": p.km, "numeros": [num] if num else [],
+                            "tipo": p.tipo_parada,
                             # las hojas por líneas distinguen localidades de indicaciones
                             "localidad": p.extra.get("localidad", True),
                             # None = decide el generador; True/False = elegido en el Planificador
@@ -731,6 +742,11 @@ def _marca_numerada(lz, x, y, numeros, grande=False):
 
 # ------------------------------------------------------------------ pueblos y árboles dibujados
 
+def _km_txt(km):
+    """Kilómetros para rótulos: con un decimal (coma) por debajo de 100 km; enteros por encima."""
+    return f"{km:.1f}".replace(".", ",") if km < 100 else f"{km:.0f}"
+
+
 def _mezcla(c1, c2, t):
     """Color entre c1 y c2 (t = 0 → c1)."""
     a = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]
@@ -813,21 +829,117 @@ def _sobre_casco(lz, cx, cy, tam):
     return None
 
 
-def _pueblos_ruta(lz, lugares, F, rng, castillos, cascos=None):
-    """Dibujo de pueblo en cada localidad rotulada de la ruta, sobre su casco urbano (OSM, landuse=residential) si lo
-    hay cerca; si no, en un hueco junto al nombre. Castillo si OSM tiene uno al lado."""
+PASO = re.compile(r"^(puerto|puertos|collado|portillo|alto|port|coll|paso)\b")
+
+
+def _cercano(lista, lat, lon, radio_km, clases=None):
+    """El elemento de `lista` (con lat, lon y, si se piden clases, "clase") más cercano a (lat, lon), a menos de radio_km."""
+    k, mejor = np.cos(np.radians(lat)), None
+    for p in lista or []:
+        if clases and p.get("clase") not in clases:
+            continue
+        d = np.hypot((p["lat"] - lat) * 111, (p["lon"] - lon) * 111 * k)
+        if d <= radio_km and (mejor is None or d < mejor[0]):
+            mejor = (d, p)
+    return mejor[1] if mejor else None
+
+
+def _que_hay(l, pueblos, aldeas, cascos, det, radio_pueblo=1.0):
+    """Lo que hay de verdad en el sitio de un lugar de la ruta: ("pueblo" | "aldea" | "casa", lat, lon) o None.
+    Con el detalle del IGN (mapas de puertos) manda el Nomenclátor; si no, OpenStreetMap (casco urbano, pueblo o aldea).
+    "?" si no se sabe (no se pudo descargar nada)."""
     from .osm import casco_de
+    lat, lon = l["lat"], l["lon"]
+    if det and det.get("lugares"):
+        p = (_cercano(det["lugares"], lat, lon, radio_pueblo, ("pueblo",))
+             or _cercano(det["lugares"], lat, lon, 0.6, ("aldea",)))
+        if p:
+            return (p["clase"], p["lat"], p["lon"])
+        c = _cercano(det["lugares"], lat, lon, 0.25, ("casa",))
+        return ("casa", c["lat"], c["lon"]) if c else None
+    if cascos is None and not pueblos:
+        return "?"
+    casco = casco_de(lat, lon, cascos, radio_km=1.0) if cascos else None
+    if casco:
+        return ("pueblo", casco[0], casco[1])
+    p = _cercano(pueblos, lat, lon, 1.0)
+    if p:
+        return ("pueblo", p["lat"], p["lon"])
+    a = _cercano(aldeas, lat, lon, 0.6)
+    return ("aldea", a["lat"], a["lon"]) if a else None
+
+
+def _simbolo_puerto(lz, x, y, tam, z=8.6):
+    """Puerto de montaña: dos montes a los lados del collado y un poste con su cartel en el paso. (x, y) es el
+    paso. Devuelve la caja que ocupa."""
+    fondo = _mezcla(lz.c["papel"], lz.c["relieve"], 0.3)
+    for lado, alto, ancho in ((-1, 0.9, 0.62), (1, 0.7, 0.55)):
+        cx = x + lado * tam * 0.4
+        _poligono(lz, [(cx - tam * ancho / 2, y - tam * 0.08), (cx, y + tam * alto), (cx + tam * ancho / 2, y - tam * 0.08)],
+                  fondo, z)
+    lz.ax.plot([x, x], [y, y + tam * 0.95], color=lz.c["tinta"], lw=1.8 * lz.F ** 0.5, zorder=z + 0.2,
+               solid_capstyle="round")
+    _poligono(lz, [(x, y + tam * 0.6), (x + tam * 0.42, y + tam * 0.6), (x + tam * 0.52, y + tam * 0.75),
+                   (x + tam * 0.42, y + tam * 0.9), (x, y + tam * 0.9)], lz.c.get("acento", "#b8322a"), z + 0.3)
+    return (x - tam * 0.75, y - tam * 0.1, x + tam * 0.75, y + tam * 0.95)
+
+
+def _cortijo(lz, x, y, tam, z=8.4):
+    """Casa sola (cortijo, casería). (x, y) es el centro de la base."""
+    _casa(lz, x, y, tam, tam * 0.7, z)
+    return (x - tam * 0.62, y - 2, x + tam * 0.62, y + tam * 1.2)
+
+
+def _aldea(lz, x, y, tam, rng, z=8.4):
+    for dx, dy, esc in ((-0.45, 0.05, 0.85), (0.4, 0.0, 0.75), (0.0, -0.25, 0.95))[:int(rng.choice([2, 3]))]:
+        w = tam * 0.5 * esc
+        _casa(lz, x + dx * tam, y + dy * tam, w, w * 0.7, z + 0.01 * dy)
+    return (x - tam * 0.8, y - tam * 0.3, x + tam * 0.8, y + tam * 0.6)
+
+
+def _pueblos_ruta(lz, lugares, F, rng, castillos, cascos=None, pueblos=None, aldeas=None, det=None, cima=None):
+    """Dibujo en cada lugar rotulado de la ruta, según lo que haya de verdad allí: pueblo (sobre su casco urbano o en
+    su punto oficial), aldea (unas casitas), casa sola (cortijo) o, en un puerto o collado (por su nombre, o la cima
+    `cima` de un perfil de puerto), el símbolo de puerto de montaña. Nada si allí no hay nada. Devuelve los nombres
+    de lo dibujado (para no repetirlo)."""
     tam = 46 * F ** 0.6
+    hechos = []
     for k, l in enumerate(lugares):
-        if not (k == 0 or l.get("rotulado") or l["control"]) or not l.get("localidad", True) or DESCRIPTIVOS.search(_norm(l["nombre"])):
+        if not (k == 0 or l.get("rotulado") or l["control"]) or DESCRIPTIVOS.search(_norm(l["nombre"])):
             continue
         x, y = lz.px(l["lon"], l["lat"])
-        casco = casco_de(l["lat"], l["lon"], cascos)
-        hueco = _sobre_casco(lz, *lz.px(casco[1], casco[0]), tam) if casco else None
-        hueco = hueco or _hueco_cerca(lz, x, y, tam * 1.3, tam, 14 * F ** 0.6 + tam * 0.55)
-        if hueco:
-            castillo = any(np.hypot(*(np.array(lz.px(c[1], c[0])) - (x, y))) < 40 * F ** 0.5 for c in castillos)
-            lz.ocupado.append(_dibujo_pueblo(lz, *hueco, tam, castillo, rng))
+        hay = _que_hay(l, pueblos, aldeas, cascos, det, 2.5 if k == 0 else 1.0)
+        if k == 0 and isinstance(hay, tuple) and hay[0] == "casa":
+            hay = None
+        es_paso = l is cima or l.get("tipo") == "puerto" or bool(PASO.match(_norm(l["nombre"])))
+        if hay == "?":          # sin datos de OSM: como antes, junto al nombre (salvo puertos)
+            if es_paso:
+                lz.ocupado.append(_simbolo_puerto(lz, x, y, tam * 0.75))
+            elif l.get("localidad", True):
+                hueco = _hueco_cerca(lz, x, y, tam * 1.3, tam, 14 * F ** 0.6 + tam * 0.55)
+                if hueco:
+                    lz.ocupado.append(_dibujo_pueblo(lz, *hueco, tam, False, rng))
+            continue
+        if es_paso and l is cima:       # la cima de un puerto lleva siempre su símbolo (y la casa, si la hay)
+            lz.ocupado.append(_simbolo_puerto(lz, x, y, tam * 1.1))
+        if hay is None:
+            if es_paso and l is not cima:
+                lz.ocupado.append(_simbolo_puerto(lz, x, y, tam * 0.75))
+                hechos.append(l)
+            continue
+        clase, la, lo = hay
+        cx, cy = lz.px(lo, la)
+        if clase == "pueblo":
+            base = _sobre_casco(lz, cx, cy, tam) or (cx, cy - tam / 2)
+            castillo = any(np.hypot(*(np.array(lz.px(c[1], c[0])) - (cx, cy))) < 40 * F ** 0.5 for c in castillos)
+            lz.ocupado.append(_dibujo_pueblo(lz, *base, tam, castillo, rng))
+        elif clase == "aldea":
+            lz.ocupado.append(_aldea(lz, cx, cy, tam * 0.6, rng))
+        else:
+            lz.ocupado.append(_cortijo(lz, cx, cy, tam * 0.34))
+        hechos.append(l)
+        l["dibujado"] = clase
+    return hechos
 
 
 def _pueblos_cercanos(lz, pueblos, lugares, maximo, F, rng, cascos=None):
@@ -840,8 +952,8 @@ def _pueblos_cercanos(lz, pueblos, lugares, maximo, F, rng, cascos=None):
     tam = 36 * F ** 0.6
     ya = [np.array(lz.px(l["lon"], l["lat"])) for l in lugares]
     cand = []
-    for p in sorted(pueblos, key=lambda p: (p["tipo"] != "town", not p["castillo"], p["km_ruta"])):
-        if cascos is not None:
+    for p in sorted(pueblos, key=lambda p: ({"city": 0, "town": 1}.get(p["tipo"], 2), not p["castillo"], p["km_ruta"])):
+        if cascos is not None and p["tipo"] != "city":
             casco = casco_de(p["lat"], p["lon"], cascos, radio_km=1.0)
             if not casco:
                 continue
@@ -859,21 +971,42 @@ def _pueblos_cercanos(lz, pueblos, lugares, maximo, F, rng, cascos=None):
         if any(np.hypot(*(xy - q)) < minimo for q in puestos):
             continue
         x, y = xy
-        r = (x - tam * 0.62, y - tam * 0.45, x + tam * 0.62, y + tam * 0.6)
-        if not lz.libre(r, margen=4, track_max=0.0) or lz.en_agua(x, y, tam / 2):
-            continue
-        caja = _dibujo_pueblo(lz, x, y - tam * 0.45, tam, p["castillo"], rng)
-        lz.ocupado.append(caja)
-        puestos.append(xy)
-        kw = dict(**lz.letra("lugar", 12 * F), color=lz.c.get("lugar", lz.c["tinta"]), alpha=0.85)
+        ciudad = p["tipo"] == "city"
+        # ciudades: rótulo mayor y opaco (en una ruta de cientos de km son la referencia)
+        kw = dict(**lz.letra("lugar", (16 if ciudad else 12) * F), color=lz.c.get("lugar", lz.c["tinta"]), alpha=1 if ciudad else 0.85)
         texto = lz.mayus(_limpia(p["nombre"]))
         w, h = lz.medir(texto, **kw)
-        for ty, va in ((caja[1] - 3, "top"), (caja[3] + 3, "bottom")):
-            rt = (x - w / 2, ty - h if va == "top" else ty, x + w / 2, ty if va == "top" else ty + h)
-            if lz.libre(rt, margen=2, track_max=0.0):
-                lz.ax.text(x, ty, texto, ha="center", va=va, zorder=12, path_effects=lz.halo(3), **kw)
-                lz.ocupado.append(rt)
-                break
+        r = (x - tam * 0.62, y - tam * 0.45, x + tam * 0.62, y + tam * 0.6)
+        if lz.libre(r, margen=4, track_max=0.0) and not lz.en_agua(x, y, tam / 2):
+            caja = _dibujo_pueblo(lz, x, y - tam * 0.45, tam * (1.35 if ciudad else 1), p["castillo"], rng)
+            lz.ocupado.append(caja)
+            puestos.append(xy)
+            _rotulo_junto(lz, texto, kw, w, h, caja)
+        elif ciudad:
+            # una ciudad por la que pasa la ruta: sin dibujo (taparía el track), un punto y su nombre al lado
+            d = 6 * F
+            caja = (x - d, y - d, x + d, y + d)
+            if _rotulo_junto(lz, texto, kw, w, h, caja, track_max=0.02):
+                lz.ax.plot([x], [y], "o", ms=7 * F ** 0.6, mfc=lz.c.get("lugar", lz.c["tinta"]), mec="white", mew=1.5, zorder=13)
+                puestos.append(xy)
+
+
+def _rotulo_junto(lz, texto, kw, w, h, caja, track_max=0.0):
+    """Nombre junto a una caja (dibujo de pueblo o punto): debajo, encima, a la derecha o a la izquierda, donde quepa
+    sin tapar nada. Devuelve True si se ha puesto."""
+    x, ym = (caja[0] + caja[2]) / 2, (caja[1] + caja[3]) / 2
+    pos = []
+    for g in (3, 16, 30):        # pegado y, si no cabe (el track pasa por el sitio), un poco apartado
+        pos += [(x, caja[1] - g, "center", "top", (x - w / 2, caja[1] - g - h, x + w / 2, caja[1] - g)),
+                (x, caja[3] + g, "center", "bottom", (x - w / 2, caja[3] + g, x + w / 2, caja[3] + g + h)),
+                (caja[2] + g + 2, ym, "left", "center", (caja[2] + g + 2, ym - h / 2, caja[2] + g + 2 + w, ym + h / 2)),
+                (caja[0] - g - 2, ym, "right", "center", (caja[0] - g - 2 - w, ym - h / 2, caja[0] - g - 2, ym + h / 2))]
+    for tx, ty, ha, va, rt in pos:
+        if lz.libre(rt, margen=2, track_max=track_max):
+            lz.ax.text(tx, ty, texto, ha=ha, va=va, zorder=12, path_effects=lz.halo(3), **kw)
+            lz.ocupado.append(rt)
+            return True
+    return False
 
 
 def _aldeas(lz, aldeas, lugares, maximo, F, rng):
@@ -898,6 +1031,210 @@ def _aldeas(lz, aldeas, lugares, maximo, F, rng):
             _casa(lz, x + dx * tam, y + dy * tam, w, w * 0.7, 8.4 + 0.01 * dy)
         lz.ocupado.append(r)
         puestos.append(xy)
+
+
+# ------------------------------------------------------------------ detalle de mapas pequeños (perfiles de puertos)
+
+def _etiqueta(lz, x, y, texto, kw, sep, track_max=0.02, dibujar=True):
+    """Rótulo pequeño junto a (x, y): prueba ocho posiciones. Devuelve True si cabe."""
+    w, h = lz.medir(texto, **kw)
+    for dx, dy, ha, va in ((sep, 0, "left", "center"), (-sep, 0, "right", "center"), (0, sep, "center", "bottom"),
+                           (0, -sep, "center", "top"), (sep * 0.7, sep * 0.7, "left", "bottom"),
+                           (-sep * 0.7, sep * 0.7, "right", "bottom"), (sep * 0.7, -sep * 0.7, "left", "top"),
+                           (-sep * 0.7, -sep * 0.7, "right", "top")):
+        x0 = x + dx if ha == "left" else x + dx - w if ha == "right" else x + dx - w / 2
+        y0 = y + dy if va == "bottom" else y + dy - h if va == "top" else y + dy - h / 2
+        r = (x0, y0, x0 + w, y0 + h)
+        if lz.libre(r, margen=3, track_max=track_max):
+            if not dibujar:         # solo se busca sitio: devuelve con qué dibujarlo luego (_poner)
+                return (x + dx, y + dy, texto, ha, va, kw, r)
+            lz.ax.text(x + dx, y + dy, texto, ha=ha, va=va, zorder=7, path_effects=lz.halo(3), **kw)
+            lz.ocupado.append(r)
+            return True
+    return False
+
+
+def _poner(lz, sitio):
+    x, y, texto, ha, va, kw, r = sitio
+    lz.ax.text(x, y, texto, ha=ha, va=va, zorder=7, path_effects=lz.halo(3), **kw)
+    lz.ocupado.append(r)
+
+
+def _abrevia(nombre):
+    return re.sub(r"^Cortijo ", "Cjo. ", re.sub(r"^Cortijada ", "Cjda. ", nombre))
+
+
+def _arroyos(lz, cauces):
+    """Cauces de arroyos y ríos (líneas finas). Devuelve [(x, y)] para los árboles de ribera."""
+    salida = []
+    for c in cauces or []:
+        lat, lon = np.array(c["puntos"]).T
+        x, y = lz.px(lon, lat)
+        if ((x > 0) & (x < lz.W) & (y > 0) & (y < lz.H)).sum() < 2:
+            continue
+        grosor = (1.4 if c["tipo"] == "river" else 0.9 if c.get("nombre") else 0.6) * lz.F ** 0.5
+        ln, = lz.ax.plot(x, y, color=lz.c["rio"], lw=grosor, alpha=0.9, solid_capstyle="round", zorder=2.3)
+        ln.set_sketch_params(0.5, 50, 2)
+        if c.get("nombre") or c["tipo"] == "river":
+            salida.append((x, y))
+    return salida
+
+
+def _angulo_cauce(lz, cauces_xy, x, y, radio):
+    """Ángulo (grados, legible) del cauce dibujado más cercano a (x, y), si pasa a menos de radio píxeles."""
+    mejor = None
+    for cx, cy in cauces_xy:
+        d = np.hypot(cx - x, cy - y)
+        i = int(np.argmin(d))
+        if d[i] < radio and (mejor is None or d[i] < mejor[0]):
+            j0, j1 = max(0, i - 4), min(len(cx) - 1, i + 4)
+            mejor = (d[i], np.degrees(np.arctan2(cy[j1] - cy[j0], cx[j1] - cx[j0])))
+    if mejor is None:
+        return 0.0
+    a = mejor[1]
+    return a - 180 if a > 90 else a + 180 if a < -90 else a
+
+
+def _detalle(lz, det, lugares, hechos, F, rng, TX, TY, castillos):
+    """Pueblos del entorno, cortijos, cerros, collados, fuentes, arroyos y parajes del Nomenclátor del IGN, cada uno
+    en su posición oficial. Para mapas de pocos km (perfiles de puertos). Devuelve los cauces dibujados."""
+    if not det:
+        return []
+    cauces = _arroyos(lz, det.get("cauces"))
+    todos = [dict(p, xy=lz.px(p["lon"], p["lat"])) for p in det.get("lugares", [])]
+    todos = [p for p in todos if 0.03 * lz.W < p["xy"][0] < 0.97 * lz.W and 0.03 * lz.H < p["xy"][1] < 0.97 * lz.H]
+    paso = max(1, len(TX) // 400)
+    tx, ty = np.asarray(TX)[::paso], np.asarray(TY)[::paso]
+    for p in todos:
+        p["d"] = float(np.min(np.hypot(tx - p["xy"][0], ty - p["xy"][1])))
+    ruta = [lz.px(l["lon"], l["lat"]) for l in lugares]
+    nombres = {_norm(l["nombre"]) for l in hechos}
+    corto = min(lz.W, lz.H)
+
+    def lejos(xy, puestos, minimo):
+        return all(np.hypot(xy[0] - a, xy[1] - b) >= minimo for a, b in puestos)
+
+    kw_lugar = dict(**lz.letra("lugar", 12 * F), color=lz.c.get("lugar", lz.c["tinta"]))
+    kw_menor = dict(**lz.letra("lugar", 8.5 * F), color=lz.c["tinta"], alpha=0.8)
+    kw_agua = dict(**lz.letra("rio", 9.5 * F), color=lz.c["rio_texto"])
+    kw_paraje = dict(lz.letra("comarca", 9.5 * F), color=lz.c.get("comarca", lz.c["tinta"]))
+    kw_paraje["style"] = "italic"
+
+    # 1. pueblos y aldeas del entorno (los de la ruta ya están dibujados)
+    puestos = list(ruta)
+    vistos = set()
+    for p in sorted([p for p in todos if p["clase"] in ("pueblo", "aldea")],
+                    key=lambda p: (p["clase"] != "pueblo", p["tipo"] != "Capital de municipio", p["d"])):
+        n = _norm(p["nombre"])
+        if n in nombres or n in vistos or not lejos(p["xy"], puestos, 0.06 * corto):
+            continue
+        x, y = p["xy"]
+        if p["clase"] == "pueblo":
+            tam = 36 * F ** 0.6
+            base = _sobre_casco(lz, x, y, tam)
+            # un pueblo sin nombre no se sabe cuál es: solo se dibuja si su rótulo cabe
+            sitio = base and _etiqueta(lz, base[0], base[1] + tam / 2, p["nombre"], kw_lugar, tam * 0.65 + 4,
+                                       track_max=0.0, dibujar=False)
+            if not sitio:
+                continue
+            castillo = any(np.hypot(*(np.array(lz.px(c[1], c[0])) - (x, y))) < 40 * F ** 0.5 for c in castillos)
+            caja = _dibujo_pueblo(lz, *base, tam, castillo, rng)
+        else:
+            tam = 24 * F ** 0.6
+            sitio = (lz.libre((x - tam * 0.8, y - tam * 0.3, x + tam * 0.8, y + tam * 0.6), margen=2)
+                     and _etiqueta(lz, x, y, p["nombre"], kw_lugar, tam * 0.7 + 4, track_max=0.0, dibujar=False))
+            if not sitio:
+                continue
+            caja = _aldea(lz, x, y, tam, rng)
+        lz.ocupado.append(caja)
+        puestos.append(p["xy"])
+        vistos.add(n)
+        _poner(lz, sitio)
+
+    # 2. collados y cerros (símbolo y nombre)
+    for clase, maximo in (("collado", 6), ("cerro", 8)):
+        n_ = 0
+        for p in sorted([p for p in todos if p["clase"] == clase], key=lambda p: p["d"]):
+            if n_ >= maximo:
+                break
+            n = _norm(p["nombre"])
+            if n in nombres or n in vistos or not lejos(p["xy"], puestos, 0.05 * corto):
+                continue
+            x, y = p["xy"]
+            if clase == "collado":
+                tam = 22 * F ** 0.6
+                caja = (x - tam * 0.75, y - tam * 0.1, x + tam * 0.75, y + tam * 0.95)
+                if not lz.libre(caja, margen=2, track_max=0.3):
+                    continue
+                _simbolo_puerto(lz, x, y, tam)
+            else:
+                s = 7 * F ** 0.6
+                caja = (x - s, y - s, x + s, y + s)
+                if not lz.libre(caja, margen=2, track_max=0.0):
+                    continue
+                lz.ax.plot(x, y, marker="^", ms=s, mfc=_mezcla(lz.c["papel"], lz.c["relieve"], 0.5),
+                           mec=lz.c["relieve"], mew=1, zorder=6)
+            lz.ocupado.append(caja)
+            puestos.append(p["xy"])
+            vistos.add(n)
+            n_ += 1
+            _etiqueta(lz, x, (caja[1] + caja[3]) / 2, p["nombre"], kw_menor, (caja[3] - caja[1]) / 2 + 3)
+
+    # 3. cortijos y casas sueltas: una casa sola, los más cercanos al track primero
+    casas, n_ = [], 0
+    for p in sorted([p for p in todos if p["clase"] == "casa"], key=lambda p: p["d"]):
+        if n_ >= 10:
+            break
+        if not lejos(p["xy"], casas + puestos, 0.07 * corto):
+            continue
+        x, y = p["xy"]
+        tam = 15 * F ** 0.6
+        caja = (x - tam * 0.62, y - 2, x + tam * 0.62, y + tam * 1.2)
+        if not lz.libre(caja, margen=2, track_max=0.0) or lz.en_agua(x, y, tam):
+            continue
+        lz.ocupado.append(_cortijo(lz, x, y, tam))
+        casas.append(p["xy"])
+        n_ += 1
+        _etiqueta(lz, x, y + tam * 0.5, _abrevia(p["nombre"]), kw_menor, tam * 0.8)
+
+    # 4. fuentes y arroyos (nombre a lo largo del cauce)
+    for p in sorted([p for p in todos if p["clase"] == "fuente"], key=lambda p: p["d"])[:6]:
+        x, y = p["xy"]
+        s = 4.5 * F ** 0.6
+        if not lz.libre((x - s, y - s, x + s, y + s), margen=2):
+            continue
+        lz.ax.add_patch(Circle((x, y), s, fc=lz.c["rio"], ec="white", lw=1, zorder=6))
+        lz.ocupado.append((x - s, y - s, x + s, y + s))
+        _etiqueta(lz, x, y, p["nombre"], kw_agua, s + 4)
+    dibujados = [(np.asarray(cx), np.asarray(cy)) for cx, cy in cauces]
+    puestos_agua = []
+    for p in sorted([p for p in todos if p["clase"] == "arroyo"], key=lambda p: p["d"]):
+        if not lejos(p["xy"], puestos_agua, 0.08 * corto):
+            continue
+        x, y = p["xy"]
+        ang = _angulo_cauce(lz, dibujados, x, y, 0.03 * corto)
+        w, h = lz.medir(p["nombre"], **kw_agua)
+        s = abs(np.sin(np.radians(ang)))
+        r = (x - w / 2, y - w / 2 * s - h / 2, x + w / 2, y + w / 2 * s + h / 2)
+        if lz.libre(r, margen=2, track_max=0.02):
+            lz.ax.text(x, y, p["nombre"], rotation=ang, rotation_mode="anchor", ha="center", va="center",
+                       zorder=3, path_effects=lz.halo(3), **kw_agua)
+            lz.ocupado.append(r)
+            puestos_agua.append(p["xy"])
+
+    # 5. parajes: solo el nombre, repartidos
+    puestos_p = []
+    for p in sorted([p for p in todos if p["clase"] == "paraje"], key=lambda p: p["d"]):
+        if len(puestos_p) >= 10 or not lejos(p["xy"], puestos_p + puestos, 0.1 * corto):
+            continue
+        w, h = lz.medir(p["nombre"], **kw_paraje)
+        x, y = p["xy"]
+        r = (x - w / 2, y - h / 2, x + w / 2, y + h / 2)
+        if lz.libre(r, margen=4, track_max=0.0):
+            lz.ax.text(x, y, p["nombre"], ha="center", va="center", zorder=3, path_effects=lz.halo(3), **kw_paraje)
+            lz.ocupado.append(r)
+            puestos_p.append(p["xy"])
+    return cauces
 
 
 def _mascara_bosque(lz):
@@ -1225,7 +1562,7 @@ def _cartucho(lz, esquina, plan, marca, base):
     controles = len({p.control for p in plan.puntos if p.control})
     # sin hora de salida o sin límite (Planificador), esas filas no van
     datos = ([("Salida", f"{plan.salida:%d/%m/%Y · %H:%M} h")] if con_salida(plan) else []) + [
-             ("Distancia", f"{plan.total_km:.0f} km"),
+             ("Distancia", f"{_km_txt(plan.total_km)} km"),
              ("Desnivel", f"+{plan.total_asc:,.0f} m".replace(",", " ")),
              ("Coeficiente", f"{plan.puerto['coef']}") if getattr(plan, "puerto", None) else ("Controles", f"{controles}")] + (
              [("Tiempo objetivo" if es_objetivo(plan) else "Tiempo límite",
@@ -1397,6 +1734,8 @@ def _perfil(lz, plan, lugares_ctrl, solo_medir=False):
         y -= h_ley
     y -= margen * 0.6
     y_graf0 = margen + h_km + margen * 0.5
+    if puerto:          # los nombres de los puntos van en vertical sobre la gráfica: que no lleguen al título
+        h_graf *= 0.85
     ax = fig.add_axes([x_izq / lz.W, fy(y_graf0), (x_der - x_izq) / lz.W, fy(h_graf)])
     if puerto:
         from .altimetria import dibujar_perfil, leyenda_pendientes
@@ -1599,15 +1938,37 @@ def _colores(cfg, estilo):
     return colores
 
 
-def _generar_estilo(proyecto, plan, osm, estilo):
+def _encuadre_fijo(tr, W, H, margen=0.1):
+    """Recuadro en Mercator para un mapa de W×H px que contenga el track con un margen."""
+    X, Y = a_mercator(tr.lon, tr.lat)
+    xmin, xmax, ymin, ymax = X.min(), X.max(), Y.min(), Y.max()
+    m = margen * max(xmax - xmin, ymax - ymin)
+    xmin, xmax, ymin, ymax = xmin - m, xmax + m, ymin - m, ymax + m
+    w, h, prop = xmax - xmin, ymax - ymin, W / H
+    if w / h < prop:
+        e = (h * prop - w) / 2
+        xmin, xmax = xmin - e, xmax + e
+    else:
+        e = (w / prop - h) / 2
+        ymin, ymax = ymin - e, ymax + e
+    return W, H, xmin, ymin, xmax, ymax
+
+
+def _generar_estilo(proyecto, plan, osm, estilo, ficha=None):
+    """ficha: {"W", "H", "ruta"} → solo el mapa (sin título, cartucho, marca ni perfil), de ese tamaño, en un PNG para
+    la ficha «versión club». Devuelve entonces (ruta, recuadro en Mercator)."""
     cfg = proyecto.seccion("mapa")
     tronos = estilo == "tronos"              # variante del personal con aspecto de mapa antiguo de fantasía
     personal = estilo in ("personal", "tronos")
     F = float(cfg.get("escala_texto", 2.0))
     tr = plan.track
     rng = np.random.default_rng(cfg.get("semilla", 7))
-    W, H, xmin, ymin, xmax, ymax = _encuadre(tr, cfg)
-    con_perfil = (personal or getattr(plan, "puerto", None) is not None) and cfg.get("perfil", True)
+    if ficha:
+        F = float(ficha.get("F", F))
+        W, H, xmin, ymin, xmax, ymax = _encuadre_fijo(tr, ficha["W"], ficha["H"], ficha.get("margen", 0.1))
+    else:
+        W, H, xmin, ymin, xmax, ymax = _encuadre(tr, cfg)
+    con_perfil = (personal or getattr(plan, "puerto", None) is not None) and cfg.get("perfil", True) and not ficha
     lz = Lienzo(W, H, xmin, ymin, xmax, ymax, _colores(cfg, estilo), F, 0, estilo,
                 float(cfg.get("escala_toponimos", 2.0)) if personal else 1.0)
     lz.cfg_mapa = cfg
@@ -1650,10 +2011,15 @@ def _generar_estilo(proyecto, plan, osm, estilo):
 
     # 2. título, cartucho y rosa de los vientos en las esquinas más despejadas
     esquinas = _esquinas(lz)
-    sub = cfg.get("subtitulo") or f"{plan.total_km:.0f} km · {plan.total_asc:,.0f} m+".replace(",", " ")
-    _titulo(lz, esquinas[0], cfg.get("titulo", proyecto.nombre), sub)
-    libres = list(esquinas[1:])
-    if personal:
+    if ficha:       # la ficha pone el título, la leyenda y la marca fuera del mapa; la leyenda va arriba a la izquierda
+        libres = [e for e in esquinas if e != "no"]
+        if ficha.get("reserva"):     # sitio de la leyenda: sin rótulos
+            lz.ocupado.append(tuple(ficha["reserva"]))
+    else:
+        sub = cfg.get("subtitulo") or f"{_km_txt(plan.total_km)} km · " + f"{plan.total_asc:,.0f} m+".replace(",", " ")
+        _titulo(lz, esquinas[0], cfg.get("titulo", proyecto.nombre), sub)
+        libres = list(esquinas[1:])
+    if personal and not ficha:
         marca = proyecto.seccion("marca")
         esq = next((e for e in libres if e[0] != esquinas[0][0]), libres[0])
         _cartucho(lz, esq, plan, marca, proyecto.base)
@@ -1672,7 +2038,7 @@ def _generar_estilo(proyecto, plan, osm, estilo):
         if rosa:
             _rosa(lz, *centro(rosa), r)
             libres.remove(rosa)
-    if not personal and libres:          # Al-Ballut: logo y enlace en la esquina que queda
+    if not personal and libres and not ficha:          # Al-Ballut: logo y enlace en la esquina que queda
         _marca_pequena(lz, libres[0], proyecto.seccion("marca"), proyecto.base)
 
     # 3. lugares de la ruta (reservan sitio antes que la geografía)
@@ -1705,9 +2071,19 @@ def _generar_estilo(proyecto, plan, osm, estilo):
                 lz.ocupado.append((x - 9, y - 9, x + 9, y + 9))
                 break
     pueblos = osm.get("pueblos", [])
+    det = osm.get("detalle") if personal else None
+    castillos = [(p["lat"], p["lon"]) for p in pueblos if p["castillo"]]
+    hechos = []
     if cfg.get("pueblos", True):
-        _pueblos_ruta(lz, lugares, F, rng, [(p["lat"], p["lon"]) for p in pueblos if p["castillo"]], osm.get("cascos"))
+        cima = lugares[-1] if getattr(plan, "puerto", None) is not None and len(lugares) > 1 else None
+        hechos = _pueblos_ruta(lz, lugares, F, rng, castillos, None if osm.get("extensa") else osm.get("cascos"), pueblos, osm.get("aldeas"), det, cima)
 
+    # ciudades cercanas, antes que la geografía: en una ruta larga son la referencia y necesitan sitio
+    cascos_ = None if osm.get("extensa") else osm.get("cascos")
+    ciudades = [p for p in pueblos or [] if p["tipo"] == "city"]
+    if cfg.get("pueblos", True) and not det and ciudades:
+        _pueblos_cercanos(lz, ciudades, lugares, cfg.get("ciudades_max", 6), F, rng, cascos_)
+        pueblos = [p for p in pueblos if p["tipo"] != "city"]
     # 4. geografía (el relieve, al final: rellena los huecos que dejan los rótulos)
     _sierras(lz, osm.get("sierras", []), cfg.get("sierras_max", 7 if tronos else 10), TX, TY)
     cauces = _rios(lz, osm.get("rios", {}), cfg.get("rios_max", 22))
@@ -1715,9 +2091,13 @@ def _generar_estilo(proyecto, plan, osm, estilo):
     _comarcas(lz, osm.get("comarcas", []), cfg.get("comarcas_max", 10), TX, TY)
     _regiones(lz, osm.get("regiones", []))
     _cumbres(lz, osm.get("cimas", []), cfg.get("cumbres_max", 6 if personal else 3))
-    _puertos(lz, osm.get("puertos", []))
-    if cfg.get("pueblos", True):
-        _pueblos_cercanos(lz, pueblos, lugares, cfg.get("pueblos_max", 12), F, rng, osm.get("cascos"))
+    _puertos(lz, osm.get("puertos", []), lugares)
+    arroyos = []
+    if det:             # mapa pequeño con el Nomenclátor del IGN: todo en su posición oficial
+        arroyos = _detalle(lz, det, lugares, hechos, F, rng, TX, TY, castillos)
+    elif cfg.get("pueblos", True):
+        # ruta extensa: no se descargan los cascos urbanos (None: los pueblos van en su nodo, sin descartarlos)
+        _pueblos_cercanos(lz, pueblos, lugares, cfg.get("pueblos_max", 12), F, rng, None if osm.get("extensa") else osm.get("cascos"))
         _aldeas(lz, osm.get("aldeas", []), lugares, cfg.get("aldeas_max", 20), F, rng)
     servicios = osm.get("servicios", []) if cfg.get("servicios", True) and not tronos else []
     if servicios:
@@ -1725,7 +2105,7 @@ def _generar_estilo(proyecto, plan, osm, estilo):
     if personal and cfg.get("puentes", True):
         _puentes(lz, TX, TY, cauces, F, cfg.get("grosor_track", 5) * F ** 0.5 * PT)
     if cfg.get("arboles", True):
-        _arboles_ribera(lz, cauces, rng, cfg.get("arboles_ribera_max", 140), F)
+        _arboles_ribera(lz, cauces + arroyos, rng, cfg.get("arboles_ribera_max", 140), F)
         _arboles_sueltos(lz, rng, cfg.get("arboles_grupos", 45), F)
     if not personal:
         _decoracion(lz, cfg.get("decoracion", ""), cfg.get("decoracion_n", 40), rng, TX, TY)
@@ -1769,13 +2149,23 @@ def _generar_estilo(proyecto, plan, osm, estilo):
     if personal:
         fuentes += " · Wikidata · Relieve: Terrarium (Mapzen/AWS)"
     ley = E.leyenda_servicios(servicios)
-    lz.fig.text(0.995, 0.004, fuentes, fontsize=8 * F, family=[E.SANS, "Noto Emoji"], color="#8a8270", ha="right", va="bottom")
+    if ficha:     # la ficha pone las fuentes en su pie; la leyenda de servicios, dentro del marco redondeado
+        ficha["fuentes"] = fuentes
+        if ley:
+            E.texto_leyenda(lz.fig, 0.965, 0.035, ley, 13 * F, lz.c["tinta"], fondo=lz.c["papel"])
+        ley = None
+    else:
+        lz.fig.text(0.995, 0.004, fuentes, fontsize=8 * F, family=[E.SANS, "Noto Emoji"], color="#8a8270", ha="right", va="bottom")
     if ley:   # mayor que la atribución y con los iconos en su color: encima de ella o, con perfil, a la
         # derecha de su título (abajo están los km)
         alto = lz.H + lz.alto_pie
         y = ((lz.alto_pie - 24 * F - 13 * F * PT * 1.2) / alto) if con_perfil and lz.alto_pie else 0.004 + 15 * F / alto
         E.texto_leyenda(lz.fig, 0.96 if con_perfil and lz.alto_pie else 0.995, y, ley, 13 * F, lz.c["tinta"],
                         fondo=lz.c["papel"])
+    if ficha:
+        lz.fig.savefig(ficha["ruta"], dpi=100, facecolor=lz.c["papel"])
+        plt.close(lz.fig)
+        return ficha["ruta"], (xmin, ymin, xmax, ymax)
     nombre = proyecto.salida_dir / {"alballut": "mapa_ilustrado", "personal": "mapa_personal"}.get(estilo, f"mapa_{estilo}")
     lz.fig.savefig(f"{nombre}.png", dpi=100, facecolor=lz.c["papel"])
     lz.fig.savefig(f"{nombre}.pdf", dpi=100, facecolor=lz.c["papel"])

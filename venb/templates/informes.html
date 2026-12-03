@@ -12,6 +12,11 @@
     <span class="tarjeta-texto"><b>{{ t }}</b><small>{{ d }}</small></span>
     <span class="tarjeta-flecha" aria-hidden="true">↓</span>
   </a>{% endfor %}
+  <a class="tarjeta-seccion t-bicis" href="{{ url_for('bicis') }}#meses-anteriores">
+    <span class="tarjeta-icono">{{ icono('bicis') }}</span>
+    <span class="tarjeta-texto"><b>Cierres de mes</b><small>Los km de cada bici, mes a mes</small></span>
+    <span class="tarjeta-flecha" aria-hidden="true">→</span>
+  </a>
 </nav>
 
 <details class="plegable" id="nota" open>

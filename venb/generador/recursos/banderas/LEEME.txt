@@ -1,0 +1,5 @@
+Banderas de la ficha «versión club» (España, sus comunidades y ciudades autónomas y algunos países).
+Origen: Wikimedia Commons (ficheros SVG «Flag of …»), convertidos a PNG de 600 px de ancho.
+Las banderas oficiales de España, sus comunidades autónomas y los Estados son de dominio público
+(símbolos oficiales); el escudo o la bandera no implican respaldo de ninguna institución.
+La lista con los nombres está en banderas.json. El usuario puede subir otras desde el Planificador.

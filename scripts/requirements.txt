@@ -10,3 +10,4 @@ shapely
 requests
 scipy
 pdfplumber
+segno

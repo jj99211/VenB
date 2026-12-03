@@ -39,7 +39,7 @@
       <span class="categoria cat-{{ p.cat or 'no' }}">{% if p.cat == 'E' %}Especial{% elif p.cat %}{{ p.cat }}.ª{% else %}Sin cat.{% endif %}</span>
       <input type="text" class="p-nombre" value="{{ p.nombre }}" aria-label="Nombre del puerto" maxlength="80">
     </div>
-    <p class="cifras-puerto"><b>{{ p.longitud|n(1) }} km</b> al <b>{{ p.pendiente_media|n(1) }} %</b> · {{ p.alt_pie|n }} → {{ p.alt_cima|n }} m (+{{ p.desnivel|n }} m) · máxima {{ p.pendiente_max_km|n(1) }} % (1 km) y {{ p.pendiente_max_100|n(1) }} % (100 m) · <b>coeficiente {{ p.coef }}</b> ({{ p.coef_100 }}*){% if p.categoria %} · {{ p.categoria }}{% endif %}</p>
+    <p class="cifras-puerto"><b>{{ p.longitud|n(1) }} km</b> al <b>{{ p.pendiente_media|n(1) }} %</b> · {{ p.alt_pie|n }} → {{ p.alt_cima|n }} m (+{{ p.desnivel|n }} m de subida acumulada{% if p.desnivel_neto is defined and p.desnivel_neto != p.desnivel %}, {{ p.desnivel_neto|n }} netos{% endif %}) · máxima {{ p.pendiente_max_km|n(1) }} % (1 km) y {{ p.pendiente_max_100|n(1) }} % (100 m) · <b>coeficiente {{ p.coef }}</b> ({{ p.coef_100 }}*){% if p.categoria %} · {{ p.categoria }}{% endif %}</p>
     <div class="linea-campos">
       <label>Subtítulo<input type="text" class="p-subtitulo" value="{{ p.subtitulo }}" maxlength="120" placeholder="Desde…"></label>
       <label>Pie (km del track)<span class="con-mapa"><input type="number" class="p-km0" value="{{ p.km0 }}" step="0.05" min="0"><button type="button" class="discreto ed-mapa" data-campo="km0" title="Elegir el pie en el mapa" aria-label="Elegir el pie en el mapa">📍</button></span></label>
@@ -80,8 +80,9 @@
   </fieldset>
   <div class="linea-campos">
     <label>Mapa de la ficha<select id="estilo-mapa">{% for k, v in estilos.items() %}<option value="{{ k }}"{% if k == par.estilo_mapa %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
-    {% if rutas %}<label>Club u organizador (marca de los documentos)<select id="club" data-guardado="{{ '' if par.club is none else 'si' }}"><option value="">— Solo VenB —</option>{% for c in clubes %}<option value="{{ c.id }}"{% if c.id == par.club %} selected{% endif %}>{{ c.nombre }}</option>{% endfor %}</select>
-      <a class="suave" href="{{ url_for('ajustes', _anchor='clubes') }}">Gestionar los perfiles de club</a></label>{% endif %}
+    <label>Club u organizador (marca de los documentos)<select id="club" data-guardado="{{ '' if par.club is none else 'si' }}"><option value="">— {{ 'Solo VenB' if rutas else 'Mi marca (Ajustes)' }} —</option>{% for c in clubes %}<option value="{{ c.id }}"{% if c.id == par.club %} selected{% endif %}>{{ c.nombre }}</option>{% endfor %}</select>
+      <a class="suave" href="{{ url_for('ajustes', _anchor='clubes') }}">Gestionar los perfiles de club</a></label>
+    <label title="Solo cambia el dibujo de los bloques de color del perfil (ficha y perfil suelto); el coeficiente y las máximas no cambian. Automática: 200 m en puertos de menos de 3 km, 500 m hasta 6 km y 1 km en los demás">Tramos del perfil<select id="tramo">{% for k, v in tramos.items() %}<option value="{{ k }}"{% if k == par.tramo %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
     <label>Colores del mapa Al-Ballut<select id="paleta">{% for k in paletas %}<option value="{{ k }}"{% if k == par.paleta %} selected{% endif %}>{{ k }}</option>{% endfor %}</select></label>
   </div>
   <p class="suave">Los mapas ilustrados necesitan datos de OpenStreetMap de la zona: la primera vez pueden tardar varios minutos. La ficha usa el mapa del IGN (solo España; fuera, el topográfico de OpenStreetMap).</p>
@@ -105,6 +106,9 @@
         {% if d.imagen %}<a class="vista" href="{{ url_for('puertos_fichero', aid=e.id, ruta=d.imagen) }}" target="_blank" rel="noopener" title="Abrir a tamaño completo"><img loading="lazy" src="{{ url_for('puertos_fichero', aid=e.id, ruta=d.imagen) }}" alt="{{ d.titulo }}"></a>{% endif %}
         <p class="formatos">{% for fmt, f in d.ficheros %}<span class="formato"><b>{{ fmt }}</b>
           {% if fmt != 'GPX' %}<a href="{{ url_for('puertos_fichero', aid=e.id, ruta=f) }}" target="_blank" rel="noopener">Abrir</a> · {% endif %}<a href="{{ url_for('puertos_fichero', aid=e.id, ruta=f, descargar=1) }}">Descargar</a></span>{% endfor %}</p>
+        {% if d.titulo == 'Perfil' and not g.docs|selectattr('titulo', 'equalto', 'Perfil 3D (experimental)')|list %}
+        <form method="post" action="{{ url_for('puertos_perfil3d', aid=e.id, carpeta=g.carpeta) }}" onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Dibujando…'">
+          <button type="submit" class="secundario" title="La subida en perspectiva, con la pendiente de cada 100 m. Función experimental: tarda unos segundos">Ver en 3D (experimental)</button></form>{% endif %}
       </article>{% endfor %}
     </div>
   </details>

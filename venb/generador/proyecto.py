@@ -203,7 +203,7 @@ def exportar_excel(plan, ruta):
         resumen.append(("Llegada prevista", plan.llegada_final))
     resumen.append(("Tiempo total previsto", fmt_dur(plan.llegada_final - plan.salida)))
     if cl:
-        resumen.append(("Margen en meta", fmt_dur(plan.puntos[-1].margen, signo=True)))
+        resumen.append(("Margen en el final", fmt_dur(plan.puntos[-1].margen, signo=True)))
     meta = getattr(plan, "meta", {}) or {}
     if meta.get("distancia"):
         resumen.append(("Distancia oficial (km)", meta["distancia"]))

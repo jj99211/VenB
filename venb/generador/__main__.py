@@ -18,7 +18,7 @@ def main(args):
     print(f"== {proyecto.nombre}  (generador {__version__})")
     plan = proyecto.calcular()
     print(f"  {plan.total_km:.1f} km · +{plan.total_asc:.0f} m · llegada "
-          f"{plan.llegada_final:%d/%m %H:%M} · margen en meta {fmt_dur(plan.puntos[-1].margen, True)}")
+          f"{plan.llegada_final:%d/%m %H:%M} · margen en el final {fmt_dur(plan.puntos[-1].margen, True)}")
     for aviso in plan.avisos:
         print(f"  aviso: {aviso}")
     if plan.anclas:

@@ -28,7 +28,8 @@ os.environ.setdefault('GENERADOR_CACHE', CACHE)
 EXT_GPX = ('.gpx',)
 EXT_HOJA = ('.pdf', '.odt', '.ods', '.xlsx', '.xlsm', '.csv')
 SALIDAS = {'tabla': 'Tabla de tiempos (Excel)', 'infografia': 'Infografía - Plan de Ruta', 'alballut': 'Mapa ilustrado (estilo Al-Ballut)',
-           'personal': 'Mapa personal', 'tronos': 'Mapa «Juego de Tronos»', 'web': 'Página interactiva'}
+           'personal': 'Mapa personal', 'tronos': 'Mapa «Juego de Tronos»', 'web': 'Página interactiva',
+           'ficha': 'Ficha «versión club»'}
 MODALIDADES = {'brevet': 'Brevet (BRM)', 'sr': 'Super Randonnée', 'sb': 'Super Brevet (1.200 km o más)', 'libre': 'Recorrido libre'}
 DISTANCIAS_BREVET = [200, 300, 400, 600, 1000]
 MAX_ETAPAS = 7          # días; como mucho MAX_ETAPAS - 1 paradas para dormir
@@ -37,6 +38,8 @@ TIPOS_PARADA = {'': '—', 'salida': 'Salida', 'cafe': 'Café', 'comida': 'Comid
 PALETAS = ['verde', 'acuarela', 'bosque', 'pizarra', 'alballut']
 ESTILOS_INFOGRAFIA = {'ign_mtn': 'IGN: topográfico (MTN)', 'ign_base': 'IGN Base', 'ign_orto': 'IGN: ortofoto con rótulos',
                       'topo': 'Topográfico (OpenStreetMap)', 'osm': 'OpenStreetMap', 'hot': 'Humanitario (OpenStreetMap)'}
+BANDERAS_PROPIAS = os.path.join(PLANES, 'banderas')     # banderas subidas por el usuario (sirven para todos los planes)
+MAX_TEXTO_FICHA = 900
 _procesos = {}
 
 
@@ -123,7 +126,7 @@ def _nombre_seguro(nombre, ext):
 
 
 def crear(gpx, hoja=None, evento=None):
-    """gpx y hoja: ficheros subidos (werkzeug FileStorage). Sin hoja, el plan empieza con la salida y la meta del
+    """gpx y hoja: ficheros subidos (werkzeug FileStorage). Sin hoja, el plan empieza con la salida y el final del
     track y los puntos se añaden a mano. Devuelve el id del plan y lanza el análisis."""
     eg = os.path.splitext(gpx.filename or '')[1].lower()
     hoja = hoja if hoja and hoja.filename else None
@@ -345,13 +348,15 @@ def ficheros(pid):
 
 
 def _orden_fichero(f):
-    orden = ['tabla', 'infografia', 'mapa_ilustrado', 'mapa_personal', 'mapa_tronos', 'ruta_interactiva']
+    orden = ['tabla', 'infografia', 'ficha_club', 'mapa_ilustrado', 'mapa_personal', 'mapa_tronos', 'ruta_interactiva']
     return next((i for i, o in enumerate(orden) if f.startswith(o)), 9), f
 
 
-TITULOS_DOC = [('tabla', 'Tabla de tiempos'), ('infografia', 'Infografía - Plan de Ruta'), ('mapa_ilustrado', 'Mapa ilustrado (Al-Ballut)'),
+TITULOS_DOC = [('tabla', 'Tabla de tiempos'), ('infografia', 'Infografía - Plan de Ruta'), ('ficha_club', 'Ficha «versión club»'),
+               ('mapa_ilustrado', 'Mapa ilustrado (Al-Ballut)'),
                ('mapa_personal', 'Mapa personal'), ('mapa_tronos', 'Mapa «Juego de Tronos»'), ('ruta_interactiva', 'Página interactiva')]
 FORMATOS = {'.png': 'PNG', '.pdf': 'PDF', '.xlsx': 'Excel', '.html': 'HTML', '.gpx': 'GPX'}
+PDF_COMPLETA = 'infografia_completa.pdf'     # generador/web.py
 
 
 def documentos(pid):
@@ -360,6 +365,8 @@ def documentos(pid):
     grupos = {}
     for f in ficheros(pid):
         base, ext = os.path.splitext(f)
+        if f == PDF_COMPLETA:       # las hojas de la infografía juntas, para la página interactiva: no es otro documento
+            continue
         grupos.setdefault(base, []).append((FORMATOS.get(ext.lower(), ext[1:].upper()), f))
     docs = []
     n_info = sum(b.startswith('infografia_') for b in grupos)
@@ -453,6 +460,47 @@ def zip_salida(pid):
 
 
 MARCA_FICHA = ('const FICHA = false;', 'const FICHA = true;')   # en generador/web.py
+MARCA_APP = 'const APP = null;'                                  # en generador/web.py
+# VenB en ruta (PWA): una sola aplicación, en la web de VenB; las rutas de otras webs las lee por su dirección (?url=)
+APP_EN_RUTA = 'https://www.vivirenbici.es/uploads/rutas/app/'
+SITIO_APP = 'vivirenbici.es/uploads/rutas'        # rutas publicadas junto a la aplicación: ?ruta=<carpeta> y rutas.json
+HTACCESS_RUTA = (
+    '# VenB: permite que VenB en ruta (la aplicación para el móvil de vivirenbici.es) lea los datos de esta ruta.\n'
+    '# Solo afecta a ruta.json. Necesita un servidor Apache (o compatible) con mod_headers, lo habitual.\n'
+    '<Files "ruta.json">\n  <IfModule mod_headers.c>\n    Header set Access-Control-Allow-Origin "*"\n  </IfModule>\n</Files>\n')
+
+
+def _normal(url):
+    return re.sub(r'^https?://(www\.)?', '', (url or '').strip()).rstrip('/')
+
+
+def es_sitio_app(base_url=None):
+    """¿Se publican las rutas junto a VenB en ruta (la web de vivirenbici.es)?"""
+    base_url = R.ajustes().get('plan_web_base') if base_url is None else base_url
+    return _normal(base_url) == SITIO_APP
+
+
+def url_app(pid, base_url=None):
+    """Dirección de VenB en ruta con esta ruta, o None si no se sabe dónde se publicará (la página la calcula entonces)."""
+    base_url = (R.ajustes().get('plan_web_base') if base_url is None else base_url) or ''
+    if not base_url:
+        return None
+    if es_sitio_app(base_url):
+        return f'{APP_EN_RUTA}?ruta={carpeta_web(pid)}'
+    from urllib.parse import quote
+    return f"{APP_EN_RUTA}?url={quote(base_url.rstrip('/') + '/' + carpeta_web(pid) + '/ruta.json', safe='')}"
+
+
+def _qr_svg(texto):
+    try:
+        import io
+        import segno
+        buf = io.BytesIO()
+        segno.make(texto, error='m').save(buf, kind='svg', scale=6, border=2, xmldecl=False, svgns=True)
+        return buf.getvalue().decode('utf-8')
+    except Exception:
+        return ''
+
 
 
 def carpeta_web(pid):
@@ -479,6 +527,79 @@ def codigo_iframe(pid, base_url=None):
             f'<script src="{base}{SCRIPT_INSERTAR}" defer></script>')
 
 
+MAPAS_WEB = [('infografia', 'Ficha y mapa topográfico (PDF)'), ('mapa_personal.pdf', 'Ilustración personalizada (PDF)'),
+             ('mapa_ilustrado.pdf', 'Mapa ilustrado Al-Ballut (PDF)'), ('mapa_tronos.pdf', 'Mapa «Juego de Tronos» (PDF)')]
+CSS_CABECERA = (
+    '.venb-cab{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#222;margin:.4rem 0 1.2rem}'
+    '.venb-cab *{box-sizing:border-box}.venb-cab .datos{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:.6rem;margin:0 0 .8rem}'
+    '.venb-cab .dato{border:1px solid #e3e3e3;border-radius:4px;padding:.45rem .7rem;background:#fff}'
+    '.venb-cab .dato span{display:block;color:#666;font-size:.8rem}.venb-cab .dato b{font-size:1.2rem}'
+    '.venb-cab .dato small{display:block;color:#666;font-size:.78rem}'
+    '.venb-cab .acciones{display:flex;flex-wrap:wrap;gap:.6rem;align-items:flex-start}'
+    '.venb-cab .boton{display:inline-block;padding:.5rem .9rem;border-radius:4px;font-weight:600;text-decoration:none;'
+    'background:#fff;color:#1d5fa8;border:1px solid #1d5fa8;cursor:pointer;line-height:1.3}'
+    '.venb-cab a.boton.principal{background:#1d5fa8;color:#fff}'
+    '.venb-cab details{position:relative;margin:0}.venb-cab summary{list-style:none;display:inline-block}'
+    '.venb-cab summary::-webkit-details-marker{display:none}.venb-cab summary:after{content:" ▾"}'
+    '.venb-cab details[open] summary:after{content:" ▴"}'
+    '.venb-cab details ul{position:absolute;z-index:30;top:calc(100% + .35rem);left:0;background:#fff;border:1px solid #d6d6d6;'
+    'border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.16);padding:.4rem 0;margin:0;list-style:none;min-width:17rem}'
+    '.venb-cab details li{margin:0;padding:.35rem .9rem;list-style:none}.venb-cab details li:hover{background:#f4f7fb}'
+    '.venb-cab details li a{color:#1d5fa8;text-decoration:none}.venb-cab .subidas ul{width:min(28rem,88vw);max-height:60vh;overflow:auto}'
+    '.venb-cab .nota{display:block;color:#666;font-size:.82rem}'
+    '.venb-cab .cat{display:inline-block;min-width:2.4em;text-align:center;font-size:.75rem;font-weight:600;padding:.05em .4em;'
+    'border-radius:3px;color:#fff;margin-left:.3rem}.venb-cab .ce{background:#5b1a1a}.venb-cab .c1{background:#b3261e}'
+    '.venb-cab .c2{background:#d9651b}.venb-cab .c3{background:#c99a12}.venb-cab .c4{background:#4f8a3a}'
+    '@media(max-width:600px){.venb-cab details ul{position:static;box-shadow:none;margin-top:.4rem}}')
+# cierra el menú abierto al pulsar fuera; sin corchetes (algunos editores, como Divi, los toman por shortcodes)
+JS_CABECERA = ("document.addEventListener('click',function(e){document.querySelectorAll('.venb-cab details').forEach("
+               "function(d){if(!d.contains(e.target))d.open=false;});});")
+
+
+def cabecera_web(pid, url=None):
+    """Fragmento HTML para poner encima de la ruta en una página web (un bloque «HTML personalizado»): datos técnicos
+    (distancia, desnivel, altitud máxima, pendiente máxima en 1 km, subidas puntuables) y tres botones: Mapa
+    interactivo, Descargar (GPX y los PDF generados) y Subidas de la ruta (las que detecta VenB, con su categoría)."""
+    import html as H
+    import numpy as np
+    from generador.puertos import detectar, pendiente_maxima
+    d = _carpeta(pid)
+    a = _leer(d, 'analisis.json')
+    carpeta = carpeta_web(pid)
+    if url is None:
+        base = (R.ajustes().get('plan_web_base') or '').rstrip('/')
+        # sin la dirección de la web en Ajustes, un marcador que hay que cambiar (como en el código del iframe)
+        url = f'{base}/{carpeta}/' if base else f'https://TU-WEB/CARPETA/{carpeta}/'
+    p = np.array(a['perfil'], dtype=float)
+    km, ele = p[:, 0], p[:, 1]
+    subidas = detectar(km, ele)
+    cats = {'E': ('Especial', 'ce'), '1': ('1.ª', 'c1'), '2': ('2.ª', 'c2'), '3': ('3.ª', 'c3'), '4': ('4.ª', 'c4')}
+    n = lambda x, dec=1: f'{x:.{dec}f}'.replace('.', ',')
+    ent = lambda x: f'{round(x):,}'.replace(',', '.')
+    cuenta = [(c, sum(s['cat'] == c for s in subidas)) for c in 'E1234']
+    desglose = ', '.join((f'{k}× ' if k > 1 else '') + cats[c][0] for c, k in cuenta if k)
+    dato = lambda et, val, extra='': f'<div class="dato"><span>{et}</span><b>{val}</b>{extra}</div>'
+    datos = (dato('Distancia', f"{n(a['total_km'])} km") + dato('Desnivel acumulado', f"{ent(a['total_asc'])} m")
+             + dato('Altitud máxima', f'{ent(ele.max())} m')
+             + dato('Pendiente máx. (1 km)', f'{n(pendiente_maxima(km, ele, 0, km[-1], 1.0))} %')
+             + dato('Subidas puntuables', str(len(subidas)), f'<small>{desglose}</small>' if subidas else ''))
+    sal = os.path.join(d, 'salida')
+    descargas = [f'<li><a href="{url}{carpeta}.gpx" download>Track (GPX)</a></li>'] if glob.glob(os.path.join(sal, '*_WP.gpx')) else []
+    for f, texto in MAPAS_WEB:
+        if f == 'infografia':
+            f = 'infografia_1.pdf' if os.path.isfile(os.path.join(sal, 'infografia_1.pdf')) else None
+        if f and os.path.isfile(os.path.join(sal, f)):
+            descargas.append(f'<li><a href="{url}{f}" target="_blank" rel="noopener">{texto}</a></li>')
+    li = ''.join(f'<li>Subida del km {n(s["km0"])}<span class="cat {cats[s["cat"]][1]}">{cats[s["cat"]][0]}</span>'
+                 f'<span class="nota">{n(s["km1"] - s["km0"])} km · coeficiente {s["coef"]}</span></li>' for s in subidas)
+    html = (f'<style>{CSS_CABECERA}</style><div class="venb-cab"><div class="datos">{datos}</div><div class="acciones">'
+            f'<a class="boton principal" href="{url}" target="_blank" rel="noopener">Mapa interactivo</a>'
+            + (f'<details><summary class="boton">Descargar</summary><ul>{"".join(descargas)}</ul></details>' if descargas else '')
+            + (f'<details class="subidas"><summary class="boton">Subidas de la ruta ({len(subidas)})</summary><ul>{li}</ul></details>' if subidas else '')
+            + f'</div></div><script>{JS_CABECERA}</script>')
+    return html.replace('[', '&#91;').replace(']', '&#93;') if '[' in html else html
+
+
 def exportar_web(pid, ficha=True):
     """ZIP para publicar la página interactiva en una web: <carpeta>/index.html (autónomo: datos y logo dentro) y
     LEEME.txt con el código para insertarla. Con ficha, tiempos desde la salida, sin fecha, cierres ni márgenes."""
@@ -493,6 +614,12 @@ def exportar_web(pid, ficha=True):
             raise ErrorPlan('Esta página interactiva es de una versión anterior de VenB: vuelve a generarla para exportarla como ficha.')
         html = html.replace(MARCA_FICHA[0], MARCA_FICHA[1], 1)
     carpeta = carpeta_web(pid)
+    app = url_app(pid)
+    if MARCA_APP in html:     # botón «Llevar en el móvil» (con QR para abrirla desde el ordenador si se sabe la dirección)
+        html = html.replace(MARCA_APP, 'const APP = ' + json.dumps({'base': APP_EN_RUTA, 'url': app, 'qr': _qr_svg(app) if app else None})
+                            .replace('</', '<\\/') + ';', 1)
+    pdf = re.search(r'"infografia": "([^"]+\.pdf)"', html)
+    pdf = pdf.group(1) if pdf and os.path.isfile(os.path.join(d, 'salida', pdf.group(1))) else None
     leeme = (f'Ruta para publicar en una web\n\n'
              f'1. Sube la carpeta «{carpeta}» completa a tu alojamiento web (por FTP o con el administrador de archivos), '
              'por ejemplo dentro de una carpeta «rutas».\n'
@@ -503,14 +630,136 @@ def exportar_web(pid, ficha=True):
              'nueva de VenB, sustitúyelo). Ajusta el alto de cada ruta en la página para que no haya que desplazarse dentro de ella. '
              'Si en una página hay varias rutas, basta con una línea <script>; repetirla no hace daño. Sin él, la ruta se ve igual, '
              'con el alto fijo del código.\n\n'
+             'Si generaste la infografía, su PDF va en la misma carpeta (botón «Infografía (PDF)» de la página): súbelo con ella. '
+             f'La carpeta lleva también el track ({carpeta}.gpx) y los mapas en PDF que generaste, para descargarlos, y '
+             '«cabecera.html»: un bloque para poner encima de la ruta en tu página (datos técnicos y botones Mapa interactivo, '
+             'Descargar y Subidas de la ruta). Abre cabecera.html con un editor de texto, copia todo y pégalo en un bloque '
+             '«HTML personalizado» (en Divi, un módulo «Código»). '
+             'La página lleva además el botón «Llevar en el móvil», que abre la ruta en VenB en ruta, la aplicación para el '
+             f'móvil ({APP_EN_RUTA}): sirve para saber dónde estás y cuánto falta, también sin cobertura. La aplicación lee '
+             f'«ruta.json», en la carpeta de la ruta; el fichero «.htaccess» de esa misma carpeta le da permiso para leerlo '
+             'desde vivirenbici.es: súbelo también (algunos programas de FTP no muestran los ficheros que empiezan por punto; '
+             'actívalo en sus opciones). Si tu servidor no lo admite, la página ofrece descargar el archivo de la ruta para '
+             'abrirlo en la aplicación. Con la dirección de tu web en Ajustes de VenB, el botón muestra además un código QR en '
+             'el ordenador.\n\n'
              'La página es un único fichero: el track, los puntos y el logo van dentro. El mapa base se carga de los servidores '
              'del IGN (España) o de OpenStreetMap/OpenTopoMap, que piden no abusar: para mucho tráfico, mejor el mapa del IGN.\n')
+    datos_ruta = _datos_app(html, ficha)
+    publicadas = _publicadas(carpeta, datos_ruta) if datos_ruta and es_sitio_app() else None
     ruta = os.path.join(d, f'web_{carpeta}.zip')
     with zipfile.ZipFile(ruta, 'w', zipfile.ZIP_DEFLATED) as z:
+        if datos_ruta:     # VenB en ruta: datos de la ruta y permiso para leerlos desde la aplicación
+            z.writestr(f'{carpeta}/ruta.json', json.dumps(datos_ruta, ensure_ascii=False, separators=(',', ':')))
+            z.writestr(f'{carpeta}/.htaccess', HTACCESS_RUTA)
+        if publicadas:     # junto a la aplicación: la lista de rutas que ofrece
+            z.writestr('rutas.json', json.dumps(publicadas, ensure_ascii=False, indent=0))
         z.writestr(f'{carpeta}/index.html', html)
         z.writestr(f'{carpeta}/LEEME.txt', leeme)
+        if pdf:       # la infografía, junto a la página (enlace relativo; no va dentro del HTML)
+            z.write(os.path.join(d, 'salida', pdf), f'{carpeta}/{pdf}')
+        # para descargar desde la web: el track con waypoints y los mapas en PDF
+        gpx = sorted(glob.glob(os.path.join(d, 'salida', '*_WP.gpx')))
+        if gpx:
+            z.write(gpx[0], f'{carpeta}/{carpeta}.gpx')
+        for f, _ in MAPAS_WEB:
+            if f.endswith('.pdf') and os.path.isfile(os.path.join(d, 'salida', f)):
+                z.write(os.path.join(d, 'salida', f), f'{carpeta}/{f}')
+        z.writestr(f'{carpeta}/cabecera.html', cabecera_web(pid))
         z.write(os.path.join(os.path.dirname(__file__), 'generador', SCRIPT_INSERTAR), SCRIPT_INSERTAR)
     return ruta
+
+
+PUBLICADAS = os.path.join(PLANES, 'publicadas.json')   # rutas exportadas para una web: la lista de VenB en ruta
+
+
+def _datos_app(html, ficha):
+    """Datos de la ruta para VenB en ruta (ruta.json): los mismos que la página interactiva, sin el GPX (pesa)."""
+    m = re.search(r'^const D = (\{.*\});$', html, re.M)
+    if not m:
+        return None
+    try:
+        D = json.loads(m.group(1).replace('<\\/', '</'))
+    except ValueError:
+        return None
+    D.pop('gpx', None)
+    D['ficha'] = bool(ficha)
+    return D
+
+
+def _publicadas(carpeta, D):
+    """Añade (o actualiza) la ruta en la lista de rutas publicadas y la devuelve, de la más reciente a la más antigua."""
+    lista = _leer(PLANES, 'publicadas.json', []) if os.path.exists(PUBLICADAS) else []
+    # la lista publicada manda (se pudo exportar desde otra instalación): si no se puede leer, la de esta VenB
+    try:
+        import urllib.request
+        with urllib.request.urlopen(APP_EN_RUTA.rstrip('/').rsplit('/', 1)[0] + '/rutas.json', timeout=8) as r:
+            web = json.loads(r.read().decode('utf-8'))
+        if isinstance(web, list):
+            vistas = {x.get('carpeta') for x in web}
+            lista = web + [x for x in lista if x.get('carpeta') not in vistas]
+    except Exception:
+        pass
+    lista = [x for x in lista if x.get('carpeta') != carpeta]
+    lista.insert(0, {'carpeta': carpeta, 'nombre': D.get('nombre'), 'km': round(D.get('total_km') or 0, 1),
+                     'desnivel': round(D.get('total_asc') or 0), 'fecha': datetime.now().strftime('%Y-%m-%d')})
+    _escribir(PLANES, 'publicadas.json', lista)
+    return lista
+
+
+def _icono_app(logo, lado):
+    """Icono cuadrado de la aplicación: el logotipo centrado sobre blanco, con margen (zona segura de Android)."""
+    import io
+    from PIL import Image
+    im = Image.open(logo).convert('RGBA')
+    caja = im.getchannel('A').point(lambda a: 255 if a > 8 else 0).getbbox()
+    if caja:
+        im = im.crop(caja)
+    util = int(lado * 0.72)
+    f = min(util / im.width, util / im.height)
+    im = im.resize((max(1, round(im.width * f)), max(1, round(im.height * f))), Image.LANCZOS)
+    fondo = Image.new('RGBA', (lado, lado), (255, 255, 255, 255))
+    fondo.alpha_composite(im, ((lado - im.width) // 2, (lado - im.height) // 2))
+    buf = io.BytesIO()
+    fondo.convert('RGB').save(buf, 'PNG', optimize=True)
+    return buf.getvalue()
+
+
+def archivos_app():
+    """Ficheros de VenB en ruta (la carpeta app/ de la web de VenB, APP_EN_RUTA): scripts/app_en_ruta.py los escribe."""
+    import clubes
+    from version import VERSION
+    origen = os.path.join(AQUI, 'generador', 'app')
+    nombre = corto = 'VenB en ruta'
+    logo = clubes.LOGO_VENB
+    import html as h
+    sale = {}
+    for f in sorted(os.listdir(origen)):
+        with open(os.path.join(origen, f), 'rb') as fh:
+            datos = fh.read()
+        if f in ('index.html', 'manifest.json', 'sw.js'):
+            t = datos.decode('utf-8')
+            t = (t.replace('__NOMBRE_APP__', h.escape(nombre) if f == 'index.html' else json.dumps(nombre)[1:-1])
+                  .replace('__NOMBRE_CORTO__', json.dumps(corto)[1:-1]).replace('__VERSION__', f'{VERSION}-{secrets.token_hex(3)}'))
+            datos = t.encode('utf-8')
+        sale[f] = datos
+    sale['icono-192.png'] = _icono_app(logo, 192)
+    sale['icono-512.png'] = _icono_app(logo, 512)
+    return sale
+
+
+def archivo_ruta(pid):
+    """(nombre, texto) del archivo de la ruta para llevarla al móvil (VenB en ruta, «Añadir una ruta»): <carpeta>.venb.json.
+    Los datos de la página interactiva, como ficha si el plan no tiene hora de salida."""
+    origen = os.path.join(_carpeta(pid), 'salida', 'ruta_interactiva.html')
+    if not os.path.isfile(origen):
+        raise ErrorPlan('Primero genera la página interactiva (casilla «Página interactiva» y «Generar»).')
+    with open(origen, encoding='utf-8') as f:
+        html = f.read()
+    D = _datos_app(html, False)
+    if not D:
+        raise ErrorPlan('Esta página interactiva es de una versión anterior de VenB: vuelve a generarla.')
+    D['ficha'] = (D.get('horario') or {}).get('salida') is False
+    return f'{carpeta_web(pid)}.venb.json', json.dumps(D, ensure_ascii=False, separators=(',', ':'))
 
 
 def reglas_rm():
@@ -536,6 +785,147 @@ def velocidad_reciente():
         if len(s) >= 3:
             return {'kmh': round(float(s.km.sum() / s.h.sum()), 1), 'n': int(len(s)), 'km_min': minimo}
     return None
+
+
+def banderas():
+    """Banderas para la ficha «versión club»: [{'id', 'nombre'}]: las de VenB y las subidas (id «u-…»)."""
+    from generador.ficha_opciones import banderas as propias_de_venb
+    lista = propias_de_venb()
+    if os.path.isdir(BANDERAS_PROPIAS):
+        for f in sorted(os.listdir(BANDERAS_PROPIAS)):
+            if f.endswith('.png'):
+                lista.append({'id': 'u-' + f[:-4], 'nombre': f[:-4].replace('_', ' ') + ' (subida)'})
+    return lista
+
+
+def ruta_bandera(bid):
+    from generador.ficha_opciones import BANDERAS
+    if not bid or not re.fullmatch(r'(u-)?[\w-]{1,60}', bid):
+        return None
+    ruta = os.path.join(BANDERAS_PROPIAS, bid[2:] + '.png') if bid.startswith('u-') else os.path.join(BANDERAS, bid + '.png')
+    return ruta if os.path.isfile(ruta) else None
+
+
+def subir_bandera(f, nombre=None):
+    """Guarda una bandera subida (PNG, JPG o WEBP) como PNG de 600 px de ancho como mucho. Devuelve su id."""
+    from PIL import Image
+    base = os.path.splitext(nombre or f.filename or 'bandera')[0]
+    base = unicodedata.normalize('NFKD', base).encode('ascii', 'ignore').decode()
+    base = re.sub(r'[^A-Za-z0-9]+', '_', base).strip('_')[:40] or 'bandera'
+    try:
+        im = Image.open(f.stream if hasattr(f, 'stream') else f)
+        im.load()
+    except Exception:
+        raise ErrorPlan('No se puede leer la imagen de la bandera (PNG, JPG o WEBP).')
+    im = im.convert('RGB')
+    if im.width > 600:
+        im = im.resize((600, max(1, round(im.height * 600 / im.width))), Image.LANCZOS)
+    os.makedirs(BANDERAS_PROPIAS, exist_ok=True)
+    im.save(os.path.join(BANDERAS_PROPIAS, base + '.png'), 'PNG', optimize=True)
+    return 'u-' + base
+
+
+def _ficha(datos):
+    """Opciones de la ficha «versión club» enviadas por la página. `_editados`: los campos que el usuario ha cambiado;
+    los demás se recalculan al generar con lo sugerido (ficha_sugerida)."""
+    from generador.ficha_opciones import MAPAS, TIPOS_RUTA
+    f = datos.get('ficha') or {}
+    texto = ' '.join(str(f.get('texto') or '').split())[:MAX_TEXTO_FICHA]
+    url = str(f.get('url_track') or '').strip()[:300]
+    if url and not re.match(r'https?://', url):
+        url = ''
+    corto = lambda k, n: ' '.join(str(f.get(k) or '').split())[:n]
+    color = lambda k: f.get(k) if re.fullmatch(r'#[0-9a-fA-F]{6}', str(f.get(k) or '')) else ''
+    editados = f.get('_editados')
+    return {'etapa': corto('etapa', 6), 'tipo_ruta': f.get('tipo_ruta') if f.get('tipo_ruta') in TIPOS_RUTA else '',
+            'texto': texto, 'mapa': f.get('mapa') if f.get('mapa') in MAPAS else 'personal',
+            'bandera': f.get('bandera') if ruta_bandera(f.get('bandera')) else '', 'pie': corto('pie', 40),
+            'ibp': corto('ibp', 6), 'dificultad': corto('dificultad', 16), 'puntuacion': corto('puntuacion', 6), 'url_track': url,
+            'palabra_etapa': corto('palabra_etapa', 14), 'texto_qr': corto('texto_qr', 40),
+            'ocultar': [x for x in (f.get('ocultar') or []) if x in ('tiempo', 'velocidad', 'puertos')],
+            'color': color('color'), 'acento': color('acento'),
+            # planes anteriores (sin la lista): todo cuenta como escrito por el usuario y se respeta
+            '_editados': [k for k in editados if k in CAMPOS_FICHA] if isinstance(editados, list) else list(CAMPOS_FICHA)}
+
+
+RECUERDOS_FICHA = 'ficha_recuerdos.json'     # en PLANES: por club, lo último usado en su ficha
+CAMPOS_RECORDADOS = ('pie', 'bandera', 'palabra_etapa', 'mapa', 'color', 'acento', 'tipo_ruta', 'texto_qr')
+CAMPOS_FICHA = ('etapa', 'palabra_etapa', 'tipo_ruta', 'mapa', 'ibp', 'dificultad', 'puntuacion', 'url_track', 'texto_qr',
+                'pie', 'bandera', 'texto', 'ocultar', 'color', 'acento')
+
+
+def ficha_sugerida(pid, club=None, salida=None, sin_salida=False, nombre=None):
+    """Contenido sugerido de la ficha «versión club» (todo relleno, para que solo haya que aceptarlo): calculado con los
+    datos del plan (dificultad, puntuación, texto, pie con el año de la salida, enlace del QR) y lo último usado con ese
+    club (pie, bandera, palabra de la banda, mapa, colores…)."""
+    import clubes
+    import numpy as np
+    from generador.ficha_club import CATEGORIAS, _nivel
+    from generador.puertos import coeficiente, detectar
+    d = _carpeta(pid)
+    a = _leer(d, 'analisis.json') or {}
+    p = _leer(d, 'parametros.json') or {}
+    nombre = (nombre or p.get('nombre') or a.get('nombre') or '').strip()
+    c = clubes.club(club) if club else None
+    recuerdo = (_leer(PLANES, RECUERDOS_FICHA, {}) or {}).get(club or '', {})
+    perfil = np.array(a.get('perfil') or [[0, 0], [0.1, 0]], dtype=float)
+    km, ele = perfil[:, 0], perfil[:, 1]
+    try:
+        puertos = [x for x in detectar(km, ele) if x['cat'] in dict(CATEGORIAS)]
+    except Exception:
+        puertos = []
+    try:
+        coef = float(coeficiente(km, ele, 0.0, float(km[-1])))
+    except Exception:
+        coef = 0
+    pts = (c or {}).get('puntos') or {}
+    # salida (la de la página si se está editando; si no, la guardada)
+    if salida is None:
+        salida, sin_salida = p.get('salida'), p.get('sin_salida')
+    try:
+        momento = datetime.fromisoformat(salida) if salida else None
+    except ValueError:
+        momento = None
+    anio = (momento or datetime.now()).year
+    n = lambda x: f'{x:,.0f}'.replace(',', '.')
+    puntos = a.get('puntos') or []
+    generico = lambda t: '' if t.strip().lower() in ('salida', 'llegada', 'final', 'meta', 'inicio', 'fin') else t.strip()
+    origen = generico(str(puntos[0].get('nombre') or '')) if puntos else ''
+    final = generico(str(puntos[-1].get('nombre') or '')) if puntos else ''
+    frases = [f'{nombre}.' if nombre else '']
+    sale = f'Salida desde {origen}' if origen else 'Salida'
+    if momento and not sin_salida:
+        sale += f' el {momento:%d/%m/%Y} a las {momento:%H:%M}'
+    frases.append(sale + '.')
+    linea = f"{str(round(a.get('total_km') or km[-1])).replace('.', ',')} km con {n(a.get('total_asc') or 0)} m de desnivel positivo"
+    if puertos:
+        nombres = {'E': 'de categoría Especial', '1': 'de 1.ª', '2': 'de 2.ª', '3': 'de 3.ª'}
+        cuenta = [(k, sum(x['cat'] == k for x in puertos)) for k, _ in CATEGORIAS]
+        partes = [f"{v} {nombres[k]}" for k, v in cuenta if v]
+        linea += f" y {len(puertos)} {'puerto puntuable' if len(puertos) == 1 else 'puertos puntuables'} (" + ', '.join(partes) + ')'
+    frases.append(linea + '.')
+    if final and final != origen:
+        frases.append(f'Final en {final}.')
+    base = (R.ajustes().get('plan_web_base') or '').strip()
+    url = f"{base.rstrip('/')}/{carpeta_web(pid)}/" if base else ''
+    sug = {'etapa': '', 'palabra_etapa': 'Etapa', 'tipo_ruta': '', 'mapa': 'personal', 'ibp': '',
+           'dificultad': _nivel(coef).capitalize() if coef else '',
+           'puntuacion': str(sum(pts.get(x['cat'], 0) for x in puertos)) if pts else '',
+           'url_track': url, 'texto_qr': 'Mira la ruta y descarga el track' if url else 'Descarga tu track',
+           'pie': f'Calendario {anio}', 'bandera': '', 'texto': ' '.join(f for f in frases if f)[:MAX_TEXTO_FICHA],
+           'ocultar': [], 'color': (c or {}).get('color') or clubes.COLOR, 'acento': (c or {}).get('acento') or clubes.ACENTO}
+    for k in CAMPOS_RECORDADOS:
+        if k in recuerdo and not (k in ('color', 'acento') and c):     # los colores del club mandan si tiene perfil
+            if k == 'bandera' and recuerdo[k] and not ruta_bandera(recuerdo[k]):
+                continue
+            sug[k] = recuerdo[k]
+    return sug
+
+
+def _recordar_ficha(club, ficha):
+    todos = _leer(PLANES, RECUERDOS_FICHA, {}) or {}
+    todos[club or ''] = {k: ficha.get(k) for k in CAMPOS_RECORDADOS if k in (ficha.get('_editados') or [])}
+    _escribir(PLANES, RECUERDOS_FICHA, todos)
 
 
 def _club_valido(cid):
@@ -648,11 +1038,12 @@ def validar(datos, a, borrador=False):
             'salidas': salidas, 'paleta': datos.get('paleta') if datos.get('paleta') in PALETAS else 'verde',
             'estilo_infografia': datos.get('estilo_infografia') if datos.get('estilo_infografia') in ESTILOS_INFOGRAFIA else 'ign_mtn',
             # VenB Rutas: club u organizador cuya marca llevan los documentos ('' = la de VenB)
-            'club': datos.get('club') if R.RUTAS and datos.get('club') and _club_valido(datos.get('club')) else '',
+            'club': datos.get('club') if datos.get('club') and _club_valido(datos.get('club')) else '',
             'auto_lugares': bool(datos.get('auto_lugares', True)), 'track_pendiente': bool(datos.get('track_pendiente')),
             # hoja de la infografía y los mapas: automática (según la forma del track), vertical u horizontal
             'orientacion': datos.get('orientacion') if datos.get('orientacion') in ('vertical', 'horizontal') else 'auto',
-            'servicios': bool(datos.get('servicios', True)), 'altitud_gpx': bool(datos.get('altitud_gpx'))}
+            'servicios': bool(datos.get('servicios', True)), 'altitud_gpx': bool(datos.get('altitud_gpx')),
+            'ficha': _ficha(datos)}
 
 
 def editar_puntos(pid, datos):
@@ -666,7 +1057,7 @@ def editar_puntos(pid, datos):
         raise ErrorPlan('El plan todavía no está analizado.')
     lista = datos.get('lista') or []
     if not 2 <= len(lista) <= 500:
-        raise ErrorPlan('La ruta necesita al menos dos puntos: la salida y la meta.')
+        raise ErrorPlan('La ruta necesita al menos dos puntos: la salida y el final.')
     from generador.datos import SI_CONTROL, _id_control, _norm
     puntos = []
     for x in lista:
@@ -753,7 +1144,7 @@ def _analizar(d):
             print(f'  {len(puntos)} puntos, {sum(1 for p in puntos if p.control)} controles', flush=True)
         except Exception as ex:   # hoja ilegible: se sigue con el track y los puntos se ponen a mano
             print(f'  no se ha podido leer: {ex}', flush=True)
-            avisos.append(f'No se ha podido leer la hoja de ruta ({ex}). Se ha empezado con la salida y la meta del track: '
+            avisos.append(f'No se ha podido leer la hoja de ruta ({ex}). Se ha empezado con la salida y el final del track: '
                           'añade los puntos en la tabla de Previsión («Añadir punto» y «Actualizar los puntos») o sube la ruta con una hoja de cálculo sencilla.')
     editados = _leer(d, 'puntos.json')
     if editados:
@@ -765,7 +1156,7 @@ def _analizar(d):
     if not puntos:
         puntos = [Punto('Salida', 0.0, 'C1'), Punto('Llegada', round(float(track.total_km), 1), 'C2')]
         if not e.get('hoja'):
-            avisos.append('Sin hoja de ruta: el plan empieza con la salida y la meta del track. Añade los puntos y controles en la tabla de Previsión («Añadir punto» y «Actualizar los puntos»).')
+            avisos.append('Sin hoja de ruta: el plan empieza con la salida y el final del track. Añade los puntos y controles en la tabla de Previsión («Añadir punto» y «Actualizar los puntos»).')
     salida = meta.get('salida')
     limite = meta.get('limite_horas')
     plan = calcular(track, puntos, salida or datetime.combine(date.today() + timedelta(days=7), datetime.min.time()).replace(hour=8),
@@ -774,11 +1165,11 @@ def _analizar(d):
     distancia = meta.get('distancia') if meta.get('distancia') in LIMITES_BRM or meta.get('distancia') in DISTANCIAS_SB else None
     if distancia is None and any(p.cierre_hoja for p in puntos):
         distancia = distancia_nominal(puntos[-1].km_hoja)
-    if distancia:   # en un brevet, el límite es el oficial; si la hoja cierra la meta a otra hora, se avisa
+    if distancia:   # en un brevet, el límite es el oficial; si la hoja cierra el final a otra hora, se avisa
         oficial = limite_oficial(distancia)
         if limite and abs(limite - oficial) > 0.01:
             fmt = lambda h: f'{int(h)}:{round(h % 1 * 60):02d}'
-            avisos.append(f'La hoja de ruta cierra la meta a las {fmt(limite)} h de la salida, pero el tiempo límite de un BRM de '
+            avisos.append(f'La hoja de ruta cierra el final a las {fmt(limite)} h de la salida, pero el tiempo límite de un BRM de '
                           f'{distancia} km es {fmt(oficial)} h (Randonneurs Mondiaux): se usa el oficial. Los demás controles conservan las horas de la hoja.')
         limite = oficial
     nombre = ' '.join(str(meta.get('nombre') or track.nombre or e.get('nombre') or 'Ruta').split())
@@ -879,7 +1270,7 @@ def _generar(d):
     marca['logo'] = os.path.expanduser(marca.get('logo') or '') or None
     if not marca['logo']:
         marca.pop('logo')
-    if R.RUTAS and p.get('club'):     # VenB Rutas: la marca del club, con la de VenB siempre al lado
+    if p.get('club'):     # la marca del club, con la de VenB siempre al lado
         import clubes
         marca = clubes.marca(p['club']) or marca
     paradas = {'por_defecto_min': 0}
@@ -894,6 +1285,32 @@ def _generar(d):
         if not pp['mostrar'] and pa['control']:
             sin_caja.append(pa['control'])
     estilos = [s for s in ('alballut', 'personal', 'tronos') if s in p['salidas']]
+    ficha = dict(p.get('ficha') or {}) if 'ficha' in p['salidas'] else None
+    if ficha is not None:       # club (colores, logotipo blanco y puntos) y bandera, en rutas absolutas
+        import clubes
+        # lo que el usuario no ha cambiado, con lo sugerido para los datos actuales del plan (salida, club, puertos…)
+        editados = ficha.get('_editados')
+        if isinstance(editados, list):
+            sug = ficha_sugerida(os.path.basename(d), p.get('club') or None, p.get('salida'), p.get('sin_salida'), p.get('nombre'))
+            for k, v in sug.items():
+                if k not in editados:
+                    ficha[k] = v
+            _recordar_ficha(p.get('club') or '', ficha)
+        c = clubes.club(p.get('club')) if p.get('club') else None
+        if c:
+            clubes.migrar()
+            ficha['club'] = {'nombre': c['nombre'], 'web': c['web'], 'color': c['color'], 'acento': c['acento'],
+                             'puntos': c.get('puntos') or {},
+                             'logo_blanco': clubes.ruta_blanco(c['id'], c['logos'][0]) if c['logos'] else None}
+        elif marca.get('logo'):   # sin club: la marca de Ajustes, en blanco
+            from PIL import Image
+            tmp = os.path.join(d, 'logo_blanco_marca.png')
+            try:
+                clubes.version_blanca(clubes._estandar(Image.open(marca['logo']).convert('RGBA'))).save(tmp)
+                ficha['club'] = {'logo_blanco': tmp}
+            except Exception:
+                pass
+        ficha['bandera'] = ruta_bandera(ficha.get('bandera')) or ''
     from generador.datos import limite_oficial
     regla = regla_de(p)
     # Horario de los documentos: sin hora de salida, los tiempos se cuentan desde la salida (+H:MM) y los días son de
@@ -923,7 +1340,7 @@ def _generar(d):
            'infografia': {'estilo': p['estilo_infografia'], 'sin_caja': sin_caja, 'track_pendiente': bool(p.get('track_pendiente')),
                           'servicios': p.get('servicios', True), 'orientacion': p.get('orientacion', 'auto')},
            'mapa': {'titulo': p['nombre'], 'estilos': estilos, 'paleta': p['paleta'], 'servicios': p.get('servicios', True),
-                    'orientacion': p.get('orientacion', 'auto')}, 'marca': marca}
+                    'orientacion': p.get('orientacion', 'auto')}, 'marca': marca, 'ficha_club': ficha or {}}
     salida_dir = os.path.join(d, 'salida')
     if os.path.isdir(salida_dir):
         shutil.rmtree(salida_dir)
@@ -943,7 +1360,7 @@ def _generar(d):
         exportar_excel(plan, proyecto.salida_dir / 'tabla_tiempos.xlsx')
     osm = None
     aviso_mapas = None
-    if 'infografia' in p['salidas'] or estilos:
+    if 'infografia' in p['salidas'] or estilos or (ficha is not None and ficha.get('mapa') in ('alballut', 'personal', 'tronos')):
         from generador.osm import elementos
         tr = plan.track
         print('Datos geográficos: IGN y OpenStreetMap (la primera vez en una zona nueva puede tardar varios minutos)…', flush=True)
@@ -965,6 +1382,10 @@ def _generar(d):
         print('Mapas ilustrados…', flush=True)
         from generador.ilustrado import generar as g
         g(proyecto, plan, osm)
+    if ficha is not None:
+        print('Ficha «versión club»…', flush=True)
+        from generador.ficha_club import generar as g
+        g(proyecto, plan, osm)
     print('Ruta con waypoints (GPX)…', flush=True)
     from generador.web import generar_gpx
     generar_gpx(proyecto, plan)
@@ -972,6 +1393,9 @@ def _generar(d):
         print('Página interactiva…', flush=True)
         from generador.web import generar as g
         g(proyecto, plan)
+    if aj.get('comprimir_pdf', True):
+        from generador.pdf import comprimir_carpeta
+        comprimir_carpeta(os.path.join(d, 'salida'), aviso=lambda m: print(m, flush=True))
     _estado(d, fase='hecho', error=None, aviso_mapas=aviso_mapas, generado=datetime.now().isoformat(timespec='seconds'))
     print('Hecho.', flush=True)
 

@@ -259,6 +259,12 @@ dialog#resumen-actividad { width:min(860px, calc(100vw - 32px)); max-width:none;
 .documentos-pequenos { grid-template-columns:repeat(2, minmax(0, 1fr)); }   /* la ruta con waypoints a la izquierda; los demás, apilados a la derecha */
 .documento-gpx { border-color:var(--enlace); }
 .documento-web { margin-top:14px; }
+.documento-movil { margin-top:14px; }
+.pasos-movil { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:14px; margin:10px 0; }
+.pasos-movil .paso { display:flex; gap:12px; align-items:flex-start; }
+.pasos-movil .num { flex:none; width:2rem; height:2rem; border-radius:50%; background:var(--enlace); color:#fff; font-weight:700; display:flex; align-items:center; justify-content:center; }
+.pasos-movil .qr svg { width:170px; height:170px; display:block; margin:8px 0 2px; background:#fff; }
+.pasos-movil .dir { word-break:break-all; }
 .documento-web textarea { width:100%; font:.8rem/1.4 ui-monospace, monospace; padding:6px 8px; border:1px solid var(--borde); border-radius:5px; background:var(--fondo); color:var(--texto); }
 .documentos-columna { display:flex; flex-direction:column; gap:22px; }   /* tabla de tiempos y página interactiva, juntas */
 @media (max-width: 820px) { .documentos, .documentos-pequenos { grid-template-columns:1fr; } }
@@ -323,6 +329,7 @@ details[open] > summary.boton-principal { opacity:.75; }
 .oculto-envio { position:absolute; left:-9999px; width:1px; height:1px; overflow:hidden; }
 .logos-club { display:flex; flex-wrap:wrap; gap:12px; }
 .logo-ficha { display:flex; flex-direction:column; align-items:center; gap:4px; }
+img.logo-club.logo-blanco { height:70px; max-width:200px; margin:0; padding:6px; }
 img.logo-club.cuadros { height:70px; max-width:200px; margin:0; padding:4px;
   background:repeating-conic-gradient(#d8d8d8 0 25%, #fff 0 50%) 0 0 / 14px 14px; }
 tr.actual td { background:var(--bajo); }
@@ -343,3 +350,6 @@ tr.actual td { background:var(--bajo); }
 .puerto-tramo .linea-campos label:first-child { flex:1; min-width:14rem; }
 .puerto-tramo .linea-campos input[type=text] { width:100%; }
 .puerto-tramo .linea-campos input[type=number] { width:8rem; }
+
+/* Bicis: cambiar de mes */
+.meses-nav { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 6px; }

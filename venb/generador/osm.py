@@ -119,6 +119,9 @@ F_CASTILLOS = ('nwr["historic"="castle"]({caja});',
                'out center qt;')
 F_PUEBLOS = ('node["place"~"^(town|village)$"]["name"]({caja});',
              'out center qt;')
+# ciudades (place=city): parte aparte de F_PUEBLOS para no invalidar lo ya guardado en la caché
+F_CIUDADES = ('node["place"="city"]["name"]({caja});',
+              'out center qt;')
 F_CASCOS = ('(way["landuse"="residential"]({caja});rel["landuse"="residential"]({caja}););',
             'out center bb qt;')
 F_ALDEAS = ('node["place"="hamlet"]["name"]({caja});',
@@ -311,7 +314,7 @@ def elementos(track, bbox, radio_rios_km=15, radio_cimas_km=20, radio_embalses_k
            "embalses": [], "comarcas": comarcas(bbox), "pueblos": [], "aldeas": [], "cascos": [], "servicios": [],
            "fuente_nombres": "osm", "fallos": [], "extensa": extensa}
     _descargar_zonas([(celdas_anchas, [F_RIOS, F_CIMAS, F_EMBALSES]),
-                      (celdas_ruta, [F_PUERTOS, F_CASTILLOS, F_PUEBLOS]
+                      (celdas_ruta, [F_PUERTOS, F_CASTILLOS, F_PUEBLOS, F_CIUDADES]
                        + ([] if extensa else [F_CASCOS, F_ALDEAS]) + ([F_SERVICIOS] if servicios else []))])
 
     def rios_():
@@ -380,6 +383,11 @@ def elementos(track, bbox, radio_rios_km=15, radio_cimas_km=20, radio_embalses_k
             k = np.cos(np.radians(c[0]))
             castillo = any(np.hypot((a - c[0]) * 111, (b - c[1]) * 111 * k) < 1.5 for a, b in castillos)
             res["pueblos"].append({**_item(el, c), "tipo": el["tags"]["place"], "castillo": castillo, "km_ruta": d})
+        for el in _por_celdas(*F_CIUDADES, celdas=celdas_ruta):      # ciudades: hasta 20 km de la ruta
+            c = _centro(el)
+            d = cerca.km(*c)
+            if d <= 20:
+                res["pueblos"].append({**_item(el, c), "tipo": "city", "castillo": False, "km_ruta": d})
     _por_partes(res, "pueblos", pueblos_)
 
     def cascos_():
@@ -419,7 +427,8 @@ def elementos(track, bbox, radio_rios_km=15, radio_cimas_km=20, radio_embalses_k
         _por_partes(res, que, una)
     if ign:
         s_, o_, n_, e_ = bbox
-        res["sierras"] = ngbe.combinar(res["sierras"], [x for x in ign[0] if s_ < x["lat"] < n_ and o_ < x["lon"] < e_])
+        res["sierras"] = ngbe.combinar(res["sierras"], [x for x in ign[0] if s_ < x["lat"] < n_ and o_ < x["lon"] < e_],
+                                       solo_alineaciones=extensa)
     return res
 
 

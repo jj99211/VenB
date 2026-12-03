@@ -932,7 +932,7 @@ def generar(proyecto, plan, osm=None):
         if con_tiempos(plan):
             partes.append(f"tiempo previsto {fmt_dur(total_h)} h")
         if con_limite(plan):
-            partes.append(f"margen en meta {fmt_dur(plan.puntos[-1].margen, signo=True)} h")
+            partes.append(f"margen en el final {fmt_dur(plan.puntos[-1].margen, signo=True)} h")
         datos = "  ·  ".join(partes).replace(",", " ")
         pad_chip = 0.35 * 15 * F * PT
         h_tit = _medir(fig, titulo, 34 * F, "bold")[1]

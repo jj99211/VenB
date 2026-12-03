@@ -1,0 +1,646 @@
+// VenB en ruta: rutas de VenB guardadas en el móvil (datos y mapa a lo largo del track) y «Dónde estoy» a demanda.
+// Todo se calcula en el móvil: la posición no se envía a ningún sitio.
+// Las rutas llegan de tres formas: de esta misma web (?ruta=<carpeta>), de la web de un promotor (?url=<…/ruta.json>,
+// que debe permitir la lectura desde aquí: el ZIP de VenB lleva un .htaccess para ello) o de un archivo .venb.json
+// (botón «Añadir una ruta» o «Compartir» en Android).
+// VenB © José A. Jiménez (https://www.vivirenbici.es). Licencia CC BY-NC-SA 4.0.
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const RUTAS_URL = new URL("../", location.href).href;        // las rutas de esta web están junto a la carpeta de la app
+const DIR_APP = new URL("./", location.href).href.replace(/^https?:\/\/vivirenbici\.es\//, "https://www.vivirenbici.es/");
+const CACHE_DATOS = "venb-rutas-datos";
+const cacheTeselas = id => "venb-teselas-" + id;
+const META = "venb-en-ruta";
+const TOLERANCIA = 5;                 // min: llegar tarde a un cierre cuenta a partir de aquí (como en VenB)
+const DIAS_LIMPIEZA = 30;             // rutas con salida pasada hace más: se propone borrarlas
+const MAX_TESELAS = 1500;          // niveles de más detalle (15–17) solo mientras el total no pase de aquí (unos 25 MB)
+const SEGUIR_MS = 10000;              // «Seguirme»: una posición cada 10 s como mucho
+const ICONOS = { cafe: "☕", desayuno: "☕", comida: "🍽", cena: "🍽", dormir: "🛏", agua: "🚰", salida: "🚩", llegada: "🏁",
+  cruce: "🔀", peligro: "⚠", interes: "⭐", poblacion: "🏘", panoramica: "🏞", puerto: "⛰", otra: "✳", meta: "🏁" };
+const CAPAS = {
+  ign_mtn: { url: "https://tms-mapa-raster.ign.es/1.0.0/mapa-raster/{z}/{x}/{y}.jpeg", tms: true, max: 17, atrib: "© IGN España (CC BY 4.0)" },
+  topo: { url: "https://a.tile.opentopomap.org/{z}/{x}/{y}.png", tms: false, max: 17, atrib: "© OpenStreetMap, OpenTopoMap (CC BY-SA)" },
+};
+const ANDROID = /Android/i.test(navigator.userAgent), IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+
+// ---------- utilidades
+function meta() { try { return JSON.parse(localStorage.getItem(META)) || { rutas: {} }; } catch (e) { return { rutas: {} }; } }
+function guardarMeta(m) { localStorage.setItem(META, JSON.stringify(m)); }
+const mb = b => (b / 1048576).toFixed(b < 10485760 ? 1 : 0).replace(".", ",") + " MB";
+const hhmm = d => d.toTimeString().slice(0, 5);
+function dur(min, signo) {
+  const neg = min < 0; min = Math.round(Math.abs(min));
+  return (neg ? "−" : signo ? "+" : "") + Math.floor(min / 60) + ":" + String(min % 60).padStart(2, "0");
+}
+const kmTxt = k => (+k || 0).toFixed(k < 100 ? 1 : 0).replace(".", ",");
+const mTxt = m => Math.round(m).toLocaleString("es");
+function hash(t) { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 + t.charCodeAt(i)) >>> 0; return h.toString(36); }
+const slug = t => String(t || "ruta").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "ruta";
+const urlDatos = id => RUTAS_URL + encodeURIComponent(id) + "/ruta.json";     // rutas de esta web
+const claveDatos = (id, r) => (r && r.datos) || urlDatos(id);                   // dónde están guardados sus datos
+function aLocal(d) { const z = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; }
+function avisar(el, html, clase) { el.className = "aviso" + (clase ? " " + clase : ""); el.innerHTML = html; el.hidden = !html; }
+
+// ---------- ¿puede funcionar aquí? (https, service worker y caché del navegador)
+const SEGURA = window.isSecureContext && "caches" in window;
+if (location.hostname === "vivirenbici.es" && !Object.keys(meta().rutas).length) location.replace(DIR_APP + location.search);
+if (SEGURA && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.addEventListener("controllerchange", () => estadoApp());
+}
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+$("dir-app").textContent = DIR_APP;
+$("version-app").textContent = (typeof VERSION_APP === "string" ? VERSION_APP.split("-")[0] : "");
+if (!ANDROID) $("anadir-android").hidden = true;
+
+async function estadoApp() {
+  const el = $("estado-app");
+  if (!SEGURA) {
+    avisar(el, `<b>Esta dirección no sirve para usar la aplicación en ruta</b>: no es segura (https), así que no puede guardar las rutas ni saber dónde estás. Ábrela desde <span class="dir">${esc(DIR_APP)}</span>.`, "mal");
+    return;
+  }
+  const rutas = Object.keys(meta().rutas).length;
+  let lista = false;
+  try { lista = !!navigator.serviceWorker && !!navigator.serviceWorker.controller && !!(await caches.match("index.html", { ignoreSearch: true })); } catch (e) {}
+  if (lista && rutas) avisar(el, "✓ Lista para usarse <b>sin cobertura</b> con las rutas guardadas.", "bien");
+  else if (!lista) avisar(el, "Preparando la aplicación para usarla sin cobertura… Si este aviso no desaparece, cierra la aplicación y vuelve a abrirla con conexión.", "");
+  else el.hidden = true;
+}
+
+// ---------- instalar
+let aviso_instalar = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); aviso_instalar = e; $("instalar").hidden = false; });
+$("instalar").onclick = async () => { if (!aviso_instalar) return; aviso_instalar.prompt(); await aviso_instalar.userChoice; aviso_instalar = null; $("instalar").hidden = true; };
+if (IOS && !navigator.standalone) $("ios").hidden = false;
+$("ver-acerca").onclick = e => { e.preventDefault(); $("acerca").showModal(); };
+
+// ---------- lista de rutas
+// de dónde es una ruta sin promotor: su web (si no es esta) o «archivo»
+function origen(id, r) {
+  if (id.startsWith("f-")) return " · archivo";
+  try { const h = new URL(r.datos || "", location.href).hostname; return h && h !== location.hostname ? " · " + esc(h.replace(/^www\./, "")) : ""; } catch (e) { return ""; }
+}
+
+async function pintarLista() {
+  const m = meta(), ids = Object.keys(m.rutas).sort((a, b) => (m.rutas[b].guardada || 0) - (m.rutas[a].guardada || 0));
+  const ul = $("mis-rutas");
+  ul.innerHTML = "";
+  const viejas = [];
+  for (const id of ids) {
+    const r = m.rutas[id];
+    const li = document.createElement("li");
+    li.innerHTML = (r.promotor && r.promotor.logo ? `<img class="promotor" src="${esc(r.promotor.logo)}" alt="">` : "")
+      + `<div class="info"><b>${esc(r.nombre)}</b><span class="suave">${kmTxt(r.km)} km · +${mTxt(r.desnivel || 0)} m · ${mb(r.bytes || 0)}`
+      + (r.promotor && r.promotor.nombre ? ` · ${esc(r.promotor.nombre)}` : origen(id, r)) + `</span>`
+      + (r.faltan ? `<span class="falta">Faltan ${r.faltan} imágenes del mapa. <button type="button" class="enlace completar">Completar ahora</button></span>` : "") + `</div>`
+      + `<div class="acciones"><button type="button" class="boton principal">Abrir</button><button type="button" class="boton discreto">Borrar</button></div>`;
+    const [abrir, borrar] = li.querySelectorAll("button");
+    abrir.onclick = () => abrirRuta(id);
+    const comp = li.querySelector(".completar");
+    if (comp) comp.onclick = () => completar(id);
+    borrar.onclick = async () => { if (confirm(`¿Borrar «${r.nombre}» del móvil (datos y mapa, ${mb(r.bytes || 0)})?`)) { await borrarRuta(id); pintarLista(); } };
+    ul.appendChild(li);
+    if (r.salida && Date.now() - new Date(r.salida) > DIAS_LIMPIEZA * 864e5) viejas.push(id);
+  }
+  $("sin-rutas").hidden = ids.length > 0;
+  $("borrar-todo").hidden = ids.length === 0;
+  if (navigator.storage && navigator.storage.estimate) {
+    try {
+      const e = await navigator.storage.estimate();
+      $("espacio").textContent = ids.length ? `Ocupa ${mb(e.usage || 0)} en el móvil` + (e.quota ? ` (hay sitio para ${mb(e.quota)})` : "") + "." : "";
+    } catch (e) {}
+  }
+  const av = $("aviso");
+  if (viejas.length) {
+    avisar(av, `${viejas.length === 1 ? "Una ruta" : viejas.length + " rutas"} con la salida hace más de ${DIAS_LIMPIEZA} días: `
+      + viejas.map(id => `<b>${esc(m.rutas[id].nombre)}</b>`).join(", ") + `. <button type="button" class="boton discreto" id="limpiar">Borrarlas</button>`);
+    $("limpiar").onclick = async () => { for (const id of viejas) await borrarRuta(id); av.hidden = true; pintarLista(); };
+  } else av.hidden = true;
+  estadoApp();
+  pintarPublicadas(m);
+}
+
+async function pintarPublicadas(m) {
+  let lista = [];
+  try { lista = await (await fetch(RUTAS_URL + "rutas.json", { cache: "no-cache" })).json(); } catch (e) { return; }
+  const nuevas = (Array.isArray(lista) ? lista : []).filter(r => r && r.carpeta && !m.rutas[r.carpeta]);
+  $("titulo-publicadas").hidden = !nuevas.length;
+  const ul = $("publicadas");
+  ul.innerHTML = "";
+  for (const r of nuevas) {
+    const li = document.createElement("li");
+    li.innerHTML = `<div class="info"><b>${esc(r.nombre)}</b><span class="suave">${kmTxt(+r.km || 0)} km · +${mTxt(+r.desnivel || 0)} m</span></div>`
+      + `<div class="acciones"><button type="button" class="boton">Guardar</button></div>`;
+    li.querySelector("button").onclick = () => proponerGuardar({ id: r.carpeta, url: urlDatos(r.carpeta) });
+    ul.appendChild(li);
+  }
+}
+
+$("borrar-todo").onclick = async () => {
+  if (!confirm("¿Borrar todas las rutas guardadas en el móvil, con sus mapas?")) return;
+  for (const id of Object.keys(meta().rutas)) await borrarRuta(id);
+  pintarLista();
+};
+
+async function borrarRuta(id) {
+  const m = meta(), r = m.rutas[id];
+  try {
+    await caches.delete(cacheTeselas(id));
+    await (await caches.open(CACHE_DATOS)).delete(claveDatos(id, r));
+  } catch (e) {}
+  delete m.rutas[id]; guardarMeta(m);
+}
+
+// ---------- añadir una ruta desde un archivo
+$("anadir").onclick = () => $("anadir-dlg").showModal();
+$("fichero").onchange = async e => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  $("anadir-dlg").close();
+  let texto = "";
+  try { texto = await f.text(); } catch (err) {}
+  desdeTexto(texto, f.name);
+};
+function rutaValida(D) {
+  return D && typeof D === "object" && Array.isArray(D.trazo) && D.trazo.length > 1 && Array.isArray(D.puntos) && D.puntos.length > 1
+    && Array.isArray(D.track) && D.track.length > 1 && +D.total_km > 0 && D.velocidades;
+}
+function desdeTexto(texto, nombre) {
+  let D = null;
+  try { D = JSON.parse(texto); } catch (e) {}
+  if (!rutaValida(D)) {
+    alert(`«${nombre || "El archivo"}» no es un archivo de ruta de VenB. Busca el que termina en «.venb.json» (VenB lo crea con «Llevar al móvil»).`);
+    return;
+  }
+  const id = "f-" + slug(D.nombre) + "-" + hash(D.nombre + "|" + D.total_km + "|" + JSON.stringify(D.trazo[0]) + JSON.stringify(D.trazo[D.trazo.length - 1]));
+  proponerGuardar({ id, D, clave: new URL("archivo/" + id + ".json", location.href).href });
+}
+
+// ---------- guardar una ruta: sus datos y el mapa a lo largo del track
+function lon2x(lon, z) { return Math.floor((lon + 180) / 360 * 2 ** z); }
+function lat2y(lat, z) { const r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); }
+// imágenes del mapa a lo largo del track: siempre los niveles generales y, mientras quepan, los de más detalle (rutas cortas: hasta el 17)
+function teselas(D) {
+  const capa = CAPAS[D.base] ? D.base : "topo", c = CAPAS[capa];
+  const base = D.total_km > 400 ? [10, 11, 12, 13] : [11, 12, 13, 14], extra = [15, 16, 17].filter(z => z > base[base.length - 1]);
+  let urls = [], zmax = base[0];
+  for (const z of base.concat(extra)) {
+    const set = new Set();
+    for (const t of D.trazo) {
+      const x = lon2x(t[1], z), y = lat2y(t[0], z);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) set.add((x + dx) + "/" + (y + dy));
+    }
+    const lista = [...set].map(k => { const [x, y] = k.split("/").map(Number);
+      return c.url.replace("{z}", z).replace("{x}", x).replace("{y}", c.tms ? (2 ** z - 1 - y) : y); });
+    if (z > base[base.length - 1] && urls.length + lista.length > MAX_TESELAS) break;
+    urls = urls.concat(lista); zmax = z;
+  }
+  return { urls, zmax };
+}
+
+// fuente: {id, url} (de una web) o {id, D, clave} (de un archivo)
+async function proponerGuardar(fuente) {
+  const dlg = $("guardar");
+  if (!SEGURA) { estadoApp(); alert("Esta dirección no es segura (https): no se pueden guardar rutas. Abre la aplicación desde " + DIR_APP); return; }
+  $("guardar-titulo").textContent = "Guardar la ruta en el móvil";
+  $("guardar-texto").textContent = "Buscando la ruta…";
+  $("guardar-estado").textContent = ""; $("guardar-barra").hidden = true;
+  $("guardar-si").disabled = true; $("guardar-si").hidden = false;
+  $("guardar-no").textContent = "Ahora no";
+  $("guardar-no").onclick = () => dlg.close();
+  dlg.showModal();
+  let D = fuente.D;
+  if (!D) {
+    try {
+      const r = await fetch(fuente.url, { cache: "no-cache" });
+      if (!r.ok) throw { http: r.status };
+      D = await r.json();
+      if (!rutaValida(D)) throw { formato: true };
+    } catch (e) {
+      const ajena = new URL(fuente.url).origin !== location.origin, dominio = new URL(fuente.url).hostname.replace(/^www\./, "");
+      let t;
+      if (!navigator.onLine) t = "No hay conexión. Guarda la ruta cuando tengas cobertura (mejor con wifi).";
+      else if (e && e.http === 404) t = "La ruta ya no está publicada en esa dirección.";
+      else if (e && (e.http || e.formato)) t = "La web ha respondido, pero no con una ruta de VenB. Inténtalo más tarde.";
+      else if (ajena) t = `La web <b>${esc(dominio)}</b> no deja que esta aplicación lea la ruta. Vuelve a la página de la ruta, pulsa «Llevar en el móvil» y después <b>«Descargar el archivo de la ruta»</b>; luego, aquí, <b>«＋ Añadir una ruta»</b> y elige ese archivo.`;
+      else t = "No se ha podido descargar la ruta. Comprueba la conexión e inténtalo de nuevo.";
+      $("guardar-texto").innerHTML = t;
+      $("guardar-si").hidden = true; $("guardar-no").textContent = "Cerrar";
+      return;
+    }
+  }
+  const ya = meta().rutas[fuente.id];
+  const n = teselas(D).urls.length;
+  $("guardar-titulo").textContent = D.nombre;
+  $("guardar-texto").innerHTML = (ya ? "<b>Ya tienes esta ruta en el móvil:</b> se actualizará, aprovechando el mapa ya guardado. " : "")
+    + `Se guardan los datos de la ruta y el mapa a lo largo del track (unas ${n} imágenes, alrededor de ${mb(n * 20000)}) para usarla sin cobertura. Mejor con wifi.`;
+  $("guardar-si").disabled = false;
+  $("guardar-si").onclick = async () => {
+    $("guardar-si").disabled = true; $("guardar-si").hidden = true; $("guardar-no").disabled = true;
+    const primera = !Object.keys(meta().rutas).length;
+    try {
+      // la misma ruta otra vez: se conservan las imágenes del mapa ya guardadas y solo se piden las que faltan
+      const fallos = await guardar(fuente, D);
+      dlg.close();
+      await pintarLista();
+      despuesDeGuardar(fuente.id, primera, fallos);
+    } catch (e) { $("guardar-estado").textContent = "No se ha podido guardar: " + (e.message || e); $("guardar-si").disabled = false; $("guardar-si").hidden = false; }
+    $("guardar-no").disabled = false;
+  };
+}
+
+// descargar las imágenes del mapa que faltaron al guardar (mala cobertura), con los datos ya guardados
+async function completar(id) {
+  const r = meta().rutas[id];
+  let D = null;
+  try { D = await (await (await caches.open(CACHE_DATOS)).match(claveDatos(id, r))).json(); } catch (e) {}
+  if (!D) { alert("Los datos de esta ruta ya no están en el móvil: bórrala y guárdala de nuevo."); return; }
+  if (!navigator.onLine) { alert("No hay conexión. Inténtalo con cobertura (mejor con wifi)."); return; }
+  const dlg = $("guardar");
+  $("guardar-titulo").textContent = D.nombre;
+  $("guardar-texto").textContent = "Descargando las imágenes del mapa que faltan…";
+  $("guardar-estado").textContent = ""; $("guardar-si").hidden = true;
+  $("guardar-no").textContent = "Cerrar"; $("guardar-no").disabled = true; $("guardar-no").onclick = () => dlg.close();
+  dlg.showModal();
+  let fallos = 0;
+  try { fallos = await guardar({ id, clave: r.datos }, D); } catch (e) { fallos = -1; }
+  $("guardar-barra").hidden = true; $("guardar-no").disabled = false;
+  $("guardar-texto").textContent = fallos < 0 ? "No se ha podido completar." : fallos ? `Siguen faltando ${fallos} imágenes: inténtalo más tarde con mejor conexión.` : "✓ Mapa completo.";
+  $("guardar-estado").textContent = "";
+  pintarLista();
+}
+
+async function guardar(fuente, D) {
+  const id = fuente.id, clave = fuente.clave || fuente.url;
+  await (await caches.open(CACHE_DATOS)).put(clave, new Response(JSON.stringify(D), { headers: { "Content-Type": "application/json" } }));
+  const { urls, zmax } = teselas(D), cache = await caches.open(cacheTeselas(id));
+  const barra = $("guardar-barra"); barra.hidden = false; barra.value = 0;
+  let hechas = 0, bytes = JSON.stringify(D).length, i = 0;
+  const pendientes = [];
+  // una imagen: la guardada si ya está; si no, de la red con un tiempo máximo (con mala cobertura, una petición
+  // puede quedarse colgada y parar todo el guardado)
+  const una = async u => {
+    const ya = await cache.match(u);
+    if (ya) { bytes += (await ya.blob()).size; return true; }
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);
+    try {
+      const r = await fetch(u, { mode: "cors", signal: ctl.signal });
+      if (!r.ok) return false;
+      const b = await r.clone().blob(); bytes += b.size; await cache.put(u, r); return true;
+    } catch (e) { return false; } finally { clearTimeout(t); }
+  };
+  const trabajador = async lista => {
+    while (i < lista.length) {
+      const u = lista[i++];
+      if (!(await una(u)) && lista === urls) pendientes.push(u);
+      hechas++; barra.value = Math.min(100, hechas / urls.length * 100);
+      $("guardar-estado").textContent = `Mapa: ${Math.min(hechas, urls.length)} de ${urls.length}`;
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, () => trabajador(urls)));
+  let fallos = pendientes.length;
+  if (fallos && navigator.onLine) {      // segundo intento de las que fallaron, más despacio
+    $("guardar-estado").textContent = `Reintentando ${fallos} imágenes…`;
+    const otra = pendientes.slice(); i = 0; hechas = urls.length - fallos;
+    const mal = [];
+    await Promise.all(Array.from({ length: 4 }, async () => { while (i < otra.length) { const u = otra[i++]; if (!(await una(u))) mal.push(u); $("guardar-estado").textContent = `Reintentando las que fallaron: ${i} de ${otra.length}`; } }));
+    fallos = mal.length;
+  }
+  const m = meta();
+  const conSalida = !D.ficha && (!D.horario || D.horario.salida !== false);
+  m.rutas[id] = { nombre: D.nombre, km: D.total_km, desnivel: D.total_asc, promotor: D.promotor || null, guardada: Date.now(),
+                  bytes, teselas: urls.length - fallos, faltan: fallos, zmax, salida: conSalida ? D.salida : null, datos: clave };
+  guardarMeta(m);
+  return fallos;
+}
+
+// tras guardar: permiso de ubicación (la primera vez, antes de salir) y consejos
+async function despuesDeGuardar(id, primera, fallos) {
+  let h = "";
+  if (fallos) h += `<p class="aviso mal">Faltan ${fallos} imágenes del mapa (sin conexión o servidor lento): sin cobertura, esas zonas se verán en gris. La ruta, el perfil y «Dónde estoy» funcionan igual. Con mejor conexión, pulsa «Completar ahora» en Mis rutas: solo se descargan las que faltan.</p>`;
+  const permiso = await estadoPermiso();
+  if (permiso === "denied") h += avisoDenegado();
+  else if (permiso !== "granted") h += `<p><b>Un paso más:</b> para saber dónde estás, la aplicación necesita usar la ubicación del móvil. Pulsa el botón y, cuando te pregunte, elige <b>Permitir</b>.</p>`
+    + `<p><button type="button" class="boton principal" id="pedir-permiso">📍 Permitir la ubicación</button></p><p class="suave" id="permiso-estado"></p>`;
+  h += `<p class="suave">Consejo: en ruta, si la cobertura es mala y la aplicación tarda, pon el <b>modo avión</b>: la ubicación sigue funcionando.</p>`;
+  if (primera && !matchMedia("(display-mode: standalone)").matches && !navigator.standalone)
+    h += `<p class="suave">Instálala para abrirla desde su icono: ${IOS ? "en Safari, <b>Compartir</b> → <b>Añadir a pantalla de inicio</b>" : "botón <b>Instalar</b> arriba o, en el menú del navegador (⋮), <b>Instalar aplicación</b>"}.</p>`;
+  $("lista-texto").innerHTML = h;
+  const b = $("pedir-permiso");
+  if (b) b.onclick = () => {
+    $("permiso-estado").textContent = "Esperando…";
+    navigator.geolocation.getCurrentPosition(() => { $("permiso-estado").textContent = "✓ Ubicación permitida."; b.hidden = true; },
+      e => { $("permiso-estado").innerHTML = e.code === 1 ? avisoDenegado() : "Permiso dado, pero ahora no hay señal de GPS: en la calle funcionará."; b.hidden = e.code !== 1 ? true : b.hidden; },
+      { enableHighAccuracy: false, timeout: 20000, maximumAge: 600000 });
+  };
+  $("lista-ok").onclick = () => { $("lista-dlg").close(); abrirRuta(id); };
+  $("lista-dlg").showModal();
+}
+async function estadoPermiso() {
+  try { return (await navigator.permissions.query({ name: "geolocation" })).state; } catch (e) { return "prompt"; }
+}
+function avisoDenegado() {
+  return `<div class="aviso mal"><b>La ubicación está bloqueada para esta aplicación.</b> Para activarla: abre <span class="dir">${esc(DIR_APP)}</span> en `
+    + (IOS ? "Safari; si no pregunta, en <b>Ajustes → Privacidad → Localización → Sitios web de Safari</b> elige «Al usar la app»."
+           : "Chrome, pulsa el candado (o ⓘ) junto a la dirección → <b>Permisos</b> → <b>Ubicación</b> → <b>Permitir</b>.")
+    + " Después cierra la aplicación y vuelve a abrirla.</div>";
+}
+
+// ---------- cálculo de tiempos (el mismo que la página interactiva de VenB)
+function calcular(D, salida) {
+  const V = D.velocidades, total = D.total_km, n = D.puntos.length;
+  const velBase = p => { const t = V.tramos; for (let i = 0; i < t.length; i++) if (p < t[i][0] || (i === t.length - 1 && p <= t[i][0])) return t[i][1]; return V.resto; };
+  const fatiga = f => 1 - Math.min(Math.floor(f / (V.fatiga_cada || 1) + 1e-6) * V.fatiga_pct, V.fatiga_max_pct) / 100;
+  let ant = null;
+  return D.puntos.map((p, i) => {
+    const r = Object.assign({}, p);
+    if (!ant) { r.llegada = r.salida = salida; r.parada = 0; }
+    else {
+      const v = velBase(p.pendiente) * fatiga(p.km / total) * (V.factor || 1);
+      r.llegada = new Date(ant.salida.getTime() + p.km_tramo / v * 3600e3);
+      const par = p.parada === null ? ((p.control && i < n - 1) ? D.parada_defecto : 0) : p.parada;
+      r.parada = par; r.salida = new Date(r.llegada.getTime() + par * 60e3);
+    }
+    r.cierre = p.cierre_hoja ? new Date(p.cierre_hoja) : p.cierre_h != null ? new Date(salida.getTime() + p.cierre_h * 3600e3)
+      : new Date(salida.getTime() + p.km / total * D.limite_h * 3600e3);
+    ant = r; return r;
+  });
+}
+// momento previsto (según el plan) en un km cualquiera
+function horaEnKm(res, km) {
+  let i = 1; while (i < res.length - 1 && res[i].km < km) i++;
+  const a = res[i - 1], b = res[i], f = Math.max(0, Math.min(1, (km - a.km) / Math.max(b.km - a.km, 1e-9)));
+  return new Date(a.salida.getTime() + f * (b.llegada - a.salida));
+}
+function interp(xs, ys, x) {
+  let i = 1; while (i < xs.length - 1 && xs[i] < x) i++;
+  const f = Math.max(0, Math.min(1, (x - xs[i - 1]) / Math.max(xs[i] - xs[i - 1], 1e-9)));
+  return ys[i - 1] + f * (ys[i] - ys[i - 1]);
+}
+// desnivel positivo hecho hasta un km: anclado al acumulado de cada punto (el de VenB) y repartido dentro del tramo según el perfil
+let KM_TR = [], ELE_TR = [], SUBE_TR = [];
+function prepararPerfil() {
+  KM_TR = D.track.map(t => t[3]); ELE_TR = D.track.map(t => t[2]); SUBE_TR = [0];
+  for (let i = 1; i < ELE_TR.length; i++) SUBE_TR.push(SUBE_TR[i - 1] + Math.max(0, ELE_TR[i] - ELE_TR[i - 1]));
+}
+function subidaHecha(km) {
+  const P = D.puntos;
+  let i = 1; while (i < P.length - 1 && P[i].km < km) i++;
+  const a = P[i - 1], b = P[i];
+  const g0 = interp(KM_TR, SUBE_TR, a.km), g1 = interp(KM_TR, SUBE_TR, b.km), g = interp(KM_TR, SUBE_TR, km);
+  const tramo = (b.asc_total ?? 0) - (a.asc_total ?? 0);
+  const f = g1 - g0 > 0.5 ? (g - g0) / (g1 - g0) : Math.max(0, Math.min(1, (km - a.km) / Math.max(b.km - a.km, 1e-9)));
+  return Math.max(0, (a.asc_total ?? 0) + Math.max(0, Math.min(1, f)) * tramo);
+}
+
+// ---------- pantalla de una ruta
+let D = null, rutaId = null, mapa = null, capa = null, capasRuta = null, yo = null, ultimoKm = null, ultimo = null;
+let vigilancia = null, quiereSeguir = false, ultimaPos = 0, libre = false;
+async function abrirRuta(id, apilar = true) {
+  const rm = meta().rutas[id];
+  let r = null;
+  try { r = await (await caches.open(CACHE_DATOS)).match(claveDatos(id, rm)); } catch (e) {}
+  if (!r) {          // el navegador borró los datos (falta de espacio o «Borrar datos del sitio»)
+    const deEstaWeb = !rm || !rm.datos || rm.datos === urlDatos(id);
+    if (rm) await borrarRuta(id);
+    if (deEstaWeb) proponerGuardar({ id, url: urlDatos(id) });
+    else { alert("Los datos de esta ruta ya no están en el móvil. Vuelve a añadirla."); pintarLista(); }
+    return;
+  }
+  D = await r.json(); rutaId = id; ultimo = null; libre = false;
+  ultimoKm = rm && rm.ultimoKm != null && Date.now() - (rm.ultimoT || 0) < 12 * 3600e3 ? rm.ultimoKm : null;
+  prepararPerfil();
+  $("pantalla-lista").hidden = true; $("pie").hidden = true; $("pantalla-ruta").hidden = false; $("hoja").hidden = true;
+  if (apilar) history.pushState({ ruta: id }, "", "?ruta=" + encodeURIComponent(id));
+  $("salida").value = rm && rm.salida ? aLocal(new Date(rm.salida)) : "";
+  $("seg-nombre").textContent = D.nombre;
+  const logo = D.promotor && D.promotor.logo;
+  $("seg-logo").hidden = !logo; if (logo) $("seg-logo").src = logo;
+  if (!mapa) {
+    mapa = L.map("mapa", { zoomSnap: 0.25, attributionControl: true });
+    capasRuta = L.layerGroup().addTo(mapa);
+    mapa.on("dragstart", () => { libre = true; });
+  }
+  if (capa) mapa.removeLayer(capa);
+  const c = CAPAS[D.base] ? CAPAS[D.base] : CAPAS.topo;
+  // más allá del último nivel guardado, se amplía la imagen (sin cobertura no hay otra)
+  capa = L.tileLayer(c.url, { tms: c.tms, maxZoom: 18, maxNativeZoom: Math.min(c.max, (rm && rm.zmax) || c.max), attribution: c.atrib }).addTo(mapa);
+  capasRuta.clearLayers(); yo = null;
+  const trazo = D.trazo.map(t => [t[0], t[1]]);
+  L.polyline(trazo, { color: "#111", weight: 10, opacity: .45 }).addTo(capasRuta);
+  L.polyline(trazo, { color: "#d81b60", weight: 6 }).addTo(capasRuta);
+  D.puntos.forEach((p, i) => {
+    const ic = p.tipo && ICONOS[p.tipo];
+    const mk = ic ? L.marker([p.lat, p.lon], { icon: L.divIcon({ className: "wpt", html: ic, iconSize: [28, 28] }), zIndexOffset: i === 0 ? 1000 : 0 })
+      : L.circleMarker([p.lat, p.lon], { radius: p.control ? 9 : 6, color: "#111", weight: 3, fillColor: "#fff", fillOpacity: 1 });
+    mk.bindTooltip(esc((p.control ? p.control + " " : "") + p.nombre), { direction: "right", offset: [12, 0] }).addTo(capasRuta);
+  });
+  pintarSeguimiento(); pintarPlan();
+  setTimeout(() => { mapa.invalidateSize(); mapa.fitBounds(L.latLngBounds(trazo), { padding: [24, 24] }); dibujarPerfil(); }, 50);
+}
+function cerrarRuta() {
+  pararSeguir(); quiereSeguir = false;
+  $("pantalla-ruta").hidden = true; $("pantalla-lista").hidden = false; $("pie").hidden = false;
+  D = null; rutaId = null; pintarLista();
+}
+$("volver").onclick = () => { if (history.state && history.state.ruta) history.go(history.state.hoja ? -2 : -1); else cerrarRuta(); };
+window.addEventListener("popstate", e => {
+  const s = e.state || {};
+  if (s.ruta && s.ruta === rutaId) { $("hoja").hidden = !s.hoja; if (s.hoja) pintarPlan(); return; }
+  if (s.ruta) abrirRuta(s.ruta, false); else if (D) cerrarRuta();
+});
+$("salida").onchange = () => {
+  const m = meta(); if (!m.rutas[rutaId]) return;
+  m.rutas[rutaId].salida = $("salida").value ? new Date($("salida").value).toISOString() : null; guardarMeta(m);
+  if (ultimo) ubicar(ultimo.pos, true); else pintarPlan();
+};
+window.addEventListener("resize", () => { if (D) dibujarPerfil(); });
+
+// hoja del plan: solo con el botón; se cierra con ✕, el botón o «atrás»
+function abrirHoja() { pintarPlan(); $("hoja").hidden = false; history.pushState({ ruta: rutaId, hoja: true }, "", location.href); }
+function cerrarHoja() { if (history.state && history.state.hoja) history.back(); else $("hoja").hidden = true; }
+$("plan").onclick = () => $("hoja").hidden ? abrirHoja() : cerrarHoja();
+$("cerrar-hoja").onclick = cerrarHoja;
+
+// perfil en la franja de abajo, con tu posición
+function dibujarPerfil() {
+  const svg = $("perfil"), W = svg.clientWidth || 360, H = svg.clientHeight || 110, m = { l: 6, r: 6, t: 22, b: 16 };
+  const total = D.total_km, maxE = Math.max(...ELE_TR), minE = Math.min(...ELE_TR), rango = Math.max(maxE - minE, 50);
+  const X = k => m.l + k / total * (W - m.l - m.r), Y = e => H - m.b - (e - minE) / rango * (H - m.t - m.b);
+  const linea = D.track.map(t => X(t[3]).toFixed(1) + "," + Y(t[2]).toFixed(1)).join(" ");
+  let s = `<polygon fill="#f5c400" points="${X(0)},${H - m.b} ${linea} ${X(total)},${H - m.b}"/>`
+    + `<polyline fill="none" stroke="#7a5c00" stroke-width="1.5" points="${linea}"/>`;
+  const paso = total > 300 ? 50 : total > 100 ? 20 : total > 30 ? 10 : 5;
+  for (let k = paso; k < total - paso / 3; k += paso) s += `<text x="${X(k)}" y="${H - 3}" font-size="11" text-anchor="middle" fill="#666">${k}</text>`;
+  for (const p of D.puntos) if (p.control || (p.tipo && ICONOS[p.tipo])) {
+    s += `<line x1="${X(p.km)}" x2="${X(p.km)}" y1="${Y(p.alt)}" y2="${m.t - 2}" stroke="#777" stroke-dasharray="2 3"/>`
+       + `<text x="${X(p.km)}" y="${m.t - 5}" font-size="13" text-anchor="middle">${p.tipo && ICONOS[p.tipo] ? ICONOS[p.tipo] : esc(p.control)}</text>`;
+  }
+  if (ultimoKm != null) {
+    const e = interp(KM_TR, ELE_TR, ultimoKm);
+    s += `<line x1="${X(ultimoKm)}" x2="${X(ultimoKm)}" y1="${m.t}" y2="${H - m.b}" stroke="#1a73e8" stroke-width="3"/>`
+       + `<circle cx="${X(ultimoKm)}" cy="${Y(e)}" r="7" fill="#1a73e8" stroke="#fff" stroke-width="3"/>`;
+  }
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = s;
+}
+
+// panel de arriba: km, altitud y desnivel según tu posición en el track (no lo grabado por el GPS)
+function pintarSeguimiento(texto) {
+  $("seg-siguiendo").hidden = !quiereSeguir;
+  const el = $("seg-datos");
+  if (texto) { el.innerHTML = `<span>${texto}</span>`; return; }
+  const subTot = D.puerto && D.desnivel_puerto ? D.desnivel_puerto : D.total_asc;
+  if (ultimoKm == null) {
+    el.innerHTML = `<span><b>${kmTxt(D.total_km)}</b> km</span><span><b>+${mTxt(subTot)}</b> m</span><span><small>Pulsa «Dónde estoy»</small></span>`;
+    return;
+  }
+  const hecho = Math.min(subTot, subidaHecha(ultimoKm)), alt = interp(KM_TR, ELE_TR, ultimoKm);
+  el.innerHTML = `<span><b>${kmTxt(ultimoKm)}</b> km <small>hechos</small></span><span><b>${kmTxt(Math.max(0, D.total_km - ultimoKm))}</b> km <small>faltan</small></span>`
+    + `<span><b>${mTxt(alt)}</b> m <small>altitud</small></span>`
+    + `<span>↗ <b>${mTxt(hecho)}</b> m <small>hechos · ${mTxt(Math.max(0, subTot - hecho))} m por subir</small></span>`;
+}
+
+// ---------- dónde estoy
+function enTrack(lat, lon) {
+  // distancia (m) a cada tramo del trazo; candidatos: un mínimo por cada pasada cerca del punto (rutas que repiten zona)
+  const T = D.trazo, k = Math.cos(lat * Math.PI / 180) * 111320, kl = 110540;
+  const dist = [];
+  for (let i = 0; i < T.length - 1; i++) {
+    const ax = (T[i][1] - lon) * k, ay = (T[i][0] - lat) * kl, bx = (T[i + 1][1] - lon) * k, by = (T[i + 1][0] - lat) * kl;
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0;
+    dist.push({ d: Math.hypot(ax + t * dx, ay + t * dy), km: T[i][2] + t * (T[i + 1][2] - T[i][2]) });
+  }
+  let min = Infinity; for (const x of dist) if (x.d < min) min = x.d;
+  const cerca = dist.filter(x => x.d <= Math.max(min + 120, 150));
+  const grupos = [];
+  for (const x of cerca.sort((a, b) => a.km - b.km)) {
+    const g = grupos[grupos.length - 1];
+    if (g && x.km - g.ultimo < 1) { g.ultimo = x.km; if (x.d < g.mejor.d) g.mejor = x; }
+    else grupos.push({ ultimo: x.km, mejor: x });
+  }
+  return { min, candidatos: grupos.map(g => g.mejor) };
+}
+const horario = () => ({ salida: (meta().rutas[rutaId] || {}).salida ? new Date(meta().rutas[rutaId].salida) : null,
+  conLimite: !D.ficha && (!D.horario || D.horario.limite !== false) && !(D.horario && D.horario.objetivo) && !D.puerto });
+
+function ubicar(pos, recalcular) {
+  if (!D) return;
+  const lat = pos.coords.latitude, lon = pos.coords.longitude, ahora = recalcular && ultimo ? ultimo.ahora : new Date();
+  const { salida } = horario();
+  const { min, candidatos } = enTrack(lat, lon);
+  const res = calcular(D, salida || ahora);
+  // si la ruta pasa varias veces por aquí: la pasada que sigue a la última conocida (sin volver atrás) o, si no hay, la que cuadra con la hora
+  let c = candidatos[0];
+  if (candidatos.length > 1) {
+    const adelante = ultimoKm != null ? candidatos.filter(x => x.km >= ultimoKm - 0.5) : [];
+    if (adelante.length) c = adelante[0];
+    else if (salida) c = candidatos.reduce((a, b) => Math.abs(horaEnKm(res, b.km) - ahora) < Math.abs(horaEnKm(res, a.km) - ahora) ? b : a);
+  }
+  ultimoKm = c.km; ultimo = { pos, ahora, min, km: c.km, res };
+  const m = meta(); if (m.rutas[rutaId]) { m.rutas[rutaId].ultimoKm = c.km; m.rutas[rutaId].ultimoT = Date.now(); guardarMeta(m); }
+  if (yo) capasRuta.removeLayer(yo);
+  yo = L.marker([lat, lon], { icon: L.divIcon({ className: "yo", iconSize: [22, 22] }), zIndexOffset: 2000 }).addTo(capasRuta);
+  if (!libre) mapa.setView([lat, lon], Math.max(mapa.getZoom(), 14));
+  dibujarPerfil(); pintarSeguimiento(); pintarPlan();
+}
+
+// botón y hoja del plan: retraso, próximo punto, cierre y margen, final, hora de salida
+function pintarPlan() {
+  const b = $("plan");
+  const { salida, conLimite } = horario();
+  $("lbl-salida").hidden = false;
+  if (!ultimo) {
+    b.className = "neutro"; b.textContent = "⏱ Plan";
+    $("hoja-texto").innerHTML = `<p class="grande">Plan</p><p>Pulsa <b>📍 Dónde estoy</b> para ver en qué punto del plan vas.</p>`
+      + (salida ? `<p class="suave">Salida: ${salida.toLocaleString("es", { dateStyle: "short", timeStyle: "short" })}</p>` : `<p class="suave">Pon la <b>hora de salida</b> (abajo) para saber si vas adelantado o retrasado.</p>`);
+    return;
+  }
+  const { ahora, min, km, res, pos } = ultimo;
+  const previsto = horaEnKm(res, km), delta = (ahora - previsto) / 60e3;      // >0: retraso
+  const llegaA = p => new Date(ahora.getTime() + (p.llegada - previsto));       // al ritmo del plan desde aquí
+  const sig = res.find(p => p.km > km + 0.05), fin = res[res.length - 1];
+  const ctrl = conLimite && salida ? res.find(p => p.control && p.km > km + 0.05) : null;
+  const margen = ctrl ? (ctrl.cierre - llegaA(ctrl)) / 60e3 : null;
+  let h = "";
+  if (min > 60) h += `<p class="${min > 500 ? "mal" : "suave"}">Estás a ${min < 1000 ? Math.round(min) + " m" : kmTxt(min / 1000) + " km"} del track.</p>`;
+  if (salida) {
+    const txt = Math.abs(delta) < 2 ? "Vas justo como el plan" : delta < 0 ? `${dur(-delta)} de adelanto` : `${dur(delta)} de retraso`;
+    const malo = margen != null ? margen < -TOLERANCIA : delta > TOLERANCIA;
+    h += `<p class="grande ${malo ? "mal" : "bien"}">${txt}</p>`;
+    b.className = malo ? "mal" : "bien";
+    b.textContent = "⏱ " + (Math.abs(delta) < 2 ? "En plan" : (delta < 0 ? "−" : "+") + dur(Math.abs(delta)));
+  } else {
+    h += `<p class="grande">km ${kmTxt(km)}</p><p class="suave">Pon la <b>hora de salida</b> (abajo) para saber si vas adelantado o retrasado.</p>`;
+    b.className = "neutro"; b.textContent = "⏱ Plan";
+  }
+  h += "<table>";
+  if (sig) h += `<tr><td>Próximo: ${sig.tipo && ICONOS[sig.tipo] ? ICONOS[sig.tipo] + " " : ""}${esc((sig.control ? sig.control + " " : "") + sig.nombre)}<br><span class="suave">en ${kmTxt(sig.km - km)} km</span></td>`
+    + (salida ? `<td>${hhmm(llegaA(sig))}<br><span class="suave">(en ${dur((llegaA(sig) - ahora) / 60e3)} h)</span></td></tr>` : `<td>${dur((sig.llegada - previsto) / 60e3)} h</td></tr>`);
+  if (ctrl) h += `<tr><td>Cierre de ${esc(ctrl.control + " " + ctrl.nombre)}: ${hhmm(ctrl.cierre)}</td><td class="${margen < -TOLERANCIA ? "mal" : "bien"}">margen ${dur(margen, true)} h</td></tr>`;
+  if (sig !== fin) h += `<tr><td>Final (${kmTxt(D.total_km - km)} km)</td><td>${salida ? hhmm(llegaA(fin)) : dur((fin.llegada - previsto) / 60e3) + " h"}</td></tr>`;
+  h += `</table><p class="suave">Posición: ±${Math.round(pos.coords.accuracy)} m · ${hhmm(ahora)}</p>`;
+  $("hoja-texto").innerHTML = h;
+}
+
+function errorPos(e) {
+  if (e && e.code === 1) { pararSeguir(); quiereSeguir = false; $("seguirme").checked = false; }
+  const t = { 1: "Sin permiso para usar la ubicación.", 2: "No hay señal de GPS (¿ubicación desactivada en el móvil?).",
+              3: "El GPS tarda demasiado: inténtalo de nuevo al aire libre." }[e && e.code] || "No se ha podido obtener la posición.";
+  pintarSeguimiento(`<b class="mal">${t}</b>`);
+  if (e && e.code === 1) { $("lista-texto").innerHTML = avisoDenegado(); $("lista-ok").textContent = "Cerrar"; $("lista-ok").onclick = () => $("lista-dlg").close(); $("lista-dlg").showModal(); }
+  setTimeout(() => { if (D) pintarSeguimiento(); }, 8000);
+}
+
+$("donde").onclick = () => {
+  if (!navigator.geolocation) { errorPos({}); return; }
+  libre = false;
+  pintarSeguimiento("Buscando tu posición…");
+  if (ultimo && Date.now() - ultimo.ahora < 5000) { mapa.setView([ultimo.pos.coords.latitude, ultimo.pos.coords.longitude], Math.max(mapa.getZoom(), 14)); pintarSeguimiento(); return; }
+  navigator.geolocation.getCurrentPosition(p => ubicar(p), errorPos, { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 });
+};
+
+// Seguirme: se para al apagar la pantalla (el navegador no da posiciones con ella apagada) y se reanuda al volver
+function empezarSeguir() {
+  if (vigilancia != null || !navigator.geolocation) return;
+  ultimaPos = 0;
+  vigilancia = navigator.geolocation.watchPosition(p => { if (Date.now() - ultimaPos >= SEGUIR_MS) { ultimaPos = Date.now(); ubicar(p); } },
+    errorPos, { enableHighAccuracy: true, maximumAge: 5000, timeout: 60000 });
+}
+function pararSeguir() { if (vigilancia != null) { navigator.geolocation.clearWatch(vigilancia); vigilancia = null; } }
+$("seguirme").onchange = e => {
+  quiereSeguir = e.target.checked;
+  if (quiereSeguir) { if (!navigator.geolocation) { errorPos({}); return; } libre = false; empezarSeguir(); } else pararSeguir();
+  if (D) pintarSeguimiento();
+};
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) pararSeguir();
+  else if (quiereSeguir && D) empezarSeguir();
+});
+
+// ---------- arranque: ?ruta=carpeta (de esta web), ?url=… (web de un promotor) o ?compartido=1 (archivo compartido)
+(async () => {
+  await pintarLista();
+  const q = new URLSearchParams(location.search);
+  const id = q.get("ruta"), url = q.get("url");
+  if (id || url || q.get("compartido")) history.replaceState(null, "", location.pathname);
+  if (q.get("compartido") && SEGURA) {
+    try {
+      const c = await caches.open("venb-compartido"), r = await c.match("compartido.json");
+      if (r) { const t = await r.text(); await c.delete("compartido.json"); desdeTexto(t, "El archivo compartido"); }
+    } catch (e) {}
+  } else if (url) {
+    let u = null;
+    try { u = new URL(url); } catch (e) {}
+    if (u && /^https?:$/.test(u.protocol)) {
+      if (!/\.json$/i.test(u.pathname)) u = new URL("ruta.json", u.href.endsWith("/") ? u.href : u.href + "/");
+      const rid = "u-" + slug(u.pathname.split("/").slice(-2, -1)[0] || u.hostname) + "-" + hash(u.href);
+      if (meta().rutas[rid]) abrirRuta(rid); else proponerGuardar({ id: rid, url: u.href });
+    }
+  } else if (id) {
+    if (meta().rutas[id]) abrirRuta(id); else proponerGuardar({ id, url: urlDatos(id) });
+  }
+})();
