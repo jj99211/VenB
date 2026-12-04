@@ -3,7 +3,7 @@
 // actualiza ENTERA y de una vez: cuando cambia sw.js (VERSION cambia con cada versión), el navegador instala la copia
 // nueva completa, sin pasar por su memoria, y se usa a partir de la vez siguiente. Nunca se mezclan ficheros de dos versiones.
 const VERSION = "venb-app-__VERSION__";
-const APP = ["./", "index.html", "app.js", "app.css", "leaflet.js", "leaflet.css", "manifest.json", "icono-192.png", "icono-512.png"];
+const APP = ["./", "index.html", "app.js", "tiempo.js", "app.css", "leaflet.js", "leaflet.css", "manifest.json", "icono-192.png", "icono-512.png"];
 const COMPARTIDO = "venb-compartido";
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(APP.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));

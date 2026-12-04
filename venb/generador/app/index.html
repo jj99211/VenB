@@ -89,9 +89,17 @@
         <span class="botones-salida"><button type="button" class="boton discreto" id="s-ahora">Ahora</button> <button type="button" class="boton discreto" id="s-quitar">Quitar</button></span>
         <input type="hidden" id="salida"></div>
       <p class="suave">Tu posición se calcula en el móvil y no se envía a ningún sitio.</p>
+      <p><button type="button" class="boton" id="ver-tiempo">🌦 Tiempo previsto a tu paso</button></p>
     </div>
   </div>
 </section>
+
+<!-- Tiempo previsto a tu paso (Open-Meteo; sin cobertura, la última consultada) -->
+<dialog id="tiempo-dlg" class="tiempo">
+  <h2>🌦 Tiempo previsto a tu paso</h2>
+  <div id="tiempo-res" aria-live="polite"></div>
+  <p class="botones"><button type="button" class="boton discreto" onclick="this.closest('dialog').close()">Cerrar</button></p>
+</dialog>
 
 <!-- Añadir una ruta -->
 <dialog id="anadir-dlg">
@@ -127,6 +135,7 @@
     <li><b>Guarda la ruta con conexión</b> (mejor con wifi): se guardan sus datos y el mapa a lo largo del track.</li>
     <li>En ruta, pulsa <b>📍 Dónde estoy</b>: verás en qué km vas, cuánto falta y, en <b>⏱ Plan</b>, si vas adelantado o retrasado, el próximo punto y los cierres.</li>
     <li><b>Sin cobertura también funciona.</b> Si la cobertura es mala y la aplicación tarda, pon el <b>modo avión</b>: la ubicación (GPS) sigue funcionando.</li>
+    <li><b>🌦 Tiempo previsto a tu paso</b> (en ⏱ Plan): con cobertura, la previsión en cada punto a la hora a la que pasarás; sin cobertura, la última consultada.</li>
   </ol>
   <p><b>¿Grabar la salida?</b> Esta aplicación no graba el track. Grábalo con tu GPS o con una aplicación como <b>OsmAnd</b> u <b>OpenTracks</b>, que siguen grabando con la pantalla apagada (dales permiso de ubicación «todo el tiempo» y quítales el ahorro de batería), y usa VenB en ruta solo para ubicarte y ver el plan.</p>
   <p><b>Si no te deja usar la ubicación:</b> abre <span class="dir" id="dir-app"></span> en Chrome (o Safari en el iPhone), pulsa el candado junto a la dirección y permite la ubicación. Después vuelve a abrir la aplicación.</p>
@@ -140,6 +149,7 @@
 
 <footer id="pie"><a href="https://www.vivirenbici.es" target="_blank" rel="noopener">Vivir en bici · vivirenbici.es</a> · <a href="#" id="ver-acerca">Cómo se usa</a></footer>
 <script>const VERSION_APP = "__VERSION__";</script>
+<script src="tiempo.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -12,3 +12,4 @@ scripts/publicar.py export-ignore
 .github/ export-ignore
 CAMBIOS.md export-ignore
 scripts/empaquetar_rutas.py export-ignore
+scripts/app_en_ruta.py export-ignore

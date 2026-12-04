@@ -27,9 +27,15 @@ CACHE = os.path.join(R.INTERNO, 'mapas', 'cache')
 os.environ.setdefault('GENERADOR_CACHE', CACHE)
 EXT_GPX = ('.gpx',)
 EXT_HOJA = ('.pdf', '.odt', '.ods', '.xlsx', '.xlsm', '.csv')
-SALIDAS = {'tabla': 'Tabla de tiempos (Excel)', 'infografia': 'Infografía - Plan de Ruta', 'alballut': 'Mapa ilustrado (estilo Al-Ballut)',
-           'personal': 'Mapa personal', 'tronos': 'Mapa «Juego de Tronos»', 'web': 'Página interactiva',
-           'ficha': 'Ficha «versión club»'}
+SALIDAS = {'tabla': 'Tabla de tiempos (Excel)', 'infografia': 'Infografía - Plan de Ruta', 'ficha': 'Ficha «versión club»',
+           'tiempo': 'Tiempo previsto (A4, mapa de viento)',
+           'alballut': 'Mapa ilustrado (estilo Al-Ballut)', 'personal': 'Mapa personal', 'tronos': 'Mapa «Juego de Tronos»',
+           'web': 'Página interactiva', 'webzip': 'Ruta para una web (ZIP)', 'movil': 'Llevar en el móvil (archivo y QR)'}
+# grupos de la casilla Generar (4.02); los perfiles de puertos tienen su propio análisis: en Generar, un acceso visible
+GRUPOS_SALIDAS = [('Para imprimir', ['tabla', 'infografia', 'ficha', 'tiempo']),
+                  ('Mapas ilustrados', ['alballut', 'personal', 'tronos']),
+                  ('Web y móvil', ['web', 'webzip', 'movil'])]
+NECESITAN_WEB = ('webzip', 'movil')     # salen de la página interactiva
 MODALIDADES = {'brevet': 'Brevet (BRM)', 'sr': 'Super Randonnée', 'sb': 'Super Brevet (1.200 km o más)', 'libre': 'Recorrido libre'}
 DISTANCIAS_BREVET = [200, 300, 400, 600, 1000]
 MAX_ETAPAS = 7          # días; como mucho MAX_ETAPAS - 1 paradas para dormir
@@ -289,6 +295,12 @@ def migrar_parametros(p):
     if not p:
         return p, False
     cambiado = False
+    # 4.02: «Ruta para una web» y «Llevar en el móvil» pasan a ser casillas; los planes anteriores con página interactiva las tenían
+    if 'salidas_402' not in p:
+        if 'web' in (p.get('salidas') or []):
+            p['salidas'] = list(p['salidas']) + [s for s in NECESITAN_WEB if s not in p['salidas']]
+        p['salidas_402'] = True
+        cambiado = True
     if 'sin_salida' not in p:
         p.setdefault('sin_salida', False)
         p.setdefault('sin_limite', False)
@@ -348,11 +360,12 @@ def ficheros(pid):
 
 
 def _orden_fichero(f):
-    orden = ['tabla', 'infografia', 'ficha_club', 'mapa_ilustrado', 'mapa_personal', 'mapa_tronos', 'ruta_interactiva']
+    orden = ['tabla', 'infografia', 'ficha_club', 'tiempo_ruta', 'mapa_ilustrado', 'mapa_personal', 'mapa_tronos', 'ruta_interactiva']
     return next((i for i, o in enumerate(orden) if f.startswith(o)), 9), f
 
 
 TITULOS_DOC = [('tabla', 'Tabla de tiempos'), ('infografia', 'Infografía - Plan de Ruta'), ('ficha_club', 'Ficha «versión club»'),
+               ('tiempo_ruta', 'Tiempo previsto'),
                ('mapa_ilustrado', 'Mapa ilustrado (Al-Ballut)'),
                ('mapa_personal', 'Mapa personal'), ('mapa_tronos', 'Mapa «Juego de Tronos»'), ('ruta_interactiva', 'Página interactiva')]
 FORMATOS = {'.png': 'PNG', '.pdf': 'PDF', '.xlsx': 'Excel', '.html': 'HTML', '.gpx': 'GPX'}
@@ -491,6 +504,12 @@ def url_app(pid, base_url=None):
     return f"{APP_EN_RUTA}?url={quote(base_url.rstrip('/') + '/' + carpeta_web(pid) + '/ruta.json', safe='')}"
 
 
+def url_pagina(pid, base_url=None):
+    """Dirección de la página de la ruta publicada, con #llevar (abre «Llevar en el móvil»), o None si no se sabe."""
+    base_url = (R.ajustes().get('plan_web_base') if base_url is None else base_url) or ''
+    return f"{base_url.rstrip('/')}/{carpeta_web(pid)}/#llevar" if base_url else None
+
+
 def _qr_svg(texto):
     try:
         import io
@@ -614,9 +633,11 @@ def exportar_web(pid, ficha=True):
             raise ErrorPlan('Esta página interactiva es de una versión anterior de VenB: vuelve a generarla para exportarla como ficha.')
         html = html.replace(MARCA_FICHA[0], MARCA_FICHA[1], 1)
     carpeta = carpeta_web(pid)
-    app = url_app(pid)
-    if MARCA_APP in html:     # botón «Llevar en el móvil» (con QR para abrirla desde el ordenador si se sabe la dirección)
-        html = html.replace(MARCA_APP, 'const APP = ' + json.dumps({'base': APP_EN_RUTA, 'url': app, 'qr': _qr_svg(app) if app else None})
+    app = url_app(pid) if es_sitio_app() else None    # enlace directo (?ruta=) solo junto a la aplicación; si no, postMessage
+    pagina = url_pagina(pid)
+    if MARCA_APP in html:     # botón «Llevar en el móvil» (con QR de la página para abrirla desde el ordenador si se sabe la dirección)
+        html = html.replace(MARCA_APP, 'const APP = ' + json.dumps({'base': APP_EN_RUTA, 'url': app, 'pagina': pagina,
+                                                                    'qr': _qr_svg(pagina) if pagina else None})
                             .replace('</', '<\\/') + ';', 1)
     pdf = re.search(r'"infografia": "([^"]+\.pdf)"', html)
     pdf = pdf.group(1) if pdf and os.path.isfile(os.path.join(d, 'salida', pdf.group(1))) else None
@@ -636,12 +657,13 @@ def exportar_web(pid, ficha=True):
              'Descargar y Subidas de la ruta). Abre cabecera.html con un editor de texto, copia todo y pégalo en un bloque '
              '«HTML personalizado» (en Divi, un módulo «Código»). '
              'La página lleva además el botón «Llevar en el móvil», que abre la ruta en VenB en ruta, la aplicación para el '
-             f'móvil ({APP_EN_RUTA}): sirve para saber dónde estás y cuánto falta, también sin cobertura. La aplicación lee '
-             f'«ruta.json», en la carpeta de la ruta; el fichero «.htaccess» de esa misma carpeta le da permiso para leerlo '
-             'desde vivirenbici.es: súbelo también (algunos programas de FTP no muestran los ficheros que empiezan por punto; '
-             'actívalo en sus opciones). Si tu servidor no lo admite, la página ofrece descargar el archivo de la ruta para '
-             'abrirlo en la aplicación. Con la dirección de tu web en Ajustes de VenB, el botón muestra además un código QR en '
-             'el ordenador.\n\n'
+             f'móvil ({APP_EN_RUTA}): sirve para saber dónde estás y cuánto falta, también sin cobertura. La página le pasa '
+             'la ruta directamente a la aplicación, así que no hace falta configurar nada en tu servidor. Los ficheros '
+             '«ruta.json» y «.htaccess» de la carpeta solo los usan versiones antiguas de VenB en ruta: súbelos si puedes '
+             '(algunos programas de FTP no muestran los ficheros que empiezan por punto), pero si tu servidor no te deja '
+             'subir el .htaccess, no pasa nada. Si algo falla, la página ofrece además descargar el archivo de la ruta '
+             'para abrirlo en la aplicación. Con la dirección de tu web en Ajustes de VenB, el botón muestra en el '
+             'ordenador un código QR que abre esta página en el móvil.\n\n'
              'La página es un único fichero: el track, los puntos y el logo van dentro. El mapa base se carga de los servidores '
              'del IGN (España) o de OpenStreetMap/OpenTopoMap, que piden no abusar: para mucho tráfico, mejor el mapa del IGN.\n')
     datos_ruta = _datos_app(html, ficha)
@@ -724,10 +746,12 @@ def _icono_app(logo, lado):
     return buf.getvalue()
 
 
-def archivos_app():
-    """Ficheros de VenB en ruta (la carpeta app/ de la web de VenB, APP_EN_RUTA): scripts/app_en_ruta.py los escribe."""
+def archivos_app(version=None):
+    """Ficheros de VenB en ruta (la carpeta app/ de la web de VenB, APP_EN_RUTA): scripts/app_en_ruta.py los empaqueta.
+    Desde la 4.02 la aplicación lleva el número de versión de VenB (sin añadidos): la del blog es siempre la de una versión publicada."""
     import clubes
-    from version import VERSION
+    if version is None:
+        from version import VERSION as version
     origen = os.path.join(AQUI, 'generador', 'app')
     nombre = corto = 'VenB en ruta'
     logo = clubes.LOGO_VENB
@@ -739,9 +763,11 @@ def archivos_app():
         if f in ('index.html', 'manifest.json', 'sw.js'):
             t = datos.decode('utf-8')
             t = (t.replace('__NOMBRE_APP__', h.escape(nombre) if f == 'index.html' else json.dumps(nombre)[1:-1])
-                  .replace('__NOMBRE_CORTO__', json.dumps(corto)[1:-1]).replace('__VERSION__', f'{VERSION}-{secrets.token_hex(3)}'))
+                  .replace('__NOMBRE_CORTO__', json.dumps(corto)[1:-1]).replace('__VERSION__', version))
             datos = t.encode('utf-8')
         sale[f] = datos
+    with open(os.path.join(AQUI, 'generador', 'tiempo.js'), 'rb') as fh:     # el mismo de la página interactiva
+        sale['tiempo.js'] = fh.read()
     sale['icono-192.png'] = _icono_app(logo, 192)
     sale['icono-512.png'] = _icono_app(logo, 512)
     return sale
@@ -1027,6 +1053,8 @@ def validar(datos, a, borrador=False):
            'fatiga_cada': num(v.get('fatiga_cada_pct'), 1, 100) / 100, 'fatiga_max_pct': num(v.get('fatiga_max_pct'), 0, 90),
            'factor': num(v.get('factor'), 0.2, 5)}
     salidas = [s for s in (datos.get('salidas') or []) if s in SALIDAS]
+    if any(s in salidas for s in NECESITAN_WEB) and 'web' not in salidas:
+        salidas.append('web')
     if not salidas and not borrador:
         raise ErrorPlan('Elige al menos un documento que generar.')
     return {'nombre': ' '.join(str(datos.get('nombre') or a['nombre']).split())[:80] or 'Ruta',
@@ -1035,7 +1063,7 @@ def validar(datos, a, borrador=False):
             'sin_salida': sin_salida, 'sin_limite': sin_limite, 'objetivo_h': objetivo,
             'vel_objetivo': bool(datos.get('vel_objetivo')) and bool(objetivo), 'etapas': etapas,
             'puntos': pts, 'velocidades': vel,
-            'salidas': salidas, 'paleta': datos.get('paleta') if datos.get('paleta') in PALETAS else 'verde',
+            'salidas': salidas, 'salidas_402': True, 'paleta': datos.get('paleta') if datos.get('paleta') in PALETAS else 'verde',
             'estilo_infografia': datos.get('estilo_infografia') if datos.get('estilo_infografia') in ESTILOS_INFOGRAFIA else 'ign_mtn',
             # VenB Rutas: club u organizador cuya marca llevan los documentos ('' = la de VenB)
             'club': datos.get('club') if datos.get('club') and _club_valido(datos.get('club')) else '',
@@ -1394,10 +1422,22 @@ def _generar(d):
         print('Página interactiva…', flush=True)
         from generador.web import generar as g
         g(proyecto, plan)
+    aviso_tiempo = None
+    if 'tiempo' in p['salidas']:
+        print('Tiempo previsto (Open-Meteo)…', flush=True)
+        from generador import tiempo as T
+        try:
+            T.generar(proyecto, plan)
+        except T.SinPrevision as ex:
+            aviso_tiempo = f'No se ha hecho el documento del tiempo previsto: {ex}.'
+        except Exception as ex:
+            aviso_tiempo = f'No se ha podido consultar la previsión del tiempo (¿sin conexión?): {ex}.'
+        if aviso_tiempo:
+            print(f'  aviso: {aviso_tiempo}', flush=True)
     if aj.get('comprimir_pdf', True):
         from generador.pdf import comprimir_carpeta
         comprimir_carpeta(os.path.join(d, 'salida'), aviso=lambda m: print(m, flush=True))
-    _estado(d, fase='hecho', error=None, aviso_mapas=aviso_mapas, generado=datetime.now().isoformat(timespec='seconds'))
+    _estado(d, fase='hecho', error=None, aviso_mapas=aviso_mapas, aviso_tiempo=aviso_tiempo, generado=datetime.now().isoformat(timespec='seconds'))
     print('Hecho.', flush=True)
 
 

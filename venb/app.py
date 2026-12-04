@@ -1330,8 +1330,8 @@ def _plan(pid):
 def plan_ver(pid):
     e = _plan(pid)
     PL.asegurar_gpx(pid)
-    return render_template('plan.html', e=e, qr_app=PL._qr_svg(PL.APP_EN_RUTA), app_en_ruta=PL.APP_EN_RUTA, a=PL.analisis(pid), p=PL.parametros(pid), ficheros=PL.ficheros(pid), documentos=PL.documentos(pid), reciente=PL.velocidad_reciente(),
-                           iframe=PL.codigo_iframe(pid), carpeta_web=PL.carpeta_web(pid), reglas=PL.reglas_rm(), modalidades=PL.MODALIDADES, salidas=PL.SALIDAS, tipos=PL.TIPOS_PARADA, paletas=PL.PALETAS, estilos=PL.ESTILOS_INFOGRAFIA, aj=R.ajustes(),
+    return render_template('plan.html', e=e, qr_app=PL._qr_svg(PL.APP_EN_RUTA), nombre_archivo_ruta=PL.carpeta_web(pid) + '.venb.json', app_en_ruta=PL.APP_EN_RUTA, a=PL.analisis(pid), p=PL.parametros(pid), ficheros=PL.ficheros(pid), documentos=PL.documentos(pid), reciente=PL.velocidad_reciente(),
+                           iframe=PL.codigo_iframe(pid), carpeta_web=PL.carpeta_web(pid), reglas=PL.reglas_rm(), modalidades=PL.MODALIDADES, salidas=PL.SALIDAS, grupos_salidas=PL.GRUPOS_SALIDAS, tipos=PL.TIPOS_PARADA, paletas=PL.PALETAS, estilos=PL.ESTILOS_INFOGRAFIA, aj=R.ajustes(),
                            clubes=CL.lista(), banderas=PL.banderas(), mapas_ficha=FC.MAPAS, tipos_ruta=FC.TIPOS_RUTA, max_texto_ficha=PL.MAX_TEXTO_FICHA)
 
 
@@ -1430,7 +1430,10 @@ def plan_fichero(pid, nombre):
         ruta = PL.fichero(pid, nombre)
     except KeyError:
         abort(404)
-    return send_file(ruta, as_attachment=request.args.get('descargar') == '1' or nombre.endswith('.xlsx'))
+    # con el nombre de la ruta delante («castillo-sierra-ahillos_tiempo_ruta.pdf»), también al abrirlo y guardarlo
+    # desde el navegador; el GPX ya lo lleva
+    bajada = nombre if nombre.endswith('.gpx') else f'{PL.carpeta_web(pid)}_{nombre}'
+    return send_file(ruta, as_attachment=request.args.get('descargar') == '1' or nombre.endswith('.xlsx'), download_name=bajada)
 
 
 @app.route('/planificador/<pid>/zip')
@@ -1462,14 +1465,24 @@ def plan_ficha_sugerida(pid):
 
 
 @app.route('/planificador/<pid>/ruta.venb.json')
-def plan_archivo_ruta(pid):
-    """Archivo de la ruta para llevarla al móvil (VenB en ruta, «Añadir una ruta»)."""
+def plan_archivo_ruta_antiguo(pid):
+    """Dirección anterior a la 4.02: lleva a la que tiene el nombre de la ruta."""
+    _plan(pid)
+    return redirect(url_for('plan_archivo_ruta', pid=pid))
+
+
+@app.route('/planificador/<pid>/archivo/<nombre>')
+@app.route('/planificador/<pid>/archivo/', defaults={'nombre': None})
+def plan_archivo_ruta(pid, nombre=None):
+    """Archivo de la ruta para llevarla al móvil (VenB en ruta, «Añadir una ruta»): la dirección lleva su nombre."""
     _plan(pid)
     try:
-        nombre, texto = PL.archivo_ruta(pid)
+        correcto, texto = PL.archivo_ruta(pid)
     except PL.ErrorPlan as e:
         return redirect(url_for('plan_ver', pid=pid, error=str(e), _anchor='documentos'))
-    return send_file(io.BytesIO(texto.encode('utf-8')), as_attachment=True, download_name=nombre, mimetype='application/json')
+    if nombre != correcto:
+        return redirect(url_for('plan_archivo_ruta', pid=pid, nombre=correcto))
+    return send_file(io.BytesIO(texto.encode('utf-8')), as_attachment=True, download_name=correcto, mimetype='application/json')
 
 
 @app.route('/puertos')

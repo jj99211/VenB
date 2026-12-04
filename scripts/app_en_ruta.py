@@ -1,14 +1,27 @@
-"""Escribe la carpeta de VenB en ruta (la aplicación para el móvil) para subirla a la web de VenB.
+"""VenB en ruta (la aplicación para el móvil que vive en la web de VenB): empaquetarla por versión y comprobar cuál está subida.
 
-    python scripts/app_en_ruta.py <carpeta de destino>
+    python scripts/app_en_ruta.py zip [X.YZ]      escribe VenB-en-ruta-X.YZ.zip en la raíz de PROYECTO_VenB (lo hace empaquetar.py)
+    python scripts/app_en_ruta.py comprobar [ZIP] compara la app de la web con un ZIP (por defecto, el de la versión más alta)
 
-Se sube a https://www.vivirenbici.es/uploads/rutas/app/ (planificador.APP_EN_RUTA), sustituyendo lo que haya, con su .htaccess (muchos programas de FTP ocultan los ficheros que empiezan por punto). Es la
-única copia de la aplicación: las rutas de cualquier web la abren con su botón «Llevar en el móvil».
+Desde la 4.02 la aplicación lleva el número de versión de VenB y solo se sube a la web la de una versión publicada, siempre
+desde su ZIP: se descomprime y se sube su contenido a https://www.vivirenbici.es/uploads/rutas/app/ (planificador.APP_EN_RUTA),
+sustituyendo lo que haya, con su .htaccess (muchos programas de FTP ocultan los ficheros que empiezan por punto). Un arreglo
+urgente de la aplicación es una versión nueva de VenB. Es la única copia de la aplicación: las rutas de cualquier web la abren
+con su botón «Llevar en el móvil». Ejecuta «comprobar» antes y después de cada subida.
 """
+import glob
+import hashlib
+import io
 import os
+import re
 import sys
+import urllib.request
+import zipfile
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'venb'))
+AQUI = os.path.dirname(os.path.abspath(__file__))
+RAIZ = os.path.dirname(AQUI)
+PROYECTO = os.path.dirname(RAIZ)     # donde deja los ZIP empaquetar.py
+sys.path.insert(0, os.path.join(RAIZ, 'venb'))
 import planificador as PL  # noqa: E402
 
 HTACCESS = """# VenB en ruta: el navegador debe preguntar siempre si hay versión nueva de la aplicación (si no, mezcla ficheros
@@ -21,19 +34,81 @@ HTACCESS = """# VenB en ruta: el navegador debe preguntar siempre si hay versió
 """
 
 
-def main():
-    if len(sys.argv) != 2:
-        sys.exit(__doc__)
-    destino = sys.argv[1]
-    os.makedirs(destino, exist_ok=True)
-    for nombre, datos in PL.archivos_app().items():
-        with open(os.path.join(destino, nombre), 'wb') as f:
-            f.write(datos)
+def ficheros(version=None):
+    f = PL.archivos_app(version)
     # sin esto el navegador reutiliza ficheros viejos de su memoria y, tras actualizar, mezcla index.html nuevo con
     # app.js viejo (03/12/2026: «Añadir una ruta» no hacía nada hasta reinstalar)
-    with open(os.path.join(destino, '.htaccess'), 'w', encoding='utf-8') as f:
-        f.write(HTACCESS)
-    print(f'VenB en ruta escrita en {destino}: súbela a {PL.APP_EN_RUTA}')
+    f['.htaccess'] = HTACCESS.encode('utf-8')
+    return f
+
+
+def empaquetar(version, carpeta=PROYECTO):
+    """VenB-en-ruta-X.YZ.zip con la carpeta app/ lista para subir."""
+    destino = os.path.join(carpeta, f'VenB-en-ruta-{version}.zip')
+    with zipfile.ZipFile(destino, 'w', zipfile.ZIP_DEFLATED) as z:
+        for nombre, datos in sorted(ficheros(version).items()):
+            z.writestr(f'app/{nombre}', datos)
+    return destino
+
+
+def _version_zip(ruta):
+    m = re.search(r'VenB-en-ruta-(\d+)\.(\d+)\.zip$', ruta)
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+
+
+def _version_sw(texto):
+    m = re.search(r'const VERSION = "venb-app-([^"]+)"', texto)
+    return m.group(1) if m else 'desconocida'
+
+
+def comprobar(zip_ruta=None):
+    if not zip_ruta:
+        zips = sorted(glob.glob(os.path.join(PROYECTO, 'VenB-en-ruta-*.zip')), key=_version_zip)
+        if not zips:
+            sys.exit('No hay ningún VenB-en-ruta-X.YZ.zip en la carpeta del proyecto: ejecuta scripts/empaquetar.py.')
+        zip_ruta = zips[-1]
+    with zipfile.ZipFile(zip_ruta) as z:
+        local = {n[len('app/'):]: z.read(n) for n in z.namelist() if n.startswith('app/') and not n.endswith('/')}
+    distintos, faltan = [], []
+    subida = None
+    for nombre, datos in sorted(local.items()):
+        if nombre == '.htaccess':
+            continue      # el servidor no lo sirve
+        url = PL.APP_EN_RUTA + nombre
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'VenB', 'Cache-Control': 'no-cache'})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                web = r.read()
+        except Exception:
+            faltan.append(nombre)
+            continue
+        if nombre == 'sw.js':
+            subida = _version_sw(web.decode('utf-8', 'replace'))
+        if hashlib.md5(web).hexdigest() != hashlib.md5(datos).hexdigest():
+            distintos.append(nombre)
+    print(f'ZIP comparado: {os.path.basename(zip_ruta)} (versión {_version_sw(local["sw.js"].decode())})')
+    print(f'Versión subida a la web: {subida or "no se pudo leer sw.js"}')
+    if not distintos and not faltan:
+        print('La web tiene exactamente la aplicación de ese ZIP.')
+        return 0
+    if faltan:
+        print('No se pudieron leer: ' + ', '.join(faltan))
+    if distintos:
+        print('Distintos del ZIP: ' + ', '.join(distintos))
+    return 1
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] not in ('zip', 'comprobar'):
+        sys.exit(__doc__)
+    if sys.argv[1] == 'zip':
+        if len(sys.argv) > 2:
+            version = sys.argv[2]
+        else:
+            from version import VERSION as version
+        print(empaquetar(version))
+    else:
+        sys.exit(comprobar(sys.argv[2] if len(sys.argv) > 2 else None))
 
 
 if __name__ == '__main__':

@@ -1,6 +1,7 @@
 """Página web interactiva (un solo fichero HTML): mapa, perfil y tabla de tiempos editable."""
 import json
 import re
+from pathlib import Path
 
 import numpy as np
 
@@ -133,13 +134,27 @@ PLANTILLA = r"""<!doctype html>
   .segmentos button:first-of-type { border-radius:6px 0 0 6px; margin-left:8px; } .segmentos button:last-of-type { border-radius:0 6px 6px 0; }
   .segmentos button.activo { background:var(--acento); color:#fff; }
   dialog#movil .nota-movil { font-size:14px; color:var(--gris); }
+  .tiempo { margin:0 20px 14px; padding:12px 16px; background:#fff; border:1px solid var(--linea); border-radius:10px; }
+  .tiempo[hidden] { display:none; }
+  .tiempo h2 { margin:0 0 4px; font-size:20px; }
+  .tiempo .suave, .tiempo-pie { color:var(--gris); }
+  .tiempo-controles { display:flex; flex-wrap:wrap; gap:10px; align-items:end; margin:8px 0; }
+  .tiempo-controles label[hidden] { display:none; }
+  .tiempo-aviso { color:var(--mal); }
+  .tiempo-resumen { font-size:16px; }
+  .tiempo-tabla { overflow-x:auto; }
+  .tiempo-tabla table { border-collapse:collapse; width:100%; font-size:15px; }
+  .tiempo-tabla th, .tiempo-tabla td { padding:4px 8px; border-bottom:1px solid var(--linea); text-align:left; white-space:nowrap; }
+  .tiempo-tabla .num { text-align:right; }
+  .tiempo-pie { font-size:13px; }
   /* «Imprimir mi versión»: A4 con la cabecera, el mapa, el perfil y la tabla con los tiempos de la página (con los
      cambios hechos en ella), sin botones ni ajustes */
   @media print {
     @page { size:A4; margin:10mm; }
     body { background:#fff; font-size:12px; }
     header { margin:0 0 4mm; padding:0; border:0; box-shadow:none; background:none; }
-    .acciones, .controles, #vista, dialog, .leaflet-control-container, .credito { display:none !important; }
+    .acciones, .controles, #vista, dialog, .leaflet-control-container, .credito, .tiempo-controles { display:none !important; }
+    .tiempo { border:0; margin:0; padding:0; break-before:page; }
     main { display:block; padding:0; }
     #mapa { height:115mm !important; min-height:0; break-inside:avoid; }
     #perfil { height:55mm !important; break-inside:avoid; }
@@ -190,6 +205,13 @@ PLANTILLA = r"""<!doctype html>
   </section>
   <section class="tabla"><table id="tabla"></table></section>
 </main>
+<section id="tiempo" class="tiempo" hidden>
+  <h2>🌦 Tiempo previsto a tu paso</h2>
+  <p class="suave">Temperatura, viento (de cara, de costado o a favor según la dirección de la marcha) y lluvia a la hora a la que pasarás por cada punto, con la salida y las paradas de esta página. Hay previsión hasta unos 16 días antes; más allá de 3 días es poco fiable.</p>
+  <div class="tiempo-controles"><label>Salida para la previsión <input type="datetime-local" id="tiempo-salida"></label>
+    <button type="button" class="boton principal" id="tiempo-ver">Consultar la previsión</button></div>
+  <div id="tiempo-res" aria-live="polite"></div>
+</section>
 <div id="vista" hidden role="dialog" aria-label="Vista grande">
   <div id="vista-cuerpo"></div>
   <div id="vista-barra">
@@ -201,13 +223,14 @@ PLANTILLA = r"""<!doctype html>
 <dialog id="movil" aria-labelledby="movil-titulo">
   <h2 id="movil-titulo" style="margin:0 0 6px;font-size:21px">Llevar la ruta en el móvil</h2>
   <div id="movil-pc">
-    <p>Escanea el código con la cámara del móvil: se abre <b>VenB en ruta</b> con esta ruta, lista para guardarla y consultar dónde estás aunque no tengas cobertura.</p>
+    <p>Escanea el código con la cámara del móvil: se abre esta página en el móvil. Allí, pulsa <b>«Abrir en VenB en ruta»</b> para guardar la ruta en la aplicación y consultar dónde estás aunque no tengas cobertura.</p>
     <div id="movil-qr"></div>
     <p class="url" id="movil-url"></p>
   </div>
   <div id="movil-tel">
     <p>Se abre <b>VenB en ruta</b>, la aplicación para llevar rutas en el móvil, con esta ruta lista para guardarla. Después sabrás dónde estás y cuánto falta, aunque no tengas cobertura.</p>
-    <p><a class="boton principal" id="movil-abrir" target="_blank" rel="noopener"><span aria-hidden="true">📍</span> Abrir en VenB en ruta</a></p>
+    <p><a class="boton principal" id="movil-abrir" href="#"><span aria-hidden="true">📍</span> Abrir en VenB en ruta</a></p>
+    <p class="nota-movil" id="movil-envio" hidden></p>
   </div>
   <p class="nota-movil">¿No se abre la ruta en la aplicación? <a href="#" id="movil-archivo">Descarga el archivo de la ruta</a> y, en VenB en ruta, pulsa «＋ Añadir una ruta» y elígelo.</p>
   <p><button type="button" class="boton secundario" onclick="this.closest('dialog').close()">Cerrar</button></p>
@@ -219,8 +242,8 @@ __CREDITO__</footer>
 <script>
 // FICHA = true en la copia para publicar en una web (Planificador, «Ruta para una web»): tiempos desde la salida, sin fecha, cierres ni márgenes
 const FICHA = false;
-// «Ruta para una web»: VenB en ruta (la aplicación para el móvil) {base, url, qr}. Sin url, la dirección se calcula aquí:
-// la app lee ruta.json, junto a esta página (el .htaccess del ZIP le da permiso); qr, solo si se sabe la dirección de la web
+// «Ruta para una web»: VenB en ruta (la aplicación para el móvil) {base, url, pagina, qr}: url, enlace directo solo en la web
+// de la aplicación (?ruta=); pagina y qr (de esta página, con #llevar), solo si se sabe la dirección de la web
 const APP = null;
 const D = __DATOS__;
 // horario del plan (Planificador): sin hora de salida, tiempos desde la salida; sin límite, sin cierres ni márgenes
@@ -528,6 +551,7 @@ function dibujarResumen(res) {
 function todo() {
   const res = calcular();
   dibujarResumen(res); dibujarMapa(res); dibujarPerfil(res); dibujarTabla(res);
+  if (window.VENB_TIEMPO) window.VENB_TIEMPO();      // la previsión ya consultada, con las horas de paso nuevas
 }
 
 document.getElementById("titulo").textContent = D.nombre;
@@ -653,27 +677,89 @@ window.addEventListener("beforeprint", () => {
 });
 window.addEventListener("afterprint", () => { mapa.invalidateSize(); dibujarPerfil(calcular()); });
 
-// ---------- llevar en el móvil (VenB en ruta): en el móvil, botón para abrirla; en el ordenador, un código QR.
-// Siempre, el archivo de la ruta (.venb.json) por si la web no deja a la aplicación leer ruta.json
-const urlApp = () => APP.url || (/^https?:$/.test(location.protocol) ? APP.base + "?url=" + encodeURIComponent(new URL("ruta.json", location.href).href) : null);
+// ---------- tiempo previsto a tu paso (Open-Meteo), a demanda: la consulta sale del navegador de quien mira la página.
+// En la ficha (sin fecha) se elige aquí la salida; los tiempos de paso son los de la página (salida, paradas y velocidad).
+__TIEMPO_JS__
+if (!PUERTO) {
+  document.getElementById("tiempo").hidden = false;
+  const inT = document.getElementById("tiempo-salida"), out = document.getElementById("tiempo-res");
+  if (CON_SALIDA) inT.closest("label").hidden = true;
+  else { const m = new Date(Date.now() + 864e5); m.setHours(8, 0, 0, 0); inT.value = aLocal(m); }
+  const horaEnKm = () => {
+    const res = calcular(), base = CON_SALIDA ? estado.salida : new Date(inT.value), ks = [], ts = [];
+    res.forEach(r => { ks.push(r.km); ts.push(r.llegada - estado.salida); if (r.salida > r.llegada) { ks.push(r.km); ts.push(r.salida - estado.salida); } });
+    return k => {
+      let i = 0;
+      while (i < ks.length - 2 && ks[i + 1] <= k) i++;
+      const f = ks[i + 1] > ks[i] ? Math.max(0, Math.min(1, (k - ks[i]) / (ks[i + 1] - ks[i]))) : 1;
+      return new Date(+base + ts[i] + (ts[i + 1] - ts[i]) * f);
+    };
+  };
+  let consultada = false, espera = null;
+  async function consultarTiempo() {
+    if (!CON_SALIDA && !inT.value) { out.innerHTML = '<p class="tiempo-aviso">Elige la fecha y la hora de salida.</p>'; return; }
+    const pts = VenBTiempo.puntos(D.track, D.total_km, horaEnKm()), imp = VenBTiempo.impedimento(pts);
+    if (imp) { out.innerHTML = `<p class="tiempo-aviso">${imp}</p>`; return; }
+    out.innerHTML = '<p class="suave">Consultando la previsión…</p>';
+    try { out.innerHTML = VenBTiempo.html(await VenBTiempo.consultar(pts)); consultada = true; }
+    catch (e) { out.innerHTML = `<p class="tiempo-aviso">No se ha podido consultar la previsión (${esc(e.message || e)}). Comprueba la conexión e inténtalo de nuevo.</p>`; }
+  }
+  document.getElementById("tiempo-ver").onclick = consultarTiempo;
+  inT.onchange = () => { if (consultada) consultarTiempo(); };
+  window.VENB_TIEMPO = () => { if (consultada) { clearTimeout(espera); espera = setTimeout(consultarTiempo, 800); } };
+}
+
+// ---------- llevar en el móvil (VenB en ruta): en el móvil, botón que abre la aplicación y le pasa la ruta; en el
+// ordenador, un código QR de ESTA página (en el móvil se pulsa aquí el botón). Desde la 4.02 la ruta viaja de la página a
+// la aplicación con postMessage, sin que la aplicación tenga que leer nada de esta web (sirve en cualquier alojamiento,
+// sin .htaccess). Protocolo con versión: la aplicación, abierta con ?recibir=1, avisa {tipo: "venb-app", version: 1,
+// estado: "lista"}; la página responde {tipo: "venb-datos-ruta", version: 1, datos}; la aplicación confirma "recibida".
+// En vivirenbici.es (la misma web que la aplicación), el enlace directo ?ruta=. Siempre, el archivo .venb.json por si acaso.
+const ORIGEN_APP = APP && APP.base ? new URL(APP.base).origin : null;
+const datosMovil = () => { const d = Object.assign({}, D, { ficha: FICHA }); delete d.gpx; return d; };
+function enviarAlMovil() {
+  const nota = document.getElementById("movil-envio");
+  if (APP.url && APP.url.includes("?ruta=")) { window.open(APP.url, "_blank"); return; }
+  const w = window.open(APP.base + "?recibir=1", "_blank");
+  if (!w) { nota.textContent = "El navegador no ha dejado abrir la aplicación. Usa «Descarga el archivo de la ruta», aquí abajo."; nota.hidden = false; return; }
+  nota.textContent = "Abriendo VenB en ruta… (con poca cobertura puede tardar un poco)"; nota.hidden = false;
+  let enviada = false;
+  const oir = e => {
+    if (e.source !== w || e.origin !== ORIGEN_APP || !e.data || e.data.tipo !== "venb-app" || e.data.version !== 1) return;
+    if (e.data.estado === "lista" && !enviada) {
+      w.postMessage({ tipo: "venb-datos-ruta", version: 1, datos: datosMovil() }, ORIGEN_APP);
+    } else if (e.data.estado === "recibida") {
+      enviada = true; window.removeEventListener("message", oir);
+      nota.textContent = "✓ Ruta enviada a VenB en ruta: guárdala allí.";
+    }
+  };
+  window.addEventListener("message", oir);
+  setTimeout(() => {
+    if (enviada) return;
+    window.removeEventListener("message", oir);
+    nota.innerHTML = "La aplicación no ha recibido la ruta. Usa «Descarga el archivo de la ruta», aquí abajo.";
+  }, 30000);
+}
 if (APP && APP.base) {
   const b = document.getElementById("llevar");
   b.hidden = false;
   document.getElementById("acciones-sup").hidden = false;
-  b.onclick = () => {
-    const url = urlApp(), movil = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 820;
-    document.getElementById("movil-tel").hidden = !movil || !url;
-    document.getElementById("movil-pc").hidden = movil || !url;
-    if (url) {
-      document.getElementById("movil-abrir").href = url;
-      document.getElementById("movil-qr").innerHTML = APP.qr || "";
-      document.getElementById("movil-url").textContent = APP.qr ? url : "Abre esta página en el móvil y pulsa «Llevar en el móvil».";
-    }
+  const abrirDialogo = () => {
+    const movil = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 820;
+    document.getElementById("movil-tel").hidden = !movil;
+    document.getElementById("movil-pc").hidden = movil;
+    document.getElementById("movil-envio").hidden = true;
+    document.getElementById("movil-qr").innerHTML = APP.qr || "";
+    document.getElementById("movil-url").textContent = APP.qr ? (APP.pagina || "") : "Abre esta página en el móvil y pulsa «Llevar en el móvil».";
     document.getElementById("movil").showModal();
   };
+  b.onclick = abrirDialogo;
+  document.getElementById("movil-abrir").onclick = e => { e.preventDefault(); enviarAlMovil(); };
+  // el QR del ordenador lleva a esta página con #llevar: se abre ya el diálogo (el botón debe pulsarse: abrir otra ventana lo exige)
+  if (location.hash === "#llevar") { history.replaceState(null, "", location.href.split("#")[0]); abrirDialogo(); }
   document.getElementById("movil-archivo").onclick = e => {
     e.preventDefault();
-    const datos = Object.assign({}, D, { ficha: FICHA }); delete datos.gpx;
+    const datos = datosMovil();
     const nombre = (D.nombre || "ruta").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "ruta";
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(datos)], { type: "application/json" }));
@@ -949,7 +1035,8 @@ def generar(proyecto, plan):
             .replace("__ICONOS__", json.dumps(E.ICONOS, ensure_ascii=False))
             .replace("__PENDIENTES__", json.dumps(E.COLORES_PENDIENTE))
             .replace("__PEND_PUERTO__", json.dumps(E.COLORES_PENDIENTE_PUERTO))
-            .replace("__BAJADA_PUERTO__", json.dumps(E.BAJADA_PUERTO)))
+            .replace("__BAJADA_PUERTO__", json.dumps(E.BAJADA_PUERTO))
+            .replace("__TIEMPO_JS__", (Path(__file__).parent / "tiempo.js").read_text(encoding="utf-8").replace("</", "<\\/")))
     ruta = proyecto.salida_dir / "ruta_interactiva.html"
     ruta.write_text(html, encoding="utf-8")
     return ruta

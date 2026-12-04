@@ -249,6 +249,14 @@
     if (ultimo && [...$('club').options].some(o => o.value === ultimo)) $('club').value = ultimo;
   }
   if ($('club')) $('club').addEventListener('change', () => localStorage.setItem('venb-ultimo-club', $('club').value));
+  // ---------- «Ruta para una web» y «Llevar en el móvil» salen de la página interactiva: van con ella
+  const casillaWeb = document.querySelector('input[name=salida][value=web]');
+  document.querySelectorAll('input[name=salida][value=webzip], input[name=salida][value=movil]').forEach(c => c.addEventListener('change', () => {
+    if (c.checked && casillaWeb) casillaWeb.checked = true;
+  }));
+  if (casillaWeb) casillaWeb.addEventListener('change', () => {
+    if (!casillaWeb.checked) document.querySelectorAll('input[name=salida][value=webzip], input[name=salida][value=movil]').forEach(c => { c.checked = false; });
+  });
   // ---------- ficha «versión club»: su panel, solo si se va a generar
   const casillaFicha = document.querySelector('input[name=salida][value=ficha]');
   const verFicha = () => { $('panel-ficha').hidden = !(casillaFicha && casillaFicha.checked); };

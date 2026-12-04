@@ -2,6 +2,15 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.02
+
+- **Tiempo previsto a tu paso (nuevo):** previsión de Open-Meteo (gratuita, sin registro) a la hora a la que pasarás por cada punto: temperatura y sensación térmica, cielo, viento respecto a la marcha (de cara, de costado o a favor) y lluvia, con un resumen. En la **página interactiva**, con **Consultar la previsión** (se rehace al cambiar salida o paradas; en una ficha de ruta, eliges allí la salida). En **VenB en ruta**, en la hoja de ⏱ Plan: desde donde estás, con tu adelanto o retraso; sin cobertura, la última consultada. Y un **documento A4** nuevo, **Tiempo previsto**, con el viento dibujado en el mapa y el track coloreado según te dé de cara o a favor, y debajo temperatura, viento, lluvia y perfil sobre los km. Hay previsión hasta unos 16 días antes; más allá de 3 días es poco fiable.
+- **Llevar en el móvil sin configurar el servidor:** el botón de la página de una ruta publicada pasa la ruta directamente a VenB en ruta. Ya no hace falta subir el `.htaccess` (algunos administradores de archivos no lo dejan), así que funciona en cualquier web. En el ordenador, el código QR abre la página de la ruta en el móvil. Las rutas publicadas con versiones anteriores siguen funcionando, pero conviene volver a generarlas y subirlas.
+- **Documentos de Generar en cuatro grupos:** Para imprimir (tabla, infografía, ficha «versión club», tiempo previsto), Mapas ilustrados, Web y móvil (página interactiva, Ruta para una web, Llevar en el móvil) y Puertos, con el botón **⛰ Perfiles de puertos de esta ruta** a la vista.
+- **Archivo de la ruta con su nombre:** la descarga de **📱 Llevar al móvil** tiene ya en la dirección el nombre de la ruta (`castillo-sierra-ahillos.venb.json`) en lugar de `ruta.venb.json`.
+- **Documentos con el nombre de la ruta:** al abrir o descargar un documento del plan (infografía, tabla, mapas, ficha, tiempo previsto…), el fichero lleva delante el nombre de la ruta (`castillo-sierra-ahillos_tiempo_ruta.pdf`), así no se confunden los de varias rutas.
+- **VenB en ruta con número de versión:** la aplicación del móvil lleva el número de la versión de VenB (en «Cómo se usa») y cada versión publica también su copia, `VenB-en-ruta-X.YZ.zip`.
+
 ## 4.01
 
 - **Generar más rápido con conexión lenta:** al generar, van marcadas por defecto la tabla de tiempos, la infografía y la página interactiva; los mapas ilustrados (Al-Ballut, personal y «Juego de Tronos») van desmarcados, en su propio grupo, porque descargan muchos más datos de OpenStreetMap y con una conexión lenta o el servidor saturado salían incompletos. Sin mapas ilustrados, VenB ya no pide a OpenStreetMap pueblos, castillos, ciudades ni aldeas, que solo usan esos mapas: la infografía sola se genera mucho antes en una zona nueva. Si tenías guardada en Ajustes la selección antigua (todo marcado), pasa a la nueva; las rutas que ya tenías conservan lo que marcaste.

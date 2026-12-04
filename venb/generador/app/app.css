@@ -78,3 +78,13 @@ button.enlace { background: none; border: 0; padding: 0; color: inherit; text-de
 #seg-datos .mal { color:var(--mal); }
 #lbl-salida { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin:10px 0; }
 #lbl-salida select { font-size:1rem; padding:4px 2px; }
+
+/* tiempo previsto a tu paso */
+dialog.tiempo { max-width:min(760px, 98vw); padding:12px; }
+.tiempo-aviso { color:var(--mal); font-size:16px; }
+.tiempo-resumen { font-size:16px; }
+.tiempo-tabla { overflow-x:auto; }
+.tiempo-tabla table { border-collapse:collapse; width:100%; font-size:15px; }
+.tiempo-tabla th, .tiempo-tabla td { padding:4px 6px; border-bottom:1px solid #e5e7eb; text-align:left; white-space:nowrap; }
+.tiempo-tabla .num { text-align:right; }
+.tiempo-pie { color:var(--gris); font-size:13px; }

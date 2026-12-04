@@ -124,17 +124,20 @@
     <ul class="lista">
       <li><b>Tabla de tiempos:</b> hoja de cálculo con la hora de paso, el cierre y el margen en cada punto.</li>
       <li><b>Infografía - Plan de Ruta:</b> el mapa de la ruta con una caja por control (horas, km y margen) y el perfil con los días. El fondo es, por defecto, el topográfico del IGN; en «Mapa de la infografía» puedes elegir otro. Los del IGN solo cubren España: si la ruta sale de España, se usa el topográfico de OpenStreetMap.</li>
+      <li><b>Tiempo previsto:</b> documento A4 con el mapa del viento a lo largo de la ruta y la previsión a tu paso (temperatura, viento de cara o a favor, lluvia) según la hora de salida, de Open-Meteo. Solo hay previsión hasta unos 16 días antes y es poco fiable más allá de 3 días; necesita hora de salida.</li>
       <li><b>Mapas ilustrados</b> (Al-Ballut, personal y «Juego de Tronos»): mapas dibujados para imprimir o publicar, con pueblos, ríos y sierras.</li>
       <li><b>Página interactiva:</b> un mapa para abrir en el navegador o el móvil, en el que se cambian la hora de salida y las paradas; con mapa y perfil a pantalla completa, la infografía en PDF e «Imprimir mi versión».</li>
       <li><b>Ficha «versión club»:</b> cartel A4 de la ruta con el logotipo en blanco y los colores del club elegido, sus datos, los puertos puntuables, el perfil, el mapa y, si quieres, un texto, la bandera y un código QR.</li>
     </ul>
     <p class="suave">Generar lleva tiempo: unos segundos si la zona ya se usó antes, pero en una zona nueva los mapas y los datos geográficos se descargan la primera vez y puede tardar de 10 a 15 minutos. Puedes seguir usando VenB mientras tanto.</p>
   </div>
-  {% set ilustrados = ('alballut', 'personal', 'tronos') %}
   <fieldset class="grupo-casillas"><legend>Generar</legend>
-    <div class="rejilla-casillas">{% for k, t in salidas.items() if k not in ilustrados %}<label class="casilla"><input type="checkbox" name="salida" value="{{ k }}" {% if k in aj.plan_salidas %}checked{% endif %}> {{ t }}</label>{% endfor %}</div>
-    <p class="subgrupo">Mapas ilustrados <span class="suave">— más lentos: descargan muchos datos de OpenStreetMap; con conexión lenta o el servidor saturado pueden quedar incompletos. Márcalos solo si los vas a usar.</span></p>
-    <div class="rejilla-casillas">{% for k, t in salidas.items() if k in ilustrados %}<label class="casilla"><input type="checkbox" name="salida" value="{{ k }}" {% if k in aj.plan_salidas %}checked{% endif %}> {{ t }}</label>{% endfor %}</div>
+    {% for titulo, claves in grupos_salidas %}
+    <p class="subgrupo">{{ titulo }}{% if claves[0] == 'alballut' %} <span class="suave">— más lentos: descargan muchos datos de OpenStreetMap; con conexión lenta o el servidor saturado pueden quedar incompletos. Márcalos solo si los vas a usar.</span>{% elif claves[0] == 'web' %} <span class="suave">— «Ruta para una web» y «Llevar en el móvil» salen de la página interactiva.</span>{% endif %}</p>
+    <div class="rejilla-casillas">{% for k in claves %}<label class="casilla"><input type="checkbox" name="salida" value="{{ k }}" {% if k in aj.plan_salidas %}checked{% endif %}> {{ salidas[k] }}</label>{% endfor %}</div>
+    {% endfor %}
+    <p class="subgrupo">Puertos <span class="suave">— tienen su propio análisis: detectar los puertos, revisarlos y generar perfiles y fichas (con la longitud de los tramos del perfil).</span></p>
+    <p>{% if a %}<a class="boton" href="{{ url_for('plan_puertos', pid=e.id) }}">⛰ Perfiles de puertos de esta ruta</a>{% else %}<span class="suave">Disponibles cuando la ruta esté analizada.</span>{% endif %}</p>
   </fieldset>
   <div class="linea-campos">
     <label>Club u organizador (marca de los documentos)<select id="club"><option value="">— {{ 'Solo VenB' if rutas else 'Mi marca (Ajustes)' }} —</option>{% for c in clubes %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}</select>
@@ -203,6 +206,7 @@
   {% if e.error and e.fase != 'generando' %}<div class="aviso alto">No se ha podido generar: {{ e.error }}</div>{% endif %}
   {% if e.detenido == 'generar' and e.fase == 'listo' %}<div class="aviso medio"><b>Generación detenida.</b> Lo que ya se había descargado (teselas, altitudes y datos de OpenStreetMap) queda guardado: al volver a generar, seguirá desde ahí. Los documentos anteriores se borran al empezar a generar, así que hasta entonces no hay ficheros.</div>{% endif %}
   {% if e.detenido == 'analizar' and e.fase == 'listo' %}<div class="aviso medio"><b>Análisis detenido.</b> Se mantiene el análisis anterior.</div>{% endif %}
+  {% if e.aviso_tiempo and e.fase == 'hecho' %}<div class="aviso medio"><b>Tiempo previsto.</b> {{ e.aviso_tiempo }}</div>{% endif %}
   {% if e.aviso_mapas and e.fase == 'hecho' %}<div class="aviso medio"><b>Mapas incompletos.</b> {{ e.aviso_mapas }}</div>{% endif %}
   {% if ficheros %}
   <h2 style="margin-top:16px">Ficheros generados{% if e.generado %} <span class="suave">({{ e.generado[8:10] }}/{{ e.generado[5:7] }}/{{ e.generado[:4] }} {{ e.generado[11:16] }})</span>{% endif %}</h2>
@@ -221,6 +225,7 @@
     </article>{% if loop.last and loop.length > 1 and not grupo[0].imagen %}</div>{% endif %}{% endfor %}
   </div>{% endif %}{% endfor %}
   {% if 'ruta_interactiva.html' in ficheros %}
+  {% if not p or 'webzip' in p.salidas %}
   <article class="documento documento-web" id="web">
     <h3>Ruta para una web</h3>
     <p class="suave">La página interactiva, lista para subirla a tu web (un blog, la web de un club…): una carpeta con <code>index.html</code>, que lo lleva todo dentro, y un LEEME con los pasos. Como <b>ficha de ruta</b>, los tiempos se cuentan desde la salida («+2:15»), sin fecha, cierres ni márgenes; <b>con horario</b>, igual que la página interactiva.</p>
@@ -229,6 +234,8 @@
     <textarea readonly rows="3" aria-labelledby="web-codigo-ayuda" onclick="this.select()">{{ iframe }}</textarea>
     <p class="suave">Sube también <code>venb-insertar.js</code> (viene en el ZIP) a la misma carpeta que las rutas, una sola vez: hace que la ruta ocupe en la página el alto que necesita, sin barra de desplazamiento dentro. Con cada versión nueva de VenB, sustitúyelo.</p>
   </article>
+  {% endif %}
+  {% if not p or 'movil' in p.salidas %}
   <article class="documento documento-movil" id="movil">
     <h3>📱 Llevar al móvil</h3>
     <p class="suave">Con <b>VenB en ruta</b>, la aplicación para el móvil, sabrás en ruta dónde estás, cuánto falta y si vas adelantado o retrasado, también sin cobertura. No hace falta ninguna web: la ruta va en un archivo.</p>
@@ -236,12 +243,13 @@
       <div class="paso"><span class="num">1</span><div><b>Instala la aplicación</b> (solo la primera vez): escanea el código con la cámara del móvil, ábrela y pulsa «Instalar».
         <div class="qr">{{ qr_app|safe }}</div><p class="suave dir">{{ app_en_ruta }}</p></div></div>
       <div class="paso"><span class="num">2</span><div><b>Envía la ruta al móvil:</b> descarga el archivo y mándatelo como prefieras (WhatsApp, correo, Drive o cable).
-        <p><a class="boton" href="{{ url_for('plan_archivo_ruta', pid=e.id) }}">⬇ Descargar el archivo de la ruta</a></p>
+        <p><a class="boton" href="{{ url_for('plan_archivo_ruta', pid=e.id, nombre=nombre_archivo_ruta) }}">⬇ Descargar el archivo de la ruta</a></p>
         <p class="suave">En el móvil, abre VenB en ruta, pulsa <b>«＋ Añadir una ruta»</b> y elige el archivo (termina en <code>.venb.json</code>). En Android también puedes abrirlo en WhatsApp, pulsar <b>Compartir</b> y elegir <b>VenB en ruta</b>. Guárdala con conexión (mejor con wifi): se guarda también el mapa a lo largo del track.</p>
         <p class="suave">Si se la mandas a otra persona, envíale también el enlace de la aplicación (<code>{{ app_en_ruta }}</code>): sin ella instalada, su móvil no sabe abrir el archivo.</p></div></div>
     </div>
     <p class="suave">Si cambias la ruta, vuelve a generar la página interactiva y a enviar el archivo.</p>
   </article>
+  {% endif %}
   {% endif %}
   {% endif %}
 </section>

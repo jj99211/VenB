@@ -1,8 +1,9 @@
 // VenB en ruta: rutas de VenB guardadas en el móvil (datos y mapa a lo largo del track) y «Dónde estoy» a demanda.
 // Todo se calcula en el móvil: la posición no se envía a ningún sitio.
-// Las rutas llegan de tres formas: de esta misma web (?ruta=<carpeta>), de la web de un promotor (?url=<…/ruta.json>,
-// que debe permitir la lectura desde aquí: el ZIP de VenB lleva un .htaccess para ello) o de un archivo .venb.json
-// (botón «Añadir una ruta» o «Compartir» en Android).
+// Las rutas llegan de cuatro formas: de esta misma web (?ruta=<carpeta>), de la página de la ruta en cualquier web, que
+// abre la aplicación con ?recibir=1 y le pasa la ruta con postMessage (desde la 4.02), de un archivo .venb.json (botón
+// «Añadir una ruta» o «Compartir» en Android) o, en páginas anteriores a la 4.02, de la web de un promotor
+// (?url=<…/ruta.json>, que debe permitir la lectura desde aquí con un .htaccess).
 // VenB © José A. Jiménez (https://www.vivirenbici.es). Licencia CC BY-NC-SA 4.0.
 "use strict";
 const $ = id => document.getElementById(id);
@@ -79,6 +80,7 @@ $("ver-acerca").onclick = e => { e.preventDefault(); $("acerca").showModal(); };
 // ---------- lista de rutas
 // de dónde es una ruta sin promotor: su web (si no es esta) o «archivo»
 function origen(id, r) {
+  if (r.web) return " · " + esc(r.web);
   if (id.startsWith("f-")) return " · archivo";
   try { const h = new URL(r.datos || "", location.href).hostname; return h && h !== location.hostname ? " · " + esc(h.replace(/^www\./, "")) : ""; } catch (e) { return ""; }
 }
@@ -151,6 +153,7 @@ async function borrarRuta(id) {
     await (await caches.open(CACHE_DATOS)).delete(claveDatos(id, r));
   } catch (e) {}
   delete m.rutas[id]; guardarMeta(m);
+  try { guardarTiempo(id, null); } catch (e) {}
 }
 
 // ---------- añadir una ruta desde un archivo
@@ -312,7 +315,8 @@ async function guardar(fuente, D) {
   const m = meta();
   const conSalida = !D.ficha && (!D.horario || D.horario.salida !== false);
   m.rutas[id] = { nombre: D.nombre, km: D.total_km, desnivel: D.total_asc, promotor: D.promotor || null, guardada: Date.now(),
-                  bytes, teselas: urls.length - fallos, faltan: fallos, zmax, salida: conSalida ? D.salida : null, datos: clave };
+                  bytes, teselas: urls.length - fallos, faltan: fallos, zmax, salida: conSalida ? D.salida : null, datos: clave,
+                  web: fuente.web || (m.rutas[id] && m.rutas[id].web) || null };
   guardarMeta(m);
   return fallos;
 }
@@ -663,15 +667,85 @@ document.addEventListener("visibilitychange", () => {
   else if (quiereSeguir && D) empezarSeguir();
 });
 
+// ---------- la ruta que manda la página de una ruta (botón «Llevar en el móvil» de cualquier web, desde la 4.02)
+// Protocolo con versión: la aplicación avisa {tipo: "venb-app", version: 1, estado: "lista"} a la página que la abrió
+// (window.opener) hasta que esta responde {tipo: "venb-datos-ruta", version: 1, datos}; entonces confirma "recibida".
+// Solo se acepta lo que manda esa ventana y si es una ruta válida; los datos de una ruta no son secretos.
+function recibirDeLaPagina() {
+  const madre = window.opener;
+  if (!madre) {
+    avisar($("aviso"), "No ha llegado ninguna ruta: vuelve a la página de la ruta y pulsa otra vez «Abrir en VenB en ruta». Si sigue sin llegar, usa allí «Descarga el archivo de la ruta» y aquí «＋ Añadir una ruta».", "mal");
+    return;
+  }
+  let hecho = false;
+  window.addEventListener("message", e => {
+    if (hecho || e.source !== madre || !e.data || e.data.tipo !== "venb-datos-ruta" || e.data.version !== 1) return;
+    const D = e.data.datos;
+    if (!rutaValida(D)) return;
+    hecho = true;
+    try { madre.postMessage({ tipo: "venb-app", version: 1, estado: "recibida" }, e.origin); } catch (err) {}
+    let web = ""; try { web = new URL(e.origin).hostname.replace(/^www\./, ""); } catch (err) {}
+    const id = "w-" + slug(D.nombre) + "-" + hash(e.origin + "|" + D.nombre);
+    proponerGuardar({ id, D, web, clave: new URL("web/" + id + ".json", location.href).href });
+  });
+  const lista = () => { try { madre.postMessage({ tipo: "venb-app", version: 1, estado: "lista" }, "*"); } catch (e) {} };
+  lista();
+  const t = setInterval(() => { if (hecho) clearInterval(t); else lista(); }, 1000);
+  setTimeout(() => clearInterval(t), 60000);
+}
+
+// ---------- tiempo previsto a tu paso (tiempo.js, el mismo de la página interactiva). Con cobertura consulta Open-Meteo y
+// guarda la última previsión de cada ruta; sin cobertura enseña esa, con su antigüedad. Si sabes dónde estás (📍 hace
+// menos de media hora, en la ruta), desde ahí y con tu adelanto o retraso; si no, toda la ruta según el plan.
+const TIEMPO = "venb-tiempo";
+function tiempos() { try { return JSON.parse(localStorage.getItem(TIEMPO)) || {}; } catch (e) { return {}; } }
+function guardarTiempo(id, prev) { const t = tiempos(); if (prev) t[id] = prev; else delete t[id]; localStorage.setItem(TIEMPO, JSON.stringify(t)); }
+function hace(ms) {
+  const min = Math.round((Date.now() - ms) / 60e3);
+  return min < 60 ? `${min} min` : min < 2880 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} días`;
+}
+async function verTiempo() {
+  const out = $("tiempo-res"), guardada = tiempos()[rutaId];
+  $("tiempo-dlg").showModal();
+  const vieja = motivo => guardada
+    ? VenBTiempo.html(guardada, { antiguedad: `${motivo} Es la previsión consultada hace ${hace(guardada.hora)}.` })
+    : `<p class="tiempo-aviso">${motivo}</p>`;
+  const { salida } = horario();
+  if (!salida) { out.innerHTML = vieja("Pon la hora de salida (en ⏱ Plan, abajo) para saber a qué hora pasarás por cada punto."); return; }
+  const res = calcular(D, salida);
+  let hora = km => horaEnKm(res, km), desde = 0;
+  if (ultimo && ultimo.min <= 500 && Date.now() - ultimo.ahora < 30 * 60e3) {
+    const dif = ultimo.ahora - horaEnKm(res, ultimo.km);
+    hora = km => new Date(horaEnKm(res, km).getTime() + dif); desde = ultimo.km;
+  }
+  let pts = VenBTiempo.puntos(D.track, D.total_km, hora);
+  if (desde) pts = pts.filter(p => p.km >= desde);
+  if (!pts.length) pts = [VenBTiempo.puntos(D.track, D.total_km, hora).pop()];
+  const imp = VenBTiempo.impedimento(pts);
+  if (imp) { out.innerHTML = vieja(imp); return; }
+  if (!navigator.onLine) { out.innerHTML = vieja("Sin conexión."); return; }
+  out.innerHTML = '<p class="suave">Consultando la previsión…</p>';
+  try {
+    const prev = await VenBTiempo.consultar(pts);
+    guardarTiempo(rutaId, prev);
+    out.innerHTML = (desde ? `<p class="suave">Desde donde estás (km ${kmTxt(desde)}), con tu adelanto o retraso sobre el plan.</p>` : "") + VenBTiempo.html(prev);
+  } catch (e) { out.innerHTML = vieja("No se ha podido consultar la previsión (mala cobertura)."); }
+}
+$("ver-tiempo").onclick = verTiempo;
+
 window.VENB_OK = true;      // index.html avisa si no se llega aquí
 
-// ---------- arranque: ?ruta=carpeta (de esta web), ?url=… (web de un promotor) o ?compartido=1 (archivo compartido)
+// ---------- arranque: ?ruta=carpeta (de esta web), ?recibir=1 (la página de la ruta la manda), ?url=… (web de un
+// promotor, páginas anteriores a la 4.02) o ?compartido=1 (archivo compartido)
 (async () => {
-  await pintarLista();
   const q = new URLSearchParams(location.search);
+  if (q.get("recibir")) recibirDeLaPagina();      // enseguida: la página espera
+  await pintarLista();
   const id = q.get("ruta"), url = q.get("url");
-  if (id || url || q.get("compartido")) history.replaceState(null, "", location.pathname);
-  if (q.get("compartido") && SEGURA) {
+  if (id || url || q.get("compartido") || q.get("recibir")) history.replaceState(null, "", location.pathname);
+  if (q.get("recibir")) {
+    // ya escuchando
+  } else if (q.get("compartido") && SEGURA) {
     try {
       const c = await caches.open("venb-compartido"), r = await c.match("compartido.json");
       if (r) { const t = await r.text(); await c.delete("compartido.json"); desdeTexto(t, "El archivo compartido"); }
