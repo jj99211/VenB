@@ -15,6 +15,7 @@ import io
 import os
 import re
 import sys
+import time
 import urllib.request
 import zipfile
 
@@ -45,13 +46,16 @@ def ficheros(version=None):
 def empaquetar(version, carpeta=PROYECTO):
     """VenB-en-ruta-X.YZ.zip con la carpeta app/ lista para subir."""
     destino = os.path.join(carpeta, f'VenB-en-ruta-{version}.zip')
+    # Fecha real del empaquetado, no una fija: el servidor calcula el ETag con la fecha y el tamaño, y con una fecha fija
+    # un sw.js nuevo del mismo tamaño que el anterior recibe un 304 y los móviles no se actualizan nunca.
+    ahora = time.localtime()[:6]
     with zipfile.ZipFile(destino, 'w', zipfile.ZIP_DEFLATED) as z:
-        d = zipfile.ZipInfo('app/', date_time=(2026, 1, 1, 0, 0, 0))
+        d = zipfile.ZipInfo('app/', date_time=ahora)
         d.create_system, d.external_attr = 3, (0o40755 << 16) | 0x10
         z.writestr(d, b'')
         for nombre, datos in sorted(ficheros(version).items()):
             # permisos 644 (y 755 en la carpeta): sin ellos, Plesk extrae los ficheros como 600 y la web da 403
-            i = zipfile.ZipInfo(f'app/{nombre}', date_time=(2026, 1, 1, 0, 0, 0))
+            i = zipfile.ZipInfo(f'app/{nombre}', date_time=ahora)
             i.create_system, i.external_attr, i.compress_type = 3, 0o100644 << 16, zipfile.ZIP_DEFLATED
             z.writestr(i, datos)
     return destino

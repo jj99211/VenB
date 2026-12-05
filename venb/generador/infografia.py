@@ -80,7 +80,10 @@ def _probar(fig, plan, cfg, panel, km0, km1, X, Y, W, esc, prop):
     # sentido de la ruta: si es circular (encierra un área apreciable), las cajas la rodean por el borde del
     # mapa en el orden de la ruta (horario o antihorario), y el mapa deja alrededor del track sitio para ellas
     sx, sy = X[sel], Y[sel]
-    area = 0.5 * float(np.sum(sx[:-1] * sy[1:] - sx[1:] * sy[:-1]))
+    # área con signo (fórmula del lazo), centrada y con el polígono cerrado: con las coordenadas Mercator en bruto
+    # (millones de metros), el tramo que falta entre el final y la salida pesaba más que el área y podía invertir el signo
+    cx, cy = sx - sx.mean(), sy - sy.mean()
+    area = 0.5 * float(np.sum(cx * np.roll(cy, -1) - np.roll(cx, -1) * cy))
     caja_area = max(1e-9, float((sx.max() - sx.min()) * (sy.max() - sy.min())))
     circular = abs(area) > 0.12 * caja_area and len(cajas) > 2
     margen = None

@@ -244,7 +244,14 @@ def version_blanca(im, invertir=False):
             umbral = centros[int(np.nanargmax(entre))]
             claros = float((v > umbral).mean())
             if 0.08 < claros < 0.92 and v[v > umbral].mean() - v[v <= umbral].mean() > 60:
-                dos_tonos = np.clip((umbral + 15 - lum) / 30, 0, 1)        # 1 en lo oscuro, 0 en lo claro
+                # solo si un tono se dibuja sobre el otro (el escudo): si son figuras sueltas (letras rojas y negras
+                # separadas por transparente), pasarlo todo a blanco no pierde nada y separar tonos borraría la mitad
+                oscuro = color & (lum <= umbral)
+                claro = color & (lum > umbral)
+                borde = claro & ~ndimage.binary_erosion(claro, iterations=2)
+                junto = borde & ndimage.binary_dilation(oscuro, iterations=3)
+                if junto.sum() > 0.5 * max(1, borde.sum()):
+                    dos_tonos = np.clip((umbral + 15 - lum) / 30, 0, 1)    # 1 en lo oscuro, 0 en lo claro
         if dos_tonos is not None:
             opaco = (1 - blancura) * ((1 - dos_tonos) if invertir else dos_tonos)
         elif 0.02 < frac < 0.97:

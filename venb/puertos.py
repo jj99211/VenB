@@ -330,8 +330,11 @@ def _cerca(lugares, km, radio, clases=None):
 def proponer(lugares, km0, km1, n):
     """Nombre, subtítulo y puntos propuestos para la subida entre km0 y km1 (n: número de subida, para el nombre)."""
     cima = _cerca(lugares, km1, 0.6, ('puerto',)) or _cerca(lugares, km1, 0.4, ('cima',))
-    pie = _cerca(lugares, km0, 1.0, ('pueblo', 'aldea'))
-    desde = pie or _cerca(lugares, km0, 3.0, ('pueblo', 'aldea'))
+    # el pie y el «Desde…», con lugares más cerca del pie que de la cima (si no, una subida que acaba en un pueblo
+    # saldría «desde» ese pueblo)
+    abajo = [l for l in lugares if abs(l['km'] - km0) < abs(l['km'] - km1)]
+    pie = _cerca(abajo, km0, 1.0, ('pueblo', 'aldea'))
+    desde = pie or _cerca(abajo, km0, 3.0, ('pueblo', 'aldea'))
     arriba = _cerca(lugares, km1, 1.2, ('pueblo', 'aldea'))
     if cima:
         nombre = cima['nombre']

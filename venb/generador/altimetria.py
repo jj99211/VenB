@@ -251,7 +251,7 @@ def _mapa(ax, sub, puntos, estilo, W, H, F):
         segs.append(np.c_[X[sel], Y[sel]])
         cols.append(E.color_pendiente_puerto(p))
     ax.add_collection(LineCollection(segs, colors=cols, linewidths=7 * F, capstyle="round", zorder=4))
-    # waypoints: disco numerado y nombre con halo, en el lado que menos tape el track y los demás rótulos
+    # waypoints: disco numerado y nombre sobre fondo blanco, en el lado que menos tape el track y los demás rótulos
     m_px = (xmax - xmin) / W
     usados = []
     halo = [pe.withStroke(linewidth=5 * F, foreground="white")]
@@ -279,8 +279,9 @@ def _mapa(ax, sub, puntos, estilo, W, H, F):
                 mejor = (coste, ox, oy, ha, va, caja)
         _, ox, oy, ha, va, caja = mejor
         usados.append(caja)
+        # fondo blanco: tapa los rótulos del mapa base (que a menudo repiten el mismo nombre al lado)
         ax.text(ox, oy, texto, ha=ha, va=va, fontsize=15 * F, family=E.SANS, weight="semibold", color=TINTA,
-                zorder=7, path_effects=halo)
+                zorder=7, bbox=dict(boxstyle="round,pad=0.22", fc="white", ec="none", alpha=0.88))
     # escala gráfica abajo a la izquierda (en Mercator, corregida por la latitud)
     lat0 = float(np.mean(sub["lat"]))
     m_reales = (xmax - xmin) * np.cos(np.radians(lat0))

@@ -2,6 +2,15 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.03
+
+- **VenB en ruta: botón «Volver a la web»** (rojo, junto al logo), para volver a la web desde la que se abrió la aplicación (si no se sabe, a vivirenbici.es).
+- **Logotipo en blanco de la ficha «versión club»:** un logotipo de figuras sueltas de dos colores (como el de VenB, con letras rojas y negras) ya no pierde las de un color: todo pasa a blanco. La separación por tonos queda para los logotipos en los que un color se dibuja sobre otro (un escudo).
+- **Infografía de rutas circulares:** en algunas rutas circulares el sentido se detectaba al revés, las cajas daban la vuelta al mapa en el sentido contrario y quedaban lejos de su punto, y la infografía se partía sin necesidad en dos hojas (ida y vuelta). Ahora sale en una sola hoja, con las cajas en el orden de la ruta.
+- **Perfil 3D de un puerto:** el primer y el último punto llevan su nombre (el que hayas puesto al pie y a la cima) en lugar de «Pie» y «Cima», que además se montaba sobre el nombre de la cima. Los rótulos ya no se pisan entre sí ni invaden la cabecera: si no caben encima del punto, se apartan y una línea los une a él; los «km» que chocarían con un nombre se omiten y todos llevan un borde blanco para leerse sobre la cortina.
+- **Subtítulo propuesto de un puerto:** una subida que termina en un pueblo ya no sale «Desde» ese mismo pueblo.
+- **Ficha A4 de un puerto:** los nombres de los puntos van sobre un fondo blanco, para que no se mezclen con los rótulos del mapa, que a menudo repiten el mismo nombre al lado.
+
 ## 4.02
 
 - **Tiempo previsto a tu paso (nuevo):** previsión de Open-Meteo (gratuita, sin registro) a la hora a la que pasarás por cada punto: temperatura y sensación térmica, cielo, viento respecto a la marcha (de cara, de costado o a favor) y lluvia, con un resumen. En la **página interactiva**, con **Consultar la previsión** (se rehace al cambiar salida o paradas; en una ficha de ruta, eliges allí la salida). En **VenB en ruta**, en la hoja de ⏱ Plan: desde donde estás, con tu adelanto o retraso; sin cobertura, la última consultada. Y un **documento A4** nuevo, **Tiempo previsto**, con el viento dibujado en el mapa y el track coloreado según te dé de cara o a favor, y debajo temperatura, viento, lluvia y perfil sobre los km. Hay previsión hasta unos 16 días antes; más allá de 3 días es poco fiable.

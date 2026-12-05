@@ -733,6 +733,16 @@ async function verTiempo() {
 }
 $("ver-tiempo").onclick = verTiempo;
 
+// «← Web»: vuelve a la web desde la que se abrió la aplicación (se recuerda en la pestaña); si no se sabe, vivirenbici.es
+(() => {
+  try {
+    const ref = document.referrer ? new URL(document.referrer) : null;
+    const propia = ref && ref.origin === location.origin && ref.pathname.startsWith(location.pathname.replace(/[^/]*$/, ""));
+    if (ref && /^https?:$/.test(ref.protocol) && !propia) sessionStorage.setItem("venb-volver", ref.href);
+    const v = sessionStorage.getItem("venb-volver");
+    if (v) $("volver-web").href = v;
+  } catch (e) {}
+})();
 window.VENB_OK = true;      // index.html avisa si no se llega aquí
 
 // ---------- arranque: ?ruta=carpeta (de esta web), ?recibir=1 (la página de la ruta la manda), ?url=… (web de un

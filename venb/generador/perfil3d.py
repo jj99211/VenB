@@ -12,6 +12,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.colors import to_rgb  # noqa: E402
 from matplotlib.patches import Polygon  # noqa: E402
+import matplotlib.patheffects as pe  # noqa: E402
 
 from . import estilo as E  # noqa: E402
 from .altimetria import SUAVE, TINTA, _cabecera, _pie, leyenda_pendientes, num  # noqa: E402
@@ -163,35 +164,77 @@ def dibujar(ax, sub, puertos_pts, F=1.0):
         ax.add_patch(Polygon(np.r_[np.c_[tx, ty], np.c_[bx, by][::-1]], closed=True, fc=col, ec=col,
                              lw=1.6 * F, zorder=1, joinstyle="round"))
         ax.plot(tx, ty, color=TINTA, lw=2.0 * F, zorder=1, solid_capstyle="round")
-    # km desde el pie, sobre la cresta
-    for k in range(1, int(largo) + 1):
-        if largo - k < 0.3:
-            continue
-        j = int(np.argmin(np.abs(kk - k)))
-        tx, ty = _proyectar(der[j:j + 1], prof[j:j + 1], z[j:j + 1], exag)
-        ax.plot(tx, ty, "o", ms=5 * F, mfc="white", mec=TINTA, mew=1.2 * F, zorder=3)
-        ax.annotate(f"km {k}", (tx[0], ty[0]), xytext=(0, 8 * F), textcoords="offset points", ha="center", va="bottom",
-                    fontsize=10 * F, family=E.SANS, color=SUAVE, zorder=3)
-    # pie, cima y puntos con su icono
-    rot = [(0.0, "Pie", None), (largo, "Cima", None)] + [(float(p["km"]), p["nombre"], p.get("tipo")) for p in puertos_pts]
-    vistos = []
-    for kp, nombre, tipo in sorted(rot, key=lambda r: r[0]):
-        if any(abs(kp - v) < largo * 0.06 for v in vistos) and nombre not in ("Pie", "Cima"):
-            continue
-        j = int(np.argmin(np.abs(kk - kp)))
-        tx, ty = _proyectar(der[j:j + 1], prof[j:j + 1], z[j:j + 1], exag)
-        icono = E.ICONOS.get(tipo or ("salida" if nombre == "Pie" else "puerto" if nombre == "Cima" else ""), "")
-        texto = f"{nombre}\n{num(ele[j])} m"
-        ax.annotate(texto, (tx[0], ty[0]), xytext=(0, 26 * F), textcoords="offset points", ha="center", va="bottom",
-                    fontsize=12 * F, family=E.SANS, weight="bold", color=TINTA, zorder=5,
-                    arrowprops=dict(arrowstyle="-", color=TINTA, lw=1.0 * F, shrinkA=0, shrinkB=3))
-        if icono:
-            ax.annotate(icono, (tx[0], ty[0]), xytext=(0, 12 * F), textcoords="offset points", ha="center", va="center",
-                        fontproperties=E.EMOJI, fontsize=13 * F, zorder=6)
-        vistos.append(kp)
     ax.set_aspect("equal")
     ax.autoscale_view()
     ax.margins(0.03, 0.12)
+    y0, y1 = ax.get_ylim()
+    ax.set_ylim(y0, y1 + (y1 - y0) * 0.16)      # aire encima para los rótulos (no deben subir a la cabecera)
+    fig = ax.figure
+    ax.set_autoscale_on(False)
+    fig.canvas.draw()                    # transformaciones definitivas, para medir los rótulos y evitar que se pisen
+    rend = fig.canvas.get_renderer()
+    halo = [pe.withStroke(linewidth=3.2 * F, foreground="white")]
+    ocupado = []                         # recuadros (px) de los rótulos ya puestos
+
+    caja = ax.get_window_extent(rend)
+
+    def choca(bb, margen=4 * F):
+        if bb.y1 > caja.y1 or bb.x0 < 0.02 * fig.bbox.width or bb.x1 > 0.98 * fig.bbox.width:
+            return True
+        return any(bb.x0 - margen < o.x1 and bb.x1 + margen > o.x0 and bb.y0 - margen < o.y1 and bb.y1 + margen > o.y0
+                   for o in ocupado)
+
+    def punto(kp):
+        j = int(np.argmin(np.abs(kk - kp)))
+        tx, ty = _proyectar(der[j:j + 1], prof[j:j + 1], z[j:j + 1], exag)
+        return j, float(tx[0]), float(ty[0])
+
+    # pie, cima y puntos con su icono: el primero y el último llevan su nombre (o «Pie» y «Cima» si no lo tienen)
+    pts = sorted(((float(p["km"]), p["nombre"], p.get("tipo")) for p in puertos_pts), key=lambda r: r[0])
+    tol = max(0.05, largo * 0.02)
+    if not pts or pts[0][0] > tol:
+        pts.insert(0, (0.0, "Pie", "salida"))
+    if pts[-1][0] < largo - tol:
+        pts.append((largo, "Cima", "puerto"))
+    pts[0] = (0.0, pts[0][1], pts[0][2] or "salida")
+    pts[-1] = (largo, pts[-1][1], pts[-1][2] or "puerto")
+    for i, (kp, nombre, tipo) in enumerate(pts):
+        extremo = i in (0, len(pts) - 1)
+        if not extremo and (kp < tol or kp > largo - tol):
+            continue
+        j, tx, ty = punto(kp)
+        icono = E.ICONOS.get(tipo or "", "")
+        # se prueba encima del punto, cada vez más alto, y a los lados; el primer sitio libre
+        sitios = [(0, 26)] + [(d, 26 + h) for h in range(0, 200, 22) for d in (0, -70, 70, -140, 140)]
+        texto = f"{nombre}\n{num(ele[j])} m"
+        kw = dict(textcoords="offset points", ha="center", va="bottom", fontsize=12 * F, family=E.SANS,
+                  weight="bold", color=TINTA, zorder=5, path_effects=halo)
+        for n_, (dx, dy) in enumerate(sitios + [(0, 26)]):
+            prueba = ax.annotate(texto, (tx, ty), xytext=(dx * F, dy * F), **kw)     # sin línea: se mide solo el texto
+            bb = prueba.get_window_extent(rend)
+            prueba.remove()
+            if not choca(bb) or n_ == len(sitios):      # sin sitio libre: en su posición de siempre
+                break
+        ax.annotate(texto, (tx, ty), xytext=(dx * F, dy * F), **kw,
+                    arrowprops=dict(arrowstyle="-", color=TINTA, lw=1.0 * F, shrinkA=0, shrinkB=3))
+        ocupado.append(bb)
+        if icono:
+            ic = ax.annotate(icono, (tx, ty), xytext=(0, 12 * F), textcoords="offset points", ha="center", va="center",
+                             fontproperties=E.EMOJI, fontsize=13 * F, zorder=6)
+            ocupado.append(ic.get_window_extent(rend))
+    # km desde el pie, sobre la cresta (se omiten los que chocarían con un nombre)
+    for k in range(1, int(largo) + 1):
+        if largo - k < 0.3:
+            continue
+        j, tx, ty = punto(k)
+        a = ax.annotate(f"km {k}", (tx, ty), xytext=(0, 8 * F), textcoords="offset points", ha="center", va="bottom",
+                        fontsize=10 * F, family=E.SANS, color=SUAVE, zorder=4, path_effects=halo)
+        bb = a.get_window_extent(rend)
+        if choca(bb):
+            a.remove()
+            continue
+        ax.plot([tx], [ty], "o", ms=5 * F, mfc="white", mec=TINTA, mew=1.2 * F, zorder=3)
+        ocupado.append(bb)
     ax.axis("off")
     return exag, _desde(ang), vis
 
