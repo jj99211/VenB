@@ -76,6 +76,7 @@ button.discreto { background:transparent; color:var(--enlace); border-color:var(
 .titulo-pagina { display:flex; align-items:center; justify-content:space-between; gap:10px 16px; flex-wrap:wrap; margin:0 0 12px; }
 .titulo-pagina h1 { margin:0; }
 .titulo-pagina .botones-nav { display:flex; gap:8px; flex-wrap:wrap; }
+.botones-nav.pie { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; margin:20px 0 8px; }
 a.boton-nav { display:inline-block; padding:6px 12px; border:1px solid var(--enlace); border-radius:5px; font-weight:600; text-decoration:none; white-space:nowrap; }
 a.boton-nav:hover { background:var(--bajo); }
 fieldset.grupo-casillas { display:block; }

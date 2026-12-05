@@ -116,6 +116,7 @@
   {% endif %}
 </section>
 {% endif %}
+<div class="botones-nav pie"><a class="boton-nav" href="#">↑ Subir</a>{% if plan %}<a class="boton-nav" href="{{ url_for('plan_ver', pid=plan) }}">← Volver a la ruta</a>{% endif %}<a class="boton-nav" href="{{ url_for('puertos') }}">⛰ Perfiles de puertos</a><a class="boton-nav" href="{{ url_for('planificador') }}">Volver al listado de rutas</a></div>
 <dialog id="dialogo-mapa" aria-labelledby="titulo-mapa">
   <h2 id="titulo-mapa">Elegir en el mapa</h2>
   <p class="suave">Pulsa sobre el mapa, cerca del track: se marca el punto del recorrido más cercano. El tramo del puerto va resaltado. Acerca el mapa para precisar.</p>

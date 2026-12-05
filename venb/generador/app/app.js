@@ -426,13 +426,15 @@ async function abrirRuta(id, apilar = true) {
   if (!mapa) {
     mapa = L.map("mapa", { zoomSnap: 0.25, attributionControl: true });
     capasRuta = L.layerGroup().addTo(mapa);
+    capaTiempo = L.layerGroup().addTo(mapa);
+    mapa.on("zoomend", aclararTiempo);
     mapa.on("dragstart", () => { libre = true; });
   }
   if (capa) mapa.removeLayer(capa);
   const c = CAPAS[D.base] ? CAPAS[D.base] : CAPAS.topo;
   // más allá del último nivel guardado, se amplía la imagen (sin cobertura no hay otra)
   capa = L.tileLayer(c.url, { tms: c.tms, maxZoom: 18, maxNativeZoom: Math.min(c.max, (rm && rm.zmax) || c.max), attribution: c.atrib }).addTo(mapa);
-  capasRuta.clearLayers(); yo = null;
+  capasRuta.clearLayers(); yo = null; capaTiempo.clearLayers(); rotulosTiempo = [];
   const trazo = D.trazo.map(t => [t[0], t[1]]);
   L.polyline(trazo, { color: "#111", weight: 10, opacity: .45 }).on("click", ventanaTrack).addTo(capasRuta);
   L.polyline(trazo, { color: "#d81b60", weight: 6 }).on("click", ventanaTrack).addTo(capasRuta);
@@ -444,7 +446,7 @@ async function abrirRuta(id, apilar = true) {
       .bindPopup(() => ventanaPunto(p), { maxWidth: 300 }).addTo(capasRuta);
   });
   pintarSeguimiento(); pintarPlan(); tiempoAlAbrir();
-  setTimeout(() => { mapa.invalidateSize(); mapa.fitBounds(L.latLngBounds(trazo), { padding: [24, 24] }); dibujarPerfil(); }, 50);
+  setTimeout(() => { mapa.invalidateSize(); mapa.fitBounds(L.latLngBounds(trazo), { padding: [24, 24] }); dibujarPerfil(); pintarTiempo(); }, 50);
 }
 function cerrarRuta() {
   pararSeguir(); quiereSeguir = false;
@@ -718,9 +720,10 @@ function pasoPrevisto() {
   return { hora: km => horaEnKm(res, km), desde: 0 };
 }
 function puntosTiempo(pp) {
-  let pts = VenBTiempo.puntos(D.track, D.total_km, pp.hora);
+  const opc = { min: 10, max: 60 };      // cada 10 km (más en rutas de más de 600 km), para los rótulos del mapa
+  let pts = VenBTiempo.puntos(D.track, D.total_km, pp.hora, opc);
   if (pp.desde) pts = pts.filter(p => p.km >= pp.desde);
-  if (!pts.length) pts = [VenBTiempo.puntos(D.track, D.total_km, pp.hora).pop()];
+  if (!pts.length) pts = [VenBTiempo.puntos(D.track, D.total_km, pp.hora, opc).pop()];
   return pts;
 }
 // al abrir una ruta con hora de salida, con cobertura y dentro del alcance de la previsión: se consulta sola (si la
@@ -730,7 +733,7 @@ async function tiempoAlAbrir() {
   if (!pp || !navigator.onLine || (g && Date.now() - g.hora < 3600e3)) return;
   const pts = puntosTiempo(pp);
   if (VenBTiempo.impedimento(pts)) return;
-  try { const prev = await VenBTiempo.consultar(pts); if (rutaId === id) guardarTiempo(id, prev); } catch (e) {}
+  try { const prev = await VenBTiempo.consultar(pts); if (rutaId === id) { guardarTiempo(id, prev); pintarTiempo(); } } catch (e) {}
 }
 // ventanas del mapa: un punto de la ruta o un sitio del track, con la hora de paso (con horario), el tiempo previsto
 // (el último consultado) y el enlace a Street View
@@ -749,10 +752,60 @@ function ventanaTrack(e) {
   L.DomEvent.stopPropagation(e);
   let mejor = 0, dmin = Infinity;
   D.trazo.forEach((t, i) => { const d = (t[0] - e.latlng.lat) ** 2 + ((t[1] - e.latlng.lng) * Math.cos(t[0] * Math.PI / 180)) ** 2; if (d < dmin) { dmin = d; mejor = i; } });
-  const t = D.trazo[mejor], km = t[2];
+  ventanaEn(D.trazo[mejor]);
+}
+function ventanaEn(t) {      // t: [lat, lon, km] de D.trazo
+  const km = t[2];
   L.popup({ maxWidth: 300 }).setLatLng([t[0], t[1]])
     .setContent(`<div class="caja-extra"><b>km ${kmTxt(km)}</b> · ${Math.round(interp(KM_TR, ELE_TR, km))} m${lineaPaso(km)}</div>` + extraMapa(t[0], t[1], km))
     .openOn(mapa);
+}
+
+// rótulos fijos del tiempo en el mapa, con la última previsión guardada: uno junto a cada punto de la ruta y, donde los
+// puntos quedan lejos (más de UMBRAL_TIEMPO km), entre medias. Al alejar el mapa se dejan solo los que caben sin pisarse
+let capaTiempo = null, rotulosTiempo = [];
+let UMBRAL_TIEMPO = 25;      // km: entre dos puntos más separados que esto se añaden rótulos, a no más de esa distancia
+function enTrazo(km) { const t = D.trazo; let i = 0; while (i < t.length - 1 && t[i + 1][2] <= km) i++; return t[i]; }
+function kmsTiempo() {
+  const pts = [...new Set(D.puntos.map(p => +p.km).filter(k => k >= 0 && k <= D.total_km))].sort((a, b) => a - b);
+  const anclas = [...new Set([0, ...pts, D.total_km])].sort((a, b) => a - b), kms = [...pts];
+  for (let i = 1; i < anclas.length; i++) {
+    const hueco = anclas[i] - anclas[i - 1], n = Math.ceil(hueco / UMBRAL_TIEMPO - 0.05) - 1;
+    for (let j = 1; j <= n; j++) kms.push(anclas[i - 1] + hueco * j / (n + 1));
+  }
+  return kms.sort((a, b) => a - b);
+}
+function pintarTiempo() {
+  if (!capaTiempo) return;
+  capaTiempo.clearLayers(); rotulosTiempo = [];
+  const prev = D && tiempos()[rutaId];
+  if (!prev) return;
+  kmsTiempo().forEach(km => {
+    const html = VenBTiempo.rotulo(prev, km);
+    if (!html) return;
+    const t = enTrazo(km), m = L.marker([t[0], t[1]], { zIndexOffset: 500 }).on("click", () => ventanaEn([t[0], t[1], km]));
+    m.html = html; m.ancho = 78 + (html.includes("💧") ? 42 : 0);      // ancho aproximado del rótulo, en px
+    rotulosTiempo.push(m);
+  });
+  aclararTiempo();
+}
+// cada rótulo prueba cuatro sitios alrededor de su punto (arriba a la derecha, arriba a la izquierda, abajo…) y se queda en
+// el primero que no pise un punto de la ruta ni otro rótulo; si no cabe en ninguno, no se pone (al acercar el mapa, sí)
+function aclararTiempo() {
+  if (!capaTiempo || !rotulosTiempo.length) return;
+  capaTiempo.clearLayers();
+  const choca = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  const ocupado = D.puntos.map(p => { const q = mapa.latLngToLayerPoint([p.lat, p.lon]); return [q.x - 15, q.y - 15, q.x + 15, q.y + 15]; });
+  rotulosTiempo.forEach(m => {
+    const p = mapa.latLngToLayerPoint(m.getLatLng()), w = m.ancho, h = 26;
+    for (const [ax, ay] of [[-8, h + 16], [w + 8, h + 16], [-8, -18], [w + 8, -18]]) {
+      const caja = [p.x - ax, p.y - ay, p.x - ax + w, p.y - ay + h];
+      if (ocupado.some(o => choca(caja, o))) continue;
+      m.setIcon(L.divIcon({ className: "rotulo-tiempo", html: m.html, iconSize: null, iconAnchor: [ax, ay] }));
+      capaTiempo.addLayer(m); ocupado.push(caja);
+      return;
+    }
+  });
 }
 async function verTiempo() {
   const out = $("tiempo-res"), guardada = tiempos()[rutaId];
@@ -769,7 +822,7 @@ async function verTiempo() {
   out.innerHTML = '<p class="suave">Consultando la previsión…</p>';
   try {
     const prev = await VenBTiempo.consultar(pts);
-    guardarTiempo(rutaId, prev);
+    guardarTiempo(rutaId, prev); pintarTiempo();
     out.innerHTML = (desde ? `<p class="suave">Desde donde estás (km ${kmTxt(desde)}), con tu adelanto o retraso sobre el plan.</p>` : "") + VenBTiempo.html(prev);
   } catch (e) { out.innerHTML = vieja("No se ha podido consultar la previsión (mala cobertura)."); }
 }

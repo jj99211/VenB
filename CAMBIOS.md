@@ -2,6 +2,11 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.05
+
+- **El tiempo, a la vista en el mapa de VenB en ruta:** con previsión consultada, un rótulo fijo junto a cada punto y, entre dos puntos separados más de 25 km, otros entre medias, con el cielo, la temperatura a la hora de paso, el viento (flecha roja de cara, verde a favor) y la lluvia si es probable. Los rótulos no tapan los iconos de los puntos y, al alejar el mapa, se quitan los que se pisarían. La previsión del móvil se consulta ahora cada 10 km (antes, cada 5 a 25 según la longitud).
+- **Botones también al final de la página:** la ruta del planificador y la ficha de puertos repiten abajo los botones de navegación (volver a la ruta, perfiles de puertos, volver al listado), con uno más para subir al principio.
+
 ## 4.04
 
 - **Tiempo previsto en las ventanas del mapa:** en la página interactiva y en VenB en ruta, al pulsar un punto o cualquier sitio del track se abre una ventana con el km, la altitud, la hora de paso y el tiempo previsto a esa hora (cielo, temperatura, viento de cara, de costado o a favor y lluvia). Con hora de salida y menos de 16 días por delante, la previsión se consulta sola al abrir la página o la ruta en el móvil; en el móvil, sin cobertura, se usa la última consultada.

@@ -95,6 +95,7 @@ dialog.tiempo { max-width:min(760px, 98vw); padding:12px; }
 .tiempo-pie { color:var(--gris); font-size:13px; }
 /* ventanas del mapa: punto o sitio del track, tiempo previsto y Street View */
 .leaflet-popup-content { margin:10px 12px; }
+.rotulo-tiempo { background:rgba(255,255,255,.92); border:1px solid #999; border-radius:11px; padding:1px 6px; font-size:13px; line-height:20px; white-space:nowrap; box-shadow:0 1px 3px rgba(0,0,0,.3); display:flex; align-items:center; gap:2px; width:auto !important; }
 .caja-extra { font-size:15px; line-height:1.35; color:#222; }
 .caja-extra + .caja-extra { margin-top:6px; }
 .tiempo-corto { margin-bottom:6px; } .tiempo-nota { color:var(--gris); font-size:13px; }

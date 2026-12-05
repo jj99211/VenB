@@ -18,12 +18,14 @@ const VenBTiempo = (() => {
     const y = Math.sin(lo2 - lo1) * Math.cos(la2), x = Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(lo2 - lo1);
     return (Math.atan2(y, x) / r + 360) % 360;
   }
-  // cada cuántos km: unos 25 puntos como mucho, en cifras redondas
-  function paso(total) { return [5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200].find(c => total / c <= 25) || Math.ceil(total / 25); }
+  // cada cuántos km: como mucho `max` puntos (25 en la página; la aplicación pide más, cada 10 km), en cifras redondas
+  function paso(total, min = 5, max = 25) {
+    return [5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200].filter(c => c >= min).find(c => total / c <= max) || Math.ceil(total / max);
+  }
 
-  // track: [[lat, lon, ele, km], …]; hora(km) → Date de paso. Devuelve [{km, lat, lon, rumbo, t}]
-  function puntos(track, total, hora) {
-    const c = paso(total), kms = [];
+  // track: [[lat, lon, ele, km], …]; hora(km) → Date de paso; opc: {min, max} de paso(). Devuelve [{km, lat, lon, rumbo, t}]
+  function puntos(track, total, hora, opc = {}) {
+    const c = paso(total, opc.min, opc.max), kms = [];
     for (let k = 0; k < total - c * 0.3; k += c) kms.push(k);
     kms.push(total);
     let i = 0;
@@ -146,11 +148,22 @@ const VenBTiempo = (() => {
       + (p.pp >= 5 ? `<br>lluvia ${coma(p.pp)} %${p.mm >= 0.1 ? ` · ${coma(p.mm, 1)} mm` : ""}` : "")
       + `<br><span class="tiempo-nota">previsión hacia las ${hhmm(new Date(p.t))} (km ${coma(p.km)})</span></div>`;
   }
+  // rótulo fijo del mapa (aplicación): cielo, temperatura, flecha del viento (hacia dónde sopla, con el norte arriba;
+  // roja de cara, verde a favor, gris de costado) y lluvia si es probable. "" si no hay previsión cerca
+  function rotulo(prev, km) {
+    const p = enKm(prev, km);
+    if (!p) return "";
+    const r = relativo(p), [ico, txt] = cielo(p.cod, p.dia);
+    const color = r.tipo === "de cara" ? "#c0392b" : r.tipo === "a favor" ? "#2e8b57" : "#777";
+    return `<span title="${txt}">${ico}</span>${coma(p.T)}°`
+      + `<svg width="14" height="14" viewBox="-9 -9 18 18" aria-label="viento ${r.tipo}"><g transform="rotate(${((p.wd + 180) % 360).toFixed(0)})"><path d="M0,-8 L5,1 L1.3,0 L1.3,8 L-1.3,8 L-1.3,0 L-5,1 Z" fill="${color}"/></g></svg>`
+      + (p.pp >= 30 ? `💧${coma(p.pp)}%` : "");
+  }
   // enlace a Street View de Google en una ventana aparte (enlace público de Google Maps: sin clave ni coste)
   function streetView(lat, lon) {
     return `<a class="street-view" href="https://www.google.com/maps/@?api=1&amp;map_action=pano&amp;viewpoint=${(+lat).toFixed(6)},${(+lon).toFixed(6)}"`
       + ` target="_blank" rel="noopener">👁 Ver en Street View</a>`;
   }
 
-  return { puntos, impedimento, consultar, html, resumen, relativo, enKm, corto, streetView, ATRIBUCION };
+  return { puntos, impedimento, consultar, html, resumen, relativo, enKm, corto, rotulo, streetView, ATRIBUCION };
 })();

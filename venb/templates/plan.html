@@ -254,6 +254,8 @@
   {% endif %}
 </section>
 
+<div class="botones-nav pie"><a class="boton-nav" href="#">↑ Subir</a><a class="boton-nav" href="{{ url_for('plan_puertos', pid=e.id) }}">⛰ Perfiles de puertos de esta ruta</a><a class="boton-nav" href="{{ url_for('planificador') }}">← Volver al listado de rutas</a></div>
+
 <dialog id="dialogo-vel" aria-labelledby="titulo-vel">
   <h2 id="titulo-vel">Cómo se calcula la velocidad</h2>
   <p>Cada tramo entre dos puntos de la hoja tiene una <b>pendiente media</b> = ascenso del tramo / distancia del tramo. Según esa pendiente se toma una velocidad de la tabla. Después se aplica la <b>fatiga</b>: se pierde un porcentaje de velocidad por cada parte de la ruta recorrida, hasta un máximo.</p>
