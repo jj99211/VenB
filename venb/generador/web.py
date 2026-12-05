@@ -101,6 +101,10 @@ PLANTILLA = r"""<!doctype html>
   .dia { display:inline-block; width:16px; height:16px; border-radius:2px; margin-right:5px; vertical-align:middle; }
   .caja { color:#fff; padding:10px 14px; border:3px solid #000; font-weight:600; line-height:1.3; font-size:18px; }
   .caja b { font-size:21px; }
+  .caja-extra { padding:8px 14px 10px; font-size:16px; line-height:1.35; color:#222; background:#fff; }
+  .caja-extra:empty { display:none; }
+  .tiempo-corto { margin-bottom:6px; } .tiempo-nota { color:var(--gris); font-size:13px; }
+  .street-view { display:inline-block; font-weight:600; }
   .leaflet-tooltip { font-size:16px; }
   .wpt { background:#fff; border:2px solid #333; border-radius:50%; display:flex; align-items:center; justify-content:center;
          font-size:17px; line-height:1; box-shadow:0 1px 3px rgba(0,0,0,.45); }
@@ -351,7 +355,22 @@ function popup(r) {
     ${OBJETIVO && tarde(r) ? `${retraso(-r.margen)} después del objetivo` : `margen ${dur(r.margen, true)} h`}` : "");
   return `<div class="caja" style="background:${color(r.dia)}"><b>${tit}</b><br>
     km ${r.km.toFixed(0)} (+${r.asc_total.toFixed(0)} m) · ${r.alt.toFixed(0)} m<br>
-    ${linea}</div>`;
+    ${linea}</div>` + extra(r.lat, r.lon, r.km);
+}
+// debajo de cada ventana del mapa: el tiempo previsto a esa hora (si ya se ha consultado) y el enlace a Street View
+let PREVISION = null;
+const extra = (lat, lon, km) => `<div class="caja-extra">${VenBTiempo.corto(PREVISION, km)}${VenBTiempo.streetView(lat, lon)}</div>`;
+// al tocar el track: km, altitud, hora de paso (con horario), tiempo previsto y Street View
+function ventanaTrack(e, res) {
+  let mejor = 0, dmin = Infinity;
+  TRAZO.forEach((t, i) => { const d = (t[0] - e.latlng.lat) ** 2 + ((t[1] - e.latlng.lng) * Math.cos(t[0] * Math.PI / 180)) ** 2; if (d < dmin) { dmin = d; mejor = i; } });
+  const t = TRAZO[mejor], km = t[2];
+  let ele = null;
+  for (let i = 1; i < D.track.length; i++) if (D.track[i][3] >= km) { const a = D.track[i - 1], b = D.track[i], f = (km - a[3]) / Math.max(b[3] - a[3], 1e-9); ele = a[2] + f * (b[2] - a[2]); break; }
+  const paso = PUERTO ? "" : `<br>${CON_SALIDA ? "paso hacia las" : "paso:"} ${hora(horaEnKm(res, km))} h`;
+  L.popup({ maxWidth: 320 }).setLatLng([t[0], t[1]])
+    .setContent(`<div class="caja-extra"><b>km ${km.toFixed(1).replace(".", ",")}</b>${ele != null ? ` · ${Math.round(ele)} m` : ""}${paso}</div>` + extra(t[0], t[1], km))
+    .openOn(mapa);
 }
 
 function dibujarMapa(res) {
@@ -368,6 +387,7 @@ function dibujarMapa(res) {
     else tramo.push([t[0], t[1]]);
   }
   cerrar();
+  grupoTrack.eachLayer(l => l.on("click", e => ventanaTrack(e, res)));
   // puntos de la ruta: los controles y los destacados, círculo grande; los demás, el icono de su tipo (o un círculo
   // pequeño si no tiene). El nombre, siempre visible salvo que se desmarque «Nombres de los puntos».
   const fijos = document.getElementById("nombres").checked, ultimo = res.length - 1;
@@ -382,7 +402,7 @@ function dibujarMapa(res) {
                                      zIndexOffset: i === 0 ? 1000 : 0 });   // la salida, por encima de la llegada
     else
       m = L.circleMarker([r.lat, r.lon], { radius: 6, color: "#333", weight: 2, fillColor: "#fff", fillOpacity: 1 });
-    m.bindPopup(popup(r));
+    m.bindPopup(() => popup(r));      // al abrirla: con la previsión, si ya la hay
     if (!repetido)
       m.bindTooltip(esc((r.control ? r.control + " " : "") + r.nombre),
                     { direction: "right", offset: [14, 0], permanent: fijos, className: fijos ? "etiqueta" : "" });
@@ -701,12 +721,15 @@ if (!PUERTO) {
     const pts = VenBTiempo.puntos(D.track, D.total_km, horaEnKm()), imp = VenBTiempo.impedimento(pts);
     if (imp) { out.innerHTML = `<p class="tiempo-aviso">${imp}</p>`; return; }
     out.innerHTML = '<p class="suave">Consultando la previsión…</p>';
-    try { out.innerHTML = VenBTiempo.html(await VenBTiempo.consultar(pts)); consultada = true; }
+    try { PREVISION = await VenBTiempo.consultar(pts); out.innerHTML = VenBTiempo.html(PREVISION); consultada = true; }
     catch (e) { out.innerHTML = `<p class="tiempo-aviso">No se ha podido consultar la previsión (${esc(e.message || e)}). Comprueba la conexión e inténtalo de nuevo.</p>`; }
   }
   document.getElementById("tiempo-ver").onclick = consultarTiempo;
   inT.onchange = () => { if (consultada) consultarTiempo(); };
   window.VENB_TIEMPO = () => { if (consultada) { clearTimeout(espera); espera = setTimeout(consultarTiempo, 800); } };
+  // con horario y salida dentro del alcance de la previsión, se consulta sola al abrir la página (las ventanas del
+  // mapa la enseñan); sin conexión o fuera de plazo, no se insiste
+  if (CON_SALIDA && !VenBTiempo.impedimento(VenBTiempo.puntos(D.track, D.total_km, horaEnKm()))) consultarTiempo();
 }
 
 // ---------- llevar en el móvil (VenB en ruta): en el móvil, botón que abre la aplicación y le pasa la ruta; en el

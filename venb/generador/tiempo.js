@@ -129,5 +129,28 @@ const VenBTiempo = (() => {
       + `<p class="tiempo-pie">${ATRIBUCION}, consultada el ${fecha(consulta)} a las ${hhmm(consulta)}, a la hora de paso prevista en cada punto. La flecha indica hacia dónde sopla, con la marcha hacia arriba.</p>`;
   }
 
-  return { puntos, impedimento, consultar, html, resumen, relativo, ATRIBUCION };
+  // punto de la previsión más cercano al km (null si no hay previsión o queda lejos de los puntos consultados)
+  function enKm(prev, km) {
+    const c = prev && prev.puntos ? prev.puntos.filter(p => !p.sin) : [];
+    if (!c.length) return null;
+    const p = c.reduce((a, q) => Math.abs(q.km - km) < Math.abs(a.km - km) ? q : a);
+    const ks = prev.puntos.map(q => q.km), salto = Math.max(1, ...ks.slice(1).map((k, i) => k - ks[i]));
+    return Math.abs(p.km - km) <= salto * 0.75 ? p : null;
+  }
+  // previsión de un sitio de la ruta, en pocas líneas, para las ventanas del mapa ("" si no hay)
+  function corto(prev, km) {
+    const p = enKm(prev, km);
+    if (!p) return "";
+    const r = relativo(p), [ico, txt] = cielo(p.cod, p.dia);
+    return `<div class="tiempo-corto">${ico} ${txt} · <b>${coma(p.T)} °C</b><br>${flecha(p, r)} viento ${coma(p.v)} km/h ${r.tipo}`
+      + (p.pp >= 5 ? `<br>lluvia ${coma(p.pp)} %${p.mm >= 0.1 ? ` · ${coma(p.mm, 1)} mm` : ""}` : "")
+      + `<br><span class="tiempo-nota">previsión hacia las ${hhmm(new Date(p.t))} (km ${coma(p.km)})</span></div>`;
+  }
+  // enlace a Street View de Google en una ventana aparte (enlace público de Google Maps: sin clave ni coste)
+  function streetView(lat, lon) {
+    return `<a class="street-view" href="https://www.google.com/maps/@?api=1&amp;map_action=pano&amp;viewpoint=${(+lat).toFixed(6)},${(+lon).toFixed(6)}"`
+      + ` target="_blank" rel="noopener">👁 Ver en Street View</a>`;
+  }
+
+  return { puntos, impedimento, consultar, html, resumen, relativo, enKm, corto, streetView, ATRIBUCION };
 })();

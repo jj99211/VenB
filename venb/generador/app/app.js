@@ -434,15 +434,16 @@ async function abrirRuta(id, apilar = true) {
   capa = L.tileLayer(c.url, { tms: c.tms, maxZoom: 18, maxNativeZoom: Math.min(c.max, (rm && rm.zmax) || c.max), attribution: c.atrib }).addTo(mapa);
   capasRuta.clearLayers(); yo = null;
   const trazo = D.trazo.map(t => [t[0], t[1]]);
-  L.polyline(trazo, { color: "#111", weight: 10, opacity: .45 }).addTo(capasRuta);
-  L.polyline(trazo, { color: "#d81b60", weight: 6 }).addTo(capasRuta);
+  L.polyline(trazo, { color: "#111", weight: 10, opacity: .45 }).on("click", ventanaTrack).addTo(capasRuta);
+  L.polyline(trazo, { color: "#d81b60", weight: 6 }).on("click", ventanaTrack).addTo(capasRuta);
   D.puntos.forEach((p, i) => {
     const ic = p.tipo && ICONOS[p.tipo];
     const mk = ic ? L.marker([p.lat, p.lon], { icon: L.divIcon({ className: "wpt", html: ic, iconSize: [28, 28] }), zIndexOffset: i === 0 ? 1000 : 0 })
       : L.circleMarker([p.lat, p.lon], { radius: p.control ? 9 : 6, color: "#111", weight: 3, fillColor: "#fff", fillOpacity: 1 });
-    mk.bindTooltip(esc((p.control ? p.control + " " : "") + p.nombre), { direction: "right", offset: [12, 0] }).addTo(capasRuta);
+    mk.bindTooltip(esc((p.control ? p.control + " " : "") + p.nombre), { direction: "right", offset: [12, 0] })
+      .bindPopup(() => ventanaPunto(p), { maxWidth: 300 }).addTo(capasRuta);
   });
-  pintarSeguimiento(); pintarPlan();
+  pintarSeguimiento(); pintarPlan(); tiempoAlAbrir();
   setTimeout(() => { mapa.invalidateSize(); mapa.fitBounds(L.latLngBounds(trazo), { padding: [24, 24] }); dibujarPerfil(); }, 50);
 }
 function cerrarRuta() {
@@ -704,23 +705,64 @@ function hace(ms) {
   const min = Math.round((Date.now() - ms) / 60e3);
   return min < 60 ? `${min} min` : min < 2880 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} días`;
 }
+// hora de paso por un km: la del plan o, si sabes dónde estás (📍 hace menos de media hora, en la ruta), con tu adelanto
+// o retraso. Devuelve {hora(km), desde} o null sin hora de salida
+function pasoPrevisto() {
+  const { salida } = horario();
+  if (!salida) return null;
+  const res = calcular(D, salida);
+  if (ultimo && ultimo.min <= 500 && Date.now() - ultimo.ahora < 30 * 60e3) {
+    const dif = ultimo.ahora - horaEnKm(res, ultimo.km);
+    return { hora: km => new Date(horaEnKm(res, km).getTime() + dif), desde: ultimo.km };
+  }
+  return { hora: km => horaEnKm(res, km), desde: 0 };
+}
+function puntosTiempo(pp) {
+  let pts = VenBTiempo.puntos(D.track, D.total_km, pp.hora);
+  if (pp.desde) pts = pts.filter(p => p.km >= pp.desde);
+  if (!pts.length) pts = [VenBTiempo.puntos(D.track, D.total_km, pp.hora).pop()];
+  return pts;
+}
+// al abrir una ruta con hora de salida, con cobertura y dentro del alcance de la previsión: se consulta sola (si la
+// guardada tiene más de una hora) para que las ventanas del mapa la enseñen
+async function tiempoAlAbrir() {
+  const id = rutaId, g = tiempos()[id], pp = pasoPrevisto();
+  if (!pp || !navigator.onLine || (g && Date.now() - g.hora < 3600e3)) return;
+  const pts = puntosTiempo(pp);
+  if (VenBTiempo.impedimento(pts)) return;
+  try { const prev = await VenBTiempo.consultar(pts); if (rutaId === id) guardarTiempo(id, prev); } catch (e) {}
+}
+// ventanas del mapa: un punto de la ruta o un sitio del track, con la hora de paso (con horario), el tiempo previsto
+// (el último consultado) y el enlace a Street View
+function extraMapa(lat, lon, km) {
+  return `<div class="caja-extra">${VenBTiempo.corto(tiempos()[rutaId], km)}${VenBTiempo.streetView(lat, lon)}</div>`;
+}
+function lineaPaso(km) {
+  const pp = pasoPrevisto();
+  return pp ? `<br>paso hacia las ${hhmm(pp.hora(km))} h` : "";
+}
+function ventanaPunto(p) {
+  return `<div class="caja-extra"><b>${esc((p.control ? p.control + " " : "") + p.nombre)}</b><br>km ${kmTxt(p.km)}`
+    + `${p.alt != null ? ` · ${Math.round(p.alt)} m` : ""}${lineaPaso(p.km)}</div>` + extraMapa(p.lat, p.lon, p.km);
+}
+function ventanaTrack(e) {
+  L.DomEvent.stopPropagation(e);
+  let mejor = 0, dmin = Infinity;
+  D.trazo.forEach((t, i) => { const d = (t[0] - e.latlng.lat) ** 2 + ((t[1] - e.latlng.lng) * Math.cos(t[0] * Math.PI / 180)) ** 2; if (d < dmin) { dmin = d; mejor = i; } });
+  const t = D.trazo[mejor], km = t[2];
+  L.popup({ maxWidth: 300 }).setLatLng([t[0], t[1]])
+    .setContent(`<div class="caja-extra"><b>km ${kmTxt(km)}</b> · ${Math.round(interp(KM_TR, ELE_TR, km))} m${lineaPaso(km)}</div>` + extraMapa(t[0], t[1], km))
+    .openOn(mapa);
+}
 async function verTiempo() {
   const out = $("tiempo-res"), guardada = tiempos()[rutaId];
   $("tiempo-dlg").showModal();
   const vieja = motivo => guardada
     ? VenBTiempo.html(guardada, { antiguedad: `${motivo} Es la previsión consultada hace ${hace(guardada.hora)}.` })
     : `<p class="tiempo-aviso">${motivo}</p>`;
-  const { salida } = horario();
-  if (!salida) { out.innerHTML = vieja("Pon la hora de salida (en ⏱ Plan, abajo) para saber a qué hora pasarás por cada punto."); return; }
-  const res = calcular(D, salida);
-  let hora = km => horaEnKm(res, km), desde = 0;
-  if (ultimo && ultimo.min <= 500 && Date.now() - ultimo.ahora < 30 * 60e3) {
-    const dif = ultimo.ahora - horaEnKm(res, ultimo.km);
-    hora = km => new Date(horaEnKm(res, km).getTime() + dif); desde = ultimo.km;
-  }
-  let pts = VenBTiempo.puntos(D.track, D.total_km, hora);
-  if (desde) pts = pts.filter(p => p.km >= desde);
-  if (!pts.length) pts = [VenBTiempo.puntos(D.track, D.total_km, hora).pop()];
+  const pp = pasoPrevisto();
+  if (!pp) { out.innerHTML = vieja("Pon la hora de salida (en ⏱ Plan, abajo) para saber a qué hora pasarás por cada punto."); return; }
+  const desde = pp.desde, pts = puntosTiempo(pp);
   const imp = VenBTiempo.impedimento(pts);
   if (imp) { out.innerHTML = vieja(imp); return; }
   if (!navigator.onLine) { out.innerHTML = vieja("Sin conexión."); return; }

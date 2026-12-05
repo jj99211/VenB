@@ -114,8 +114,58 @@ def _oscurecer(c, t):
     return (r * (1 - t), g * (1 - t), b * (1 - t))
 
 
-def dibujar(ax, sub, puertos_pts, F=1.0):
-    """Cortina 3D en `ax`. sub: {'lat', 'lon', 'ele', 'km'} desde el pie. Devuelve (exageración, desde dónde, visible)."""
+def _suelo_mapa(ax, fondo, ang, centro, rect, exag):
+    """Mapa del suelo en perspectiva: la proyección es lineal, así que el suelo es una transformación afín del mapa
+    plano. Ortofoto del PNOA sin rótulos (fuera de España, el topográfico, más aclarado). Devuelve la atribución o None
+    si no hay mapa (sin red)."""
+    from matplotlib.transforms import Affine2D
+    from .teselas import ESTILOS, a_mercator, cubre, mapa_base, zoom_para
+    lat0, lon0 = centro
+    r0, r1, p0, p1 = rect
+    v = np.array([np.cos(ang), np.sin(ang)])
+    r = np.array([v[1], -v[0]])
+    esq = np.array([(r0, p0), (r1, p0), (r1, p1), (r0, p1)], float)
+    x = esq[:, 0] * r[0] + esq[:, 1] * v[0]          # inversa de _vista (base ortonormal)
+    y = esq[:, 0] * r[1] + esq[:, 1] * v[1]
+    lon = lon0 + x / (np.cos(np.radians(lat0)) * 111320.0)
+    lat = lat0 + y / 110540.0
+    X, Y = a_mercator(lon, lat)
+    xmin, xmax, ymin, ymax = X.min(), X.max(), Y.min(), Y.max()
+    estilo = "ign_orto_sin_rotulos"
+    try:
+        z = zoom_para(xmin, xmax, 1700, estilo)
+        if not cubre(estilo, z, X, Y):
+            estilo = "topo"
+            z = zoom_para(xmin, xmax, 1700, estilo)
+        img = mapa_base(xmin, ymin, xmax, ymax, z, estilo)
+    except Exception as ex:
+        import sys
+        print(f"  aviso: perfil 3D sin mapa en el suelo ({ex})", file=sys.stderr)
+        return None
+    # afín Mercator → pantalla, con tres esquinas
+    sx, sy = _proyectar(esq[:, 0], esq[:, 1], np.zeros(4), exag)
+    A = np.c_[X[:3], Y[:3], np.ones(3)]
+    mx, my = np.linalg.solve(A, sx[:3]), np.linalg.solve(A, sy[:3])
+    tr = Affine2D(np.array([[mx[0], mx[1], mx[2]], [my[0], my[1], my[2]], [0, 0, 1]])) + ax.transData
+    from matplotlib.image import AxesImage
+    # como artista suelto (imshow movería los límites del eje a las coordenadas Mercator)
+    im = AxesImage(ax, interpolation="lanczos", origin="upper", extent=(xmin, xmax, ymin, ymax))
+    im.set_data(np.asarray(img))
+    im.set_transform(tr)
+    im.set_zorder(-0.9)
+    ax.add_artist(im)
+    im.set_clip_path(fondo)
+    velo = Polygon(fondo.get_xy(), closed=True, fc="white", ec="none", alpha=0.18 if estilo.startswith("ign") else 0.45,
+                   zorder=-0.8)
+    ax.add_patch(velo)
+    borde = Polygon(fondo.get_xy(), closed=True, fc="none", ec="#00000033", lw=1.0, zorder=-0.7)
+    ax.add_patch(borde)
+    return ESTILOS[estilo][3]
+
+
+def dibujar(ax, sub, puertos_pts, F=1.0, mapa=True):
+    """Cortina 3D en `ax`. sub: {'lat', 'lon', 'ele', 'km'} desde el pie. Con `mapa`, el suelo es el mapa (ortofoto
+    sin rótulos) en perspectiva. Devuelve (exageración, desde dónde, visible, atribución del mapa o None)."""
     km = np.asarray(sub["km"], float)
     largo = float(km[-1])
     n = max(2, int(largo * 1000 / 20) + 1)                     # un punto cada ~20 m
@@ -132,15 +182,19 @@ def dibujar(ax, sub, puertos_pts, F=1.0):
     m = ancho * 0.08 + paso / 2
     r0, r1 = (np.floor((der.min() - m) / paso) * paso, np.ceil((der.max() + m) / paso) * paso)
     p0, p1 = (np.floor((prof.min() - m) / paso) * paso, np.ceil((prof.max() + m) / paso) * paso)
-    for r in np.arange(r0, r1 + 1, paso):
-        sx, sy = _proyectar(np.array([r, r]), np.array([p0, p1]), np.zeros(2), exag)
-        ax.plot(sx, sy, color="#000000", alpha=0.10, lw=0.8 * F, zorder=0)
-    for p in np.arange(p0, p1 + 1, paso):
-        sx, sy = _proyectar(np.array([r0, r1]), np.array([p, p]), np.zeros(2), exag)
-        ax.plot(sx, sy, color="#000000", alpha=0.10, lw=0.8 * F, zorder=0)
     suelo = np.array([_proyectar(np.array([a]), np.array([b]), np.zeros(1), exag) for a, b in
                       ((r0, p0), (r1, p0), (r1, p1), (r0, p1))])[:, :, 0]
-    ax.add_patch(Polygon(suelo, closed=True, fc="#f3f1ea", ec="none", zorder=-1))
+    fondo = Polygon(suelo, closed=True, fc="#f3f1ea", ec="none", zorder=-1)
+    ax.add_patch(fondo)
+    atrib = _suelo_mapa(ax, fondo, ang, (float(np.mean(lat)), float(np.mean(lon))), (r0, r1, p0, p1), exag) \
+        if mapa else None
+    if atrib is None:      # sin mapa (o sin red): cuadrícula
+        for r in np.arange(r0, r1 + 1, paso):
+            sx, sy = _proyectar(np.array([r, r]), np.array([p0, p1]), np.zeros(2), exag)
+            ax.plot(sx, sy, color="#000000", alpha=0.10, lw=0.8 * F, zorder=0)
+        for p in np.arange(p0, p1 + 1, paso):
+            sx, sy = _proyectar(np.array([r0, r1]), np.array([p, p]), np.zeros(2), exag)
+            ax.plot(sx, sy, color="#000000", alpha=0.10, lw=0.8 * F, zorder=0)
     # sombra del track en el suelo
     sx, sy = _proyectar(der, prof, np.zeros_like(z), exag)
     ax.plot(sx, sy, color="#000000", alpha=0.28, lw=5 * F, zorder=0.5, solid_capstyle="round")
@@ -236,7 +290,7 @@ def dibujar(ax, sub, puertos_pts, F=1.0):
         ax.plot([tx], [ty], "o", ms=5 * F, mfc="white", mec=TINTA, mew=1.2 * F, zorder=3)
         ocupado.append(bb)
     ax.axis("off")
-    return exag, _desde(ang), vis
+    return exag, _desde(ang), vis, atrib
 
 
 def generar(puerto, sub, puntos, nombre, subtitulo, ruta_base, marca=None):
@@ -246,10 +300,10 @@ def generar(puerto, sub, puntos, nombre, subtitulo, ruta_base, marca=None):
     fig.patch.set_facecolor("white")
     _cabecera(fig, puerto, nombre, subtitulo, F, 0.985, 0.20)
     ax = fig.add_axes([0.03, 0.11, 0.94, 0.66])
-    exag, desde, _ = dibujar(ax, sub, puntos, F)
+    exag, desde, _, atrib = dibujar(ax, sub, puntos, F)
     leyenda_pendientes(fig, 0.04, 0.062, F * 0.9, ancho_caja=0.055)
     fig.text(0.96, 0.098, f"Visto desde {desde} · altura exagerada ×{num(exag, 1) if exag % 1 else num(exag)} · "
-             "perfil 3D experimental", fontsize=11 * F * 0.9, family=E.SANS, color=SUAVE, ha="right", va="center")
+             "perfil 3D experimental" + (f" · {atrib}" if atrib else ""), fontsize=11 * F * 0.9, family=E.SANS, color=SUAVE, ha="right", va="center")
     _pie(fig, F * 0.95, 0.008, marca_texto=(marca or {}).get("texto_pie", ""))
     rutas = [f"{ruta_base}.png", f"{ruta_base}.pdf"]
     fig.savefig(rutas[0], dpi=100, facecolor="white")

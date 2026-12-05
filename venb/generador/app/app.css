@@ -93,3 +93,10 @@ dialog.tiempo { max-width:min(760px, 98vw); padding:12px; }
 .tiempo-tabla th, .tiempo-tabla td { padding:4px 6px; border-bottom:1px solid #e5e7eb; text-align:left; white-space:nowrap; }
 .tiempo-tabla .num { text-align:right; }
 .tiempo-pie { color:var(--gris); font-size:13px; }
+/* ventanas del mapa: punto o sitio del track, tiempo previsto y Street View */
+.leaflet-popup-content { margin:10px 12px; }
+.caja-extra { font-size:15px; line-height:1.35; color:#222; }
+.caja-extra + .caja-extra { margin-top:6px; }
+.tiempo-corto { margin-bottom:6px; } .tiempo-nota { color:var(--gris); font-size:13px; }
+.street-view { display:inline-block; font-weight:600; }
+

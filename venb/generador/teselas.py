@@ -34,6 +34,9 @@ ESTILOS = {
     "ign_orto": (["https://tms-pnoa-ma.idee.es/1.0.0/pnoa-ma/{z}/{x}/{ty}.jpeg",
                   "https://tms-ign-base.idee.es/1.0.0/IGNBaseOrto/{z}/{x}/{ty}.png"], 256, 17,
                  "Ortofoto PNOA y rótulos: © Instituto Geográfico Nacional de España (CC BY 4.0, scne.es)"),
+    # solo la ortofoto, sin rótulos: suelo del perfil 3D (los textos en perspectiva se leerían mal)
+    "ign_orto_sin_rotulos": ("https://tms-pnoa-ma.idee.es/1.0.0/pnoa-ma/{z}/{x}/{ty}.jpeg", 256, 17,
+                             "Ortofoto PNOA: © Instituto Geográfico Nacional de España (CC BY 4.0, scne.es)"),
     "terreno": ("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png", 256, 15,
                 "Relieve: Terrarium (Mapzen, AWS Open Data)"),
 }
@@ -92,7 +95,7 @@ def _vacia(img):
 def cubre(estilo, z, xs, ys):
     """¿Tiene datos el estilo en todas las teselas por las que pasa el track (metros Mercator)?"""
     # La ortofoto tiene imagen de baja resolución fuera de España: manda la cobertura de los rótulos (IGN Base)
-    estilo = {"ign_orto": "ign_base"}.get(estilo, estilo)
+    estilo = {"ign_orto": "ign_base", "ign_orto_sin_rotulos": "ign_base"}.get(estilo, estilo)
     n, mundo = 2 ** z, 2 * math.pi * R
     tx = np.floor((np.asarray(xs) + mundo / 2) / mundo * n).astype(int)
     ty = np.floor((mundo / 2 - np.asarray(ys)) / mundo * n).astype(int)

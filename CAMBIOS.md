@@ -2,6 +2,14 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.04
+
+- **Tiempo previsto en las ventanas del mapa:** en la página interactiva y en VenB en ruta, al pulsar un punto o cualquier sitio del track se abre una ventana con el km, la altitud, la hora de paso y el tiempo previsto a esa hora (cielo, temperatura, viento de cara, de costado o a favor y lluvia). Con hora de salida y menos de 16 días por delante, la previsión se consulta sola al abrir la página o la ruta en el móvil; en el móvil, sin cobertura, se usa la última consultada.
+- **Ver en Street View:** las mismas ventanas llevan un enlace que abre las imágenes de Google de ese sitio en otra ventana (en el móvil, en Google Maps). Es el enlace público de Google Maps: sin clave, sin registro y sin coste.
+- **Perfil 3D de un puerto sobre el mapa:** el suelo ya no es una cuadrícula: es la ortofoto del IGN en perspectiva, sin rótulos, con la subida encima (fuera de España, el topográfico de OpenStreetMap aclarado; sin conexión, la cuadrícula de siempre).
+
+Las rutas ya publicadas o guardadas en el móvil: en **VenB en ruta** no hay que hacer nada (lo nuevo llega con la aplicación); la **página interactiva** de una ruta, en cambio, hay que volver a generarla (y, si está en una web, volver a subirla) para que tenga las ventanas nuevas.
+
 ## 4.03
 
 - **VenB en ruta: botón «Volver a la web»** (rojo, junto al logo), para volver a la web desde la que se abrió la aplicación (si no se sabe, a vivirenbici.es).
