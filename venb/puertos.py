@@ -27,7 +27,7 @@ CARPETA = os.path.join(R.PERSISTE, 'puertos')
 SALIDAS = {'ficha': 'Ficha A4 (mapa y perfil)', 'perfil': 'Perfil suelto (PNG y SVG)', 'gpx': 'GPX del puerto con waypoints',
            'web': 'Página interactiva', 'alballut': 'Mapa ilustrado (estilo Al-Ballut)', 'personal': 'Mapa personal',
            'tronos': 'Mapa «Juego de Tronos»', 'pagina': 'Ficha web del puerto (HTML, para publicar)',
-           'perfil3d': 'Perfil 3D (experimental; PNG y PDF)'}
+           'perfil3d': 'Perfil 3D (experimental; PNG y PDF)', 'perfiltour': 'Perfil en perspectiva, estilo Tour (PNG y PDF)'}
 SALIDAS_DEFECTO = ['ficha', 'perfil', 'gpx']
 ESTILOS_FICHA = {k: v for k, v in PL.ESTILOS_INFOGRAFIA.items()}
 from generador.puertos import TRAMOS  # noqa: E402  (longitud de los bloques del perfil)
@@ -464,7 +464,7 @@ def _slug(texto):
     return re.sub(r'[^a-z0-9]+', '_', t).strip('_')[:40] or 'puerto'
 
 
-TITULOS = [('ficha_', 'Ficha del puerto'), ('perfil_puerto', 'Perfil'), ('perfil3d_', 'Perfil 3D (experimental)'), ('mapa_ilustrado', 'Mapa ilustrado (Al-Ballut)'),
+TITULOS = [('ficha_', 'Ficha del puerto'), ('perfil_puerto', 'Perfil'), ('perfil3d_', 'Perfil 3D (experimental)'), ('perfiltour_', 'Perfil en perspectiva'), ('mapa_ilustrado', 'Mapa ilustrado (Al-Ballut)'),
            ('mapa_personal', 'Mapa personal'), ('mapa_tronos', 'Mapa «Juego de Tronos»'), ('ruta_interactiva', 'Página interactiva'),
            ('PUERTO_', 'GPX con waypoints'), ('pagina_puerto', 'Ficha web del puerto')]
 
@@ -649,6 +649,10 @@ def _generar_puerto(d, t, p, n, par, marca):
     if 'perfil' in sal:
         print('  perfil…', flush=True)
         A.perfil(rel, sub['km'], sub['ele'], puntos, p['nombre'], p['subtitulo'], os.path.join(sd, 'perfil_puerto'), marca)
+    if 'perfiltour' in sal:
+        print('  perfil en perspectiva (estilo Tour)…', flush=True)
+        from generador import perfil_tour
+        perfil_tour.generar(rel, sub['km'], sub['ele'], puntos, p['nombre'], p['subtitulo'], os.path.join(sd, 'perfiltour_puerto'), marca)
     if 'perfil3d' in sal:
         print('  perfil 3D…', flush=True)
         from generador import perfil3d

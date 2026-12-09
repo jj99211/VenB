@@ -1,6 +1,6 @@
-"""VenB en ruta (la aplicación para el móvil que vive en la web de VenB): empaquetarla por versión y comprobar cuál está subida.
+"""VenB móvil (la aplicación para el móvil que vive en la web de VenB): empaquetarla por versión y comprobar cuál está subida.
 
-    python scripts/app_en_ruta.py zip [X.YZ]      escribe VenB-en-ruta-X.YZ.zip en la raíz de PROYECTO_VenB (lo hace empaquetar.py)
+    python scripts/app_en_ruta.py zip [X.YZ]      escribe VenB-movil-X.YZ.zip en la raíz de PROYECTO_VenB (lo hace empaquetar.py)
     python scripts/app_en_ruta.py comprobar [ZIP] compara la app de la web con un ZIP (por defecto, el de la versión más alta)
 
 Desde la 4.02 la aplicación lleva el número de versión de VenB y solo se sube a la web la de una versión publicada, siempre
@@ -25,7 +25,7 @@ PROYECTO = os.path.dirname(RAIZ)     # donde deja los ZIP empaquetar.py
 sys.path.insert(0, os.path.join(RAIZ, 'venb'))
 import planificador as PL  # noqa: E402
 
-HTACCESS = """# VenB en ruta: el navegador debe preguntar siempre si hay versión nueva de la aplicación (si no, mezcla ficheros
+HTACCESS = """# VenB móvil: el navegador debe preguntar siempre si hay versión nueva de la aplicación (si no, mezcla ficheros
 # nuevos y viejos tras una actualización). Las imágenes del mapa no están aquí y no se ven afectadas.
 <IfModule mod_headers.c>
   <FilesMatch "\\.(html|js|css|json)$">
@@ -44,8 +44,8 @@ def ficheros(version=None):
 
 
 def empaquetar(version, carpeta=PROYECTO):
-    """VenB-en-ruta-X.YZ.zip con la carpeta app/ lista para subir."""
-    destino = os.path.join(carpeta, f'VenB-en-ruta-{version}.zip')
+    """VenB-movil-X.YZ.zip con la carpeta app/ lista para subir."""
+    destino = os.path.join(carpeta, f'VenB-movil-{version}.zip')
     # Fecha real del empaquetado, no una fija: el servidor calcula el ETag con la fecha y el tamaño, y con una fecha fija
     # un sw.js nuevo del mismo tamaño que el anterior recibe un 304 y los móviles no se actualizan nunca.
     ahora = time.localtime()[:6]
@@ -62,7 +62,7 @@ def empaquetar(version, carpeta=PROYECTO):
 
 
 def _version_zip(ruta):
-    m = re.search(r'VenB-en-ruta-(\d+)\.(\d+)\.zip$', ruta)
+    m = re.search(r'VenB-(?:en-ruta|movil)-(\d+)\.(\d+)\.zip$', ruta)
     return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
 
 
@@ -73,9 +73,9 @@ def _version_sw(texto):
 
 def comprobar(zip_ruta=None):
     if not zip_ruta:
-        zips = sorted(glob.glob(os.path.join(PROYECTO, 'VenB-en-ruta-*.zip')), key=_version_zip)
+        zips = sorted(glob.glob(os.path.join(PROYECTO, 'VenB-movil-*.zip')), key=_version_zip)
         if not zips:
-            sys.exit('No hay ningún VenB-en-ruta-X.YZ.zip en la carpeta del proyecto: ejecuta scripts/empaquetar.py.')
+            sys.exit('No hay ningún VenB-movil-X.YZ.zip en la carpeta del proyecto: ejecuta scripts/empaquetar.py.')
         zip_ruta = zips[-1]
     with zipfile.ZipFile(zip_ruta) as z:
         local = {n[len('app/'):]: z.read(n) for n in z.namelist() if n.startswith('app/') and not n.endswith('/')}

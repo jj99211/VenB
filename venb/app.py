@@ -23,6 +23,7 @@ import datos_venb as D
 import diario as DI
 import importar as IM
 import planificador as PL
+from generador import video as VI
 import puertos as PU
 import red as RED
 import rutas as R
@@ -1332,7 +1333,8 @@ def plan_ver(pid):
     PL.asegurar_gpx(pid)
     return render_template('plan.html', e=e, qr_app=PL._qr_svg(PL.APP_EN_RUTA), nombre_archivo_ruta=PL.carpeta_web(pid) + '.venb.json', app_en_ruta=PL.APP_EN_RUTA, a=PL.analisis(pid), p=PL.parametros(pid), ficheros=PL.ficheros(pid), documentos=PL.documentos(pid), reciente=PL.velocidad_reciente(),
                            iframe=PL.codigo_iframe(pid), carpeta_web=PL.carpeta_web(pid), reglas=PL.reglas_rm(), modalidades=PL.MODALIDADES, salidas=PL.SALIDAS, grupos_salidas=PL.GRUPOS_SALIDAS, tipos=PL.TIPOS_PARADA, paletas=PL.PALETAS, estilos=PL.ESTILOS_INFOGRAFIA, aj=R.ajustes(),
-                           clubes=CL.lista(), banderas=PL.banderas(), mapas_ficha=FC.MAPAS, tipos_ruta=FC.TIPOS_RUTA, max_texto_ficha=PL.MAX_TEXTO_FICHA)
+                           clubes=CL.lista(), banderas=PL.banderas(), mapas_ficha=FC.MAPAS, tipos_ruta=FC.TIPOS_RUTA, max_texto_ficha=PL.MAX_TEXTO_FICHA,
+                           fondos_video=VI.FONDOS, duraciones_video=VI.DURACIONES)
 
 
 @app.post('/planificador/bandera')
@@ -1474,7 +1476,7 @@ def plan_archivo_ruta_antiguo(pid):
 @app.route('/planificador/<pid>/archivo/<nombre>')
 @app.route('/planificador/<pid>/archivo/', defaults={'nombre': None})
 def plan_archivo_ruta(pid, nombre=None):
-    """Archivo de la ruta para llevarla al móvil (VenB en ruta, «Añadir una ruta»): la dirección lleva su nombre."""
+    """Archivo de la ruta para llevarla al móvil (VenB móvil, «Añadir una ruta»): la dirección lleva su nombre."""
     _plan(pid)
     try:
         correcto, texto = PL.archivo_ruta(pid)

@@ -30,6 +30,7 @@
 <footer>{{ nombre_app }} {{ version }}, de <a href="https://www.vivirenbici.es">José A. Jiménez</a> (<a href="https://www.vivirenbici.es">vivirenbici.es</a>). Soporte: <a href="mailto:jj99211@gmail.com">jj99211@gmail.com</a>. Licencia <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.es">CC BY-NC-SA 4.0</a>. Tus datos se quedan en {{ "el ordenador donde está instalada VenB" if remoto else "este ordenador" }}.</footer>
 <script src="{{ url_for('static', filename='menu.js') }}"></script>
 <script src="{{ url_for('static', filename='plegables.js') }}"></script>
+<script src="{{ url_for('static', filename='filas.js') }}" defer></script>
 <script src="{{ url_for('static', filename='graficas.js') }}"></script>
 {% block guiones %}{% endblock %}
 </body>

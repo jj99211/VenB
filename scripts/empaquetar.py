@@ -1,7 +1,7 @@
 """Genera el ZIP instalable de VenB a partir de la versión etiquetada en git, en la carpeta que contiene el repositorio.
 Uso: python scripts/empaquetar.py [--con-datos] [--sin-manual]
 Junto al ZIP deja el manual de usuario en ODT y PDF (scripts/manual.py), con el mismo texto que la Ayuda, y las guías
-rápidas de instalación de VenB y VenB Rutas en PDF (scripts/guia.py) y la app VenB-en-ruta-X.YZ.zip (scripts/app_en_ruta.py), y borra los de versiones anteriores. Para publicarlos: scripts/publicar.py.
+rápidas de instalación de VenB y VenB Rutas en PDF (scripts/guia.py) y la app VenB-movil-X.YZ.zip (scripts/app_en_ruta.py), y borra los de versiones anteriores. Para publicarlos: scripts/publicar.py.
 Solo entra lo que está en git, salvo lo marcado export-ignore. Con --con-datos añade tus datos e
 informes en datos_iniciales/, nunca secretos: es un ZIP privado. El instalador los copia a VenB-datos sin sobrescribir."""
 import hashlib
@@ -59,7 +59,7 @@ def main():
     if not con_datos:     # VenB Rutas (solo el Planificador), con el mismo número de versión
         import empaquetar_rutas
         print(empaquetar_rutas.empaquetar(version))
-        import app_en_ruta  # VenB en ruta (la app del blog) de esta versión, lista para subir
+        import app_en_ruta  # VenB móvil (la app del blog) de esta versión, lista para subir
         print(app_en_ruta.empaquetar(version, os.path.dirname(RAIZ)))
     if not con_datos and '--sin-manual' not in sys.argv:
         import guia       # guías rápidas de instalación de las dos ediciones (una página cada una)

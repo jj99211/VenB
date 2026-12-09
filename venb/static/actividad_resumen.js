@@ -62,8 +62,21 @@
       el(r, 'title', {}).textContent = `Sin datos (${s}): km ${num(k0, 1)}–${num(k1, 1)}`;
     }
     const linea = pts.map((q, i) => `${i ? 'L' : 'M'}${x(q[0]).toFixed(1)},${y(q[1]).toFixed(1)}`).join('');
-    el(svg, 'path', { d: `${linea}L${x(pts[pts.length - 1][0]).toFixed(1)},${H - mb}L${x(pts[0][0]).toFixed(1)},${H - mb}Z`, class: 'ra-area' });
+    const area = `${linea}L${x(pts[pts.length - 1][0]).toFixed(1)},${H - mb}L${x(pts[0][0]).toFixed(1)},${H - mb}Z`;
+    el(svg, 'path', { d: area, class: 'ra-area' });
+    // 4.06: lo recorrido, sombreado más oscuro hasta el punto (crece con la animación)
+    const idClip = 'ra-hecho-' + Math.random().toString(36).slice(2);
+    const recorte = el(el(svg, 'defs', {}), 'clipPath', { id: idClip });
+    const rect = el(recorte, 'rect', { x: mi, y: 0, width: 0, height: H });
+    el(svg, 'path', { d: area, class: 'ra-area-hecha', 'clip-path': `url(#${idClip})` });
     el(svg, 'path', { d: linea, class: 'ra-linea' });
+    // desnivel positivo acumulado (con un umbral de 2 m para no sumar el ruido de la altitud)
+    const sube = [0]; let base = pts[0][1];
+    for (let i = 1; i < pts.length; i++) {
+      let s2 = sube[i - 1];
+      if (pts[i][1] > base + 2) { s2 += pts[i][1] - base; base = pts[i][1]; } else if (pts[i][1] < base - 2) base = pts[i][1];
+      sube.push(s2);
+    }
     // lectura al pasar el ratón o el dedo
     const cruz = el(svg, 'line', { class: 'cruz', y1: ma, y2: H - mb, visibility: 'hidden' });
     const punto = el(svg, 'circle', { r: 4, class: 'ra-punto', visibility: 'hidden' });
@@ -71,20 +84,48 @@
     dato.className = 'suave ra-dato';
     dato.textContent = 'Pasa el ratón por el perfil para ver la distancia y la altitud.';
     caja.appendChild(dato);
+    const poner = d => {
+      let a = 0, b = pts.length - 1;
+      while (b - a > 1) { const m = (a + b) >> 1; if (pts[m][0] < d) a = m; else b = m; }
+      const i = Math.abs(pts[a][0] - d) < Math.abs(pts[b][0] - d) ? a : b, q = pts[i];
+      cruz.setAttribute('x1', x(q[0])); cruz.setAttribute('x2', x(q[0])); cruz.setAttribute('visibility', 'visible');
+      punto.setAttribute('cx', x(q[0])); punto.setAttribute('cy', y(q[1])); punto.setAttribute('visibility', 'visible');
+      rect.setAttribute('width', Math.max(0, x(q[0]) - mi));
+      dato.textContent = `km ${num(q[0], 1)} · ${num(q[1])} m de altitud · +${num(sube[i])} m acumulados`;
+      marcarMapa(q);
+    };
     const mover = e => {
       const r = svg.getBoundingClientRect(), d = ((e.clientX - r.left) * W / r.width - mi) / (W - mi - md) * dmax;
       if (d < 0 || d > dmax) return;
-      let a = 0, b = pts.length - 1;
-      while (b - a > 1) { const m = (a + b) >> 1; if (pts[m][0] < d) a = m; else b = m; }
-      const q = Math.abs(pts[a][0] - d) < Math.abs(pts[b][0] - d) ? pts[a] : pts[b];
-      cruz.setAttribute('x1', x(q[0])); cruz.setAttribute('x2', x(q[0])); cruz.setAttribute('visibility', 'visible');
-      punto.setAttribute('cx', x(q[0])); punto.setAttribute('cy', y(q[1])); punto.setAttribute('visibility', 'visible');
-      dato.textContent = `km ${num(q[0], 1)} · ${num(q[1])} m de altitud`;
-      marcarMapa(q);
+      pararAnimacion();          // el ratón manda: la animación se queda donde esté
+      poner(d);
     };
     svg.addEventListener('pointermove', mover);
     svg.addEventListener('pointerdown', mover);
+    animar(poner, dmax, caja);
     return true;
+  }
+
+  // 4.06: al abrirse, el recorrido se dibuja solo (punto que avanza, perfil sombreado hasta él y km y desnivel acumulados);
+  // al pasar el ratón por el perfil se para donde esté. «▶ Repetir» la vuelve a empezar.
+  const DURACION = 8000;          // ms
+  let animacion = null;
+  function pararAnimacion() { if (animacion) cancelAnimationFrame(animacion); animacion = null; }
+  function animar(poner, dmax, caja) {
+    pararAnimacion();
+    let boton = caja.querySelector('.ra-repetir');
+    if (!boton) {
+      boton = document.createElement('button'); boton.type = 'button'; boton.className = 'discreto ra-repetir'; boton.textContent = '▶ Repetir';
+      boton.addEventListener('click', () => animar(poner, dmax, caja)); caja.appendChild(boton);
+    }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { poner(dmax); return; }
+    const t0 = performance.now();
+    const paso = t => {
+      const f = Math.min(1, (t - t0) / DURACION);
+      poner(dmax * f);
+      animacion = f < 1 ? requestAnimationFrame(paso) : null;
+    };
+    animacion = requestAnimationFrame(paso);
   }
 
   let marcarMapa = () => {};
@@ -97,7 +138,13 @@
     const W = (x1 - x0) * esc + 2 * m, H = (y1 - y0) * esc + 2 * m;
     const px = q => [m + (q[1] * k - x0) * esc, m + (y1 - q[0]) * esc];
     const svg = el(caja, 'svg', { viewBox: `0 0 ${W.toFixed(1)} ${H.toFixed(1)}`, width: W.toFixed(0), height: H.toFixed(0), role: 'img', 'aria-label': 'Recorrido de la actividad, con el norte arriba' });
-    el(svg, 'path', { class: 'ra-track', d: t.map((q, i) => (i ? 'L' : 'M') + px(q).map(v => v.toFixed(1)).join(',')).join('') });
+    const dTrack = t.map((q, i) => (i ? 'L' : 'M') + px(q).map(v => v.toFixed(1)).join(',')).join('');
+    el(svg, 'path', { class: 'ra-track ra-track-tenue', d: dTrack });
+    const hecho = el(svg, 'path', { class: 'ra-track', d: dTrack });
+    const largo = [0];
+    for (let i = 1; i < t.length; i++) { const [a1, b1] = px(t[i - 1]), [a2, b2] = px(t[i]); largo.push(largo[i - 1] + Math.hypot(a2 - a1, b2 - b1)); }
+    const total = largo[largo.length - 1] || 1;
+    hecho.setAttribute('stroke-dasharray', `0 ${total + 1}`);
     const [sx, sy] = px(t[0]), [fx, fy] = px(t[t.length - 1]);
     el(svg, 'circle', { cx: fx, cy: fy, r: 4, class: 'ra-fin' });
     el(svg, 'circle', { cx: sx, cy: sy, r: 4, class: 'ra-inicio' });
@@ -109,6 +156,7 @@
       if (i < 0) return;
       const [ax, ay] = px(t[j]);
       aqui.setAttribute('cx', ax); aqui.setAttribute('cy', ay); aqui.setAttribute('visibility', 'visible');
+      hecho.setAttribute('stroke-dasharray', `${largo[j].toFixed(1)} ${total + 1}`);
     };
     return true;
   }
@@ -148,6 +196,6 @@
       document.getElementById('ra-titulo').textContent = 'No se ha podido leer la actividad';
     });
   });
-  dlg.addEventListener('close', () => { if (ultimo) ultimo.focus(); });
+  dlg.addEventListener('close', () => { pararAnimacion(); if (ultimo) ultimo.focus(); });
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });   // clic fuera de la ventana
 })();

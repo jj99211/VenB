@@ -257,6 +257,13 @@
   if (casillaWeb) casillaWeb.addEventListener('change', () => {
     if (!casillaWeb.checked) document.querySelectorAll('input[name=salida][value=webzip], input[name=salida][value=movil]').forEach(c => { c.checked = false; });
   });
+  // ---------- vídeo de la ruta (4.06): sus opciones, solo si se va a generar; el color, solo con «Otro color»
+  const casillaVideo = document.querySelector('input[name=salida][value=video]');
+  const verVideo = () => { $('opciones-video').hidden = !(casillaVideo && casillaVideo.checked); $('vi-color-lbl').hidden = $('vi-fondo').value !== 'color'; };
+  if (casillaVideo) casillaVideo.addEventListener('change', verVideo);
+  $('vi-fondo').addEventListener('change', verVideo);
+  if (P && P.video) { $('vi-fondo').value = P.video.fondo; $('vi-color').value = P.video.color; $('vi-segundos').value = String(P.video.segundos); }
+  verVideo();
   // ---------- ficha «versión club»: su panel, solo si se va a generar
   const casillaFicha = document.querySelector('input[name=salida][value=ficha]');
   const verFicha = () => { $('panel-ficha').hidden = !(casillaFicha && casillaFicha.checked); };
@@ -646,6 +653,7 @@
       velocidades: { tramos: V.tramos.map(t => [t[0] * 100, t[1]]), resto: V.resto, fatiga_pct: V.fatiga_pct, fatiga_cada_pct: V.fatiga_cada * 100,
         fatiga_max_pct: V.fatiga_max_pct, factor: V.factor },
       salidas, paleta: $('paleta').value, estilo_infografia: $('estilo-infografia').value, club: $('club') ? $('club').value : '', auto_lugares: $('auto-lugares').checked, track_pendiente: $('track-pendiente').checked, orientacion: $('orientacion').value, servicios: $('servicios').checked,
+      video: { fondo: $('vi-fondo').value, color: $('vi-color').value, segundos: +$('vi-segundos').value },
       ficha: Object.assign(Object.fromEntries(Object.entries(FC).map(([k, id]) => [k, $(id).value])), { ocultar: ocultos(), _editados: [...fcEditados] }),
     };
   }
@@ -841,3 +849,4 @@
   pintar();
   if (X.fase === 'generando') esperar();
 })();
+

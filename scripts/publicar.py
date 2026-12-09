@@ -18,7 +18,7 @@ from empaquetar import RAIZ, git  # noqa: E402
 
 FIJOS = {'VenB-{v}.zip': 'VenB.zip', 'VenB-{v}-Rutas.zip': 'VenB-Rutas.zip', 'Manual_VenB-{v}.pdf': 'Manual_VenB.pdf', 'Instalar_VenB-{v}.pdf': 'Instalar_VenB.pdf',
          'Instalar_VenB_Rutas-{v}.pdf': 'Instalar_VenB_Rutas.pdf', 'Movil_VenB-{v}.pdf': 'Llevar_al_movil_VenB.pdf',
-         'VenB-en-ruta-{v}.zip': 'VenB-en-ruta.zip'}
+         'VenB-movil-{v}.zip': 'VenB-movil.zip'}
 
 
 def subir_fijos(version, carpeta):
@@ -50,7 +50,7 @@ def main():
     carpeta = os.path.dirname(RAIZ)
     ficheros = [f'VenB-{version}.zip', f'VenB-{version}-Rutas.zip', f'Manual_VenB-{version}.pdf',
                 f'Instalar_VenB-{version}.pdf', f'Instalar_VenB_Rutas-{version}.pdf', f'Movil_VenB-{version}.pdf',
-                f'VenB-en-ruta-{version}.zip']
+                f'VenB-movil-{version}.zip']
     faltan = [f for f in ficheros if not os.path.exists(os.path.join(carpeta, f))]
     if faltan:
         sys.exit(f'Faltan {", ".join(faltan)}: ejecuta antes scripts/empaquetar.py.')

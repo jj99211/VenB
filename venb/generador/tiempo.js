@@ -1,7 +1,7 @@
 // Tiempo previsto a tu paso (VenB): previsión horaria de Open-Meteo (sin clave, CC BY 4.0) en puntos repartidos por la
 // ruta, a la hora de paso prevista, con el viento respecto a la marcha (de cara, de costado, a favor). Una sola consulta
 // para todos los puntos, desde el navegador. La usan la página interactiva (generador/web.py la lleva dentro) y
-// VenB en ruta (fichero tiempo.js de la aplicación). El documento A4 equivalente está en generador/tiempo.py.
+// VenB móvil (fichero tiempo.js de la aplicación). El documento A4 equivalente está en generador/tiempo.py.
 // VenB © José A. Jiménez (https://www.vivirenbici.es). Licencia CC BY-NC-SA 4.0.
 "use strict";
 const VenBTiempo = (() => {

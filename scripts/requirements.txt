@@ -11,3 +11,4 @@ requests
 scipy
 pdfplumber
 segno
+imageio-ffmpeg; sys_platform == "win32"     # vídeo de la ruta en Windows (en Linux, el ffmpeg del sistema)

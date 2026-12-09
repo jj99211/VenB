@@ -1,4 +1,4 @@
-// VenB en ruta: rutas de VenB guardadas en el móvil (datos y mapa a lo largo del track) y «Dónde estoy» a demanda.
+// VenB móvil: rutas de VenB guardadas en el móvil (datos y mapa a lo largo del track) y «Dónde estoy» a demanda.
 // Todo se calcula en el móvil: la posición no se envía a ningún sitio.
 // Las rutas llegan de cuatro formas: de esta misma web (?ruta=<carpeta>), de la página de la ruta en cualquier web, que
 // abre la aplicación con ?recibir=1 y le pasa la ruta con postMessage (desde la 4.02), de un archivo .venb.json (botón
@@ -12,7 +12,7 @@ const RUTAS_URL = new URL("../", location.href).href;        // las rutas de est
 const DIR_APP = new URL("./", location.href).href.replace(/^https?:\/\/vivirenbici\.es\//, "https://www.vivirenbici.es/");
 const CACHE_DATOS = "venb-rutas-datos";
 const cacheTeselas = id => "venb-teselas-" + id;
-const META = "venb-en-ruta";
+const META = "venb-en-ruta";             // nombre antiguo de la app: no cambiarlo, se perderían las rutas guardadas
 const TOLERANCIA = 5;                 // min: llegar tarde a un cierre cuenta a partir de aquí (como en VenB)
 const DIAS_LIMPIEZA = 30;             // rutas con salida pasada hace más: se propone borrarlas
 const MAX_TESELAS = 1500;          // niveles de más detalle (15–17) solo mientras el total no pase de aquí (unos 25 MB)
@@ -23,6 +23,10 @@ const CAPAS = {
   ign_mtn: { url: "https://tms-mapa-raster.ign.es/1.0.0/mapa-raster/{z}/{x}/{y}.jpeg", tms: true, max: 17, atrib: "© IGN España (CC BY 4.0)" },
   topo: { url: "https://a.tile.opentopomap.org/{z}/{x}/{y}.png", tms: false, max: 17, atrib: "© OpenStreetMap, OpenTopoMap (CC BY-SA)" },
 };
+// ortofoto (4.06): solo con cobertura, en directo y solo lo que se ve; no se guarda con la ruta (pesaría decenas de MB).
+// sw.js guarda las últimas teselas vistas (MAX_ORTO) para cortes breves y borra las más antiguas. PNOA: solo España.
+const ORTO = { url: "https://tms-pnoa-ma.idee.es/1.0.0/pnoa-ma/{z}/{x}/{y}.jpeg", tms: true, max: 19, atrib: "Ortofoto PNOA © IGN España (CC BY 4.0)" };
+const FONDO = "venb-fondo";            // "orto" o "mapa": lo último que eligió el usuario
 const ANDROID = /Android/i.test(navigator.userAgent), IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 
 // ---------- utilidades
@@ -48,12 +52,25 @@ function avisar(el, html, clase) { el.className = "aviso" + (clase ? " " + clase
 const SEGURA = window.isSecureContext && "caches" in window;
 if (location.hostname === "vivirenbici.es" && !Object.keys(meta().rutas).length) location.replace(DIR_APP + location.search);
 if (SEGURA && "serviceWorker" in navigator) {
+  // versión nueva (desde la 4.06): el service worker nuevo se instala solo y toma el control; esta página sigue siendo la
+  // anterior hasta recargarla: se avisa y un toque la recarga (no hace falta cerrar la aplicación ni borrar nada)
+  let habia = !!navigator.serviceWorker.controller;      // la primera instalación no es una versión nueva
   navigator.serviceWorker.register("sw.js").catch(() => {});
-  navigator.serviceWorker.addEventListener("controllerchange", () => estadoApp());
+  navigator.serviceWorker.addEventListener("controllerchange", () => { estadoApp(); if (habia) $("nueva-version").hidden = false; habia = true; });
+  document.addEventListener("visibilitychange", () => {      // al volver a la aplicación, ¿hay versión nueva?
+    if (document.visibilityState === "visible" && navigator.onLine)
+      navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
+  });
 }
+if (!$("nueva-version")) {      // index.html de otra versión (no debería pasar: sw.js cambia la aplicación entera)
+  const b = document.createElement("button"); b.type = "button"; b.id = "nueva-version"; b.hidden = true;
+  b.innerHTML = "Hay una versión nueva de VenB móvil: <b>toca para usarla</b>"; document.body.appendChild(b);
+}
+$("nueva-version").onclick = () => location.reload();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 $("dir-app").textContent = DIR_APP;
 $("version-app").textContent = (typeof VERSION_APP === "string" ? VERSION_APP.split("-")[0] : "");
+$("version-pie").textContent = $("version-app").textContent ? "versión " + $("version-app").textContent : "";
 if (!ANDROID) $("anadir-android").hidden = true;
 
 async function estadoApp() {
@@ -143,6 +160,7 @@ async function pintarPublicadas(m) {
 $("borrar-todo").onclick = async () => {
   if (!confirm("¿Borrar todas las rutas guardadas en el móvil, con sus mapas?")) return;
   for (const id of Object.keys(meta().rutas)) await borrarRuta(id);
+  try { await caches.delete("venb-orto"); } catch (e) {}          // las últimas teselas de ortofoto vistas
   pintarLista();
 };
 
@@ -414,7 +432,7 @@ async function abrirRuta(id, apilar = true) {
     else { alert("Los datos de esta ruta ya no están en el móvil. Vuelve a añadirla."); pintarLista(); }
     return;
   }
-  D = await r.json(); rutaId = id; ultimo = null; libre = false;
+  D = await r.json(); rutaId = id; ultimo = null; libre = false; vista = null; marcaKm = null; if (marca && mapa) mapa.removeLayer(marca);
   ultimoKm = rm && rm.ultimoKm != null && Date.now() - (rm.ultimoT || 0) < 12 * 3600e3 ? rm.ultimoKm : null;
   prepararPerfil();
   $("pantalla-lista").hidden = true; $("pie").hidden = true; $("pantalla-ruta").hidden = false; $("hoja").hidden = true;
@@ -434,6 +452,7 @@ async function abrirRuta(id, apilar = true) {
   const c = CAPAS[D.base] ? CAPAS[D.base] : CAPAS.topo;
   // más allá del último nivel guardado, se amplía la imagen (sin cobertura no hay otra)
   capa = L.tileLayer(c.url, { tms: c.tms, maxZoom: 18, maxNativeZoom: Math.min(c.max, (rm && rm.zmax) || c.max), attribution: c.atrib }).addTo(mapa);
+  ponerFondo(localStorage.getItem(FONDO) === "orto" && navigator.onLine, true);
   capasRuta.clearLayers(); yo = null; capaTiempo.clearLayers(); rotulosTiempo = [];
   const trazo = D.trazo.map(t => [t[0], t[1]]);
   L.polyline(trazo, { color: "#111", weight: 10, opacity: .45 }).on("click", ventanaTrack).addTo(capasRuta);
@@ -448,6 +467,35 @@ async function abrirRuta(id, apilar = true) {
   pintarSeguimiento(); pintarPlan(); tiempoAlAbrir();
   setTimeout(() => { mapa.invalidateSize(); mapa.fitBounds(L.latLngBounds(trazo), { padding: [24, 24] }); dibujarPerfil(); pintarTiempo(); }, 50);
 }
+// ---------- fondo: mapa guardado (sin cobertura) u ortofoto (con cobertura)
+let capaOrto = null, botonFondo = null;
+function ponerFondo(orto, callado) {
+  if (!mapa) return;
+  if (!botonFondo) {
+    const Ctl = L.Control.extend({ options: { position: "topright" }, onAdd() {
+      const b = L.DomUtil.create("button", "boton-fondo"); b.type = "button";
+      L.DomEvent.disableClickPropagation(b); b.onclick = () => ponerFondo(!capaOrto || !mapa.hasLayer(capaOrto)); return b; } });
+    botonFondo = new Ctl().addTo(mapa).getContainer();
+  }
+  if (orto && !navigator.onLine) {
+    if (!callado) avisar($("aviso-mapa"), "Sin cobertura no hay ortofoto: sigue el mapa guardado.", "");
+    orto = false;
+  } else $("aviso-mapa").hidden = true;
+  if (orto) {
+    if (!capaOrto) capaOrto = L.tileLayer(ORTO.url, { tms: ORTO.tms, maxZoom: 19, maxNativeZoom: ORTO.max, attribution: ORTO.atrib });
+    if (!mapa.hasLayer(capaOrto)) capaOrto.addTo(mapa);
+    capaOrto.bringToBack(); if (capa) mapa.removeLayer(capa);
+  } else {
+    if (capaOrto && mapa.hasLayer(capaOrto)) mapa.removeLayer(capaOrto);
+    if (capa && !mapa.hasLayer(capa)) capa.addTo(mapa).bringToBack();
+  }
+  if (!callado) localStorage.setItem(FONDO, orto ? "orto" : "mapa");
+  botonFondo.innerHTML = orto ? "🗺<span>Mapa</span>" : "🛰<span>Ortofoto</span>";
+  botonFondo.title = orto ? "Volver al mapa (funciona sin cobertura)" : "Ver la ortofoto (solo con cobertura)";
+}
+window.addEventListener("offline", () => { if (capaOrto && mapa && mapa.hasLayer(capaOrto)) { ponerFondo(false, true); avisar($("aviso-mapa"), "Sin cobertura: vuelve el mapa guardado.", ""); } });
+window.addEventListener("online", () => { if (D && localStorage.getItem(FONDO) === "orto") ponerFondo(true, true); });
+
 function cerrarRuta() {
   pararSeguir(); quiereSeguir = false;
   $("pantalla-ruta").hidden = true; $("pantalla-lista").hidden = false; $("pie").hidden = false;
@@ -499,15 +547,24 @@ $("plan").onclick = () => $("hoja").hidden ? abrirHoja() : cerrarHoja();
 $("cerrar-hoja").onclick = cerrarHoja;
 
 // perfil en la franja de abajo, con tu posición
+// Desde la 4.06 se amplía con dos dedos, se desplaza arrastrando y «⟲» vuelve a la escala normal (vista: km k0–k1).
+// Un toque marca ese punto en el mapa (punto amarillo) y lo centra con algo más de zoom; tu posición pasa a parpadear.
+let vista = null, marcaKm = null, marca = null;
 function dibujarPerfil() {
   const svg = $("perfil"), W = svg.clientWidth || 360, H = svg.clientHeight || 110, m = { l: 6, r: 6, t: 22, b: 16 };
-  const total = D.total_km, maxE = Math.max(...ELE_TR), minE = Math.min(...ELE_TR), rango = Math.max(maxE - minE, 50);
-  const X = k => m.l + k / total * (W - m.l - m.r), Y = e => H - m.b - (e - minE) / rango * (H - m.t - m.b);
-  const linea = D.track.map(t => X(t[3]).toFixed(1) + "," + Y(t[2]).toFixed(1)).join(" ");
-  let s = `<polygon fill="#f5c400" points="${X(0)},${H - m.b} ${linea} ${X(total)},${H - m.b}"/>`
+  const total = D.total_km, k0 = vista ? vista[0] : 0, k1 = vista ? vista[1] : total;
+  const dentro = D.track.filter((t, i, a) => t[3] >= k0 && t[3] <= k1 || (a[i + 1] && a[i + 1][3] >= k0 && t[3] < k0) || (a[i - 1] && a[i - 1][3] <= k1 && t[3] > k1));
+  const eles = (vista ? dentro.map(t => t[2]) : ELE_TR);
+  const maxE = Math.max(...eles), minE = Math.min(...eles), rango = Math.max(maxE - minE, vista ? 20 : 50);
+  const X = k => m.l + (k - k0) / (k1 - k0) * (W - m.l - m.r), Y = e => H - m.b - (e - minE) / rango * (H - m.t - m.b);
+  const linea = dentro.map(t => X(t[3]).toFixed(1) + "," + Y(t[2]).toFixed(1)).join(" ");
+  const a0 = dentro.length ? X(dentro[0][3]) : X(k0), a1 = dentro.length ? X(dentro[dentro.length - 1][3]) : X(k1);
+  let s = `<polygon fill="#f5c400" points="${a0},${H - m.b} ${linea} ${a1},${H - m.b}"/>`
     + `<polyline fill="none" stroke="#7a5c00" stroke-width="1.5" points="${linea}"/>`;
-  const paso = total > 300 ? 50 : total > 100 ? 20 : total > 30 ? 10 : 5;
-  for (let k = paso; k < total - paso / 3; k += paso) s += `<text x="${X(k)}" y="${H - 3}" font-size="11" text-anchor="middle" fill="#666">${k}</text>`;
+  const ancho = k1 - k0;
+  const paso = ancho > 300 ? 50 : ancho > 100 ? 20 : ancho > 30 ? 10 : ancho > 12 ? 5 : ancho > 5 ? 2 : ancho > 2 ? 1 : 0.5;
+  for (let k = Math.ceil((k0 + paso / 3) / paso) * paso; k < k1 - paso / 3; k += paso)
+    s += `<text x="${X(k)}" y="${H - 3}" font-size="11" text-anchor="middle" fill="#666">${String(+k.toFixed(1)).replace(".", ",")}</text>`;
   for (const p of D.puntos) if (p.control || (p.tipo && ICONOS[p.tipo])) {
     s += `<line x1="${X(p.km)}" x2="${X(p.km)}" y1="${Y(p.alt)}" y2="${m.t - 2}" stroke="#777" stroke-dasharray="2 3"/>`
        + `<text x="${X(p.km)}" y="${m.t - 5}" font-size="13" text-anchor="middle">${p.tipo && ICONOS[p.tipo] ? ICONOS[p.tipo] : esc(p.control)}</text>`;
@@ -515,10 +572,70 @@ function dibujarPerfil() {
   if (ultimoKm != null) {
     const e = interp(KM_TR, ELE_TR, ultimoKm);
     s += `<line x1="${X(ultimoKm)}" x2="${X(ultimoKm)}" y1="${m.t}" y2="${H - m.b}" stroke="#1a73e8" stroke-width="3"/>`
-       + `<circle cx="${X(ultimoKm)}" cy="${Y(e)}" r="7" fill="#1a73e8" stroke="#fff" stroke-width="3"/>`;
+       + `<circle cx="${X(ultimoKm)}" cy="${Y(e)}" r="7" fill="#1a73e8" stroke="#fff" stroke-width="3"${marcaKm != null ? ' class="parpadea"' : ""}/>`;
+  }
+  if (marcaKm != null) {
+    const e = interp(KM_TR, ELE_TR, marcaKm);
+    s += `<line x1="${X(marcaKm)}" x2="${X(marcaKm)}" y1="${m.t}" y2="${H - m.b}" stroke="#333" stroke-width="1.5" stroke-dasharray="3 2"/>`
+       + `<circle cx="${X(marcaKm)}" cy="${Y(e)}" r="7" fill="#ffd400" stroke="#333" stroke-width="2"/>`
+       + `<text x="${Math.min(W - 40, Math.max(40, X(marcaKm)))}" y="${m.t - 5}" font-size="12" font-weight="700" text-anchor="middle" fill="#111" paint-order="stroke" stroke="#fff" stroke-width="3">km ${kmTxt(marcaKm)} · ${mTxt(e)} m</text>`;
   }
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.innerHTML = s;
+  $("perfil-normal").hidden = !vista;
+  svg._X = { m, W, k0, k1 };
+}
+// gestos del perfil: un dedo arrastra (si está ampliado) o marca un punto con un toque; dos dedos amplían
+(function () {
+  const svg = $("perfil"), dedos = new Map();
+  let inicio = null, pellizco = null, movido = false;
+  const kmDe = x => { const v = svg._X, r = svg.getBoundingClientRect(); const px = (x - r.left) / r.width * v.W;
+    return v.k0 + (px - v.m.l) / (v.W - v.m.l - v.m.r) * (v.k1 - v.k0); };
+  const fijar = (a, b) => {
+    const total = D.total_km, minimo = Math.min(1, total);
+    let w = Math.max(minimo, Math.min(total, b - a)); a = Math.max(0, Math.min(total - w, a));
+    vista = w >= total - 1e-6 ? null : [a, a + w]; dibujarPerfil();
+  };
+  svg.addEventListener("pointerdown", e => {
+    if (!D) return; svg.setPointerCapture(e.pointerId); dedos.set(e.pointerId, e.clientX);
+    if (dedos.size === 1) { inicio = { x: e.clientX, t: Date.now(), v: vista ? vista.slice() : [0, D.total_km] }; movido = false; }
+    if (dedos.size === 2) { const [x1, x2] = [...dedos.values()]; const v = vista ? vista.slice() : [0, D.total_km];
+      pellizco = { d: Math.abs(x2 - x1) || 1, centro: kmDe((x1 + x2) / 2), v }; movido = true; }
+  });
+  svg.addEventListener("pointermove", e => {
+    if (!dedos.has(e.pointerId)) return; dedos.set(e.pointerId, e.clientX);
+    if (dedos.size === 2 && pellizco) {
+      const [x1, x2] = [...dedos.values()], f = pellizco.d / (Math.abs(x2 - x1) || 1), w = (pellizco.v[1] - pellizco.v[0]) * f;
+      const p = (pellizco.centro - pellizco.v[0]) / (pellizco.v[1] - pellizco.v[0]);
+      fijar(pellizco.centro - p * w, pellizco.centro + (1 - p) * w);
+    } else if (dedos.size === 1 && inicio) {
+      const dx = e.clientX - inicio.x; if (Math.abs(dx) > 8) movido = true;
+      if (movido && vista) { const r = svg.getBoundingClientRect(), dk = dx / r.width * (inicio.v[1] - inicio.v[0]); fijar(inicio.v[0] - dk, inicio.v[1] - dk); }
+    }
+  });
+  const fin = e => {
+    if (!dedos.has(e.pointerId)) return; dedos.delete(e.pointerId);
+    if (dedos.size < 2) pellizco = null;
+    if (dedos.size === 0 && inicio && !movido && Date.now() - inicio.t < 600) marcarKm(Math.max(0, Math.min(D.total_km, kmDe(e.clientX))));
+    if (dedos.size === 0) inicio = null;
+  };
+  svg.addEventListener("pointerup", fin); svg.addEventListener("pointercancel", fin);
+  svg.addEventListener("wheel", e => { if (!D) return; e.preventDefault(); const v = vista ? vista.slice() : [0, D.total_km], c = kmDe(e.clientX);
+    const f = e.deltaY > 0 ? 1.25 : 0.8; fijar(c - (c - v[0]) * f, c + (v[1] - c) * f); }, { passive: false });
+  $("perfil-normal").onclick = () => { vista = null; quitarMarca(); dibujarPerfil(); };
+})();
+function marcarKm(km) {
+  marcaKm = km;
+  const t = enTrazo(km), ll = [t[0], t[1]];
+  if (!marca) marca = L.marker(ll, { icon: L.divIcon({ className: "marca-perfil", iconSize: [20, 20] }), zIndexOffset: 1500, interactive: false });
+  marca.setLatLng(ll); if (!mapa.hasLayer(marca)) marca.addTo(mapa);
+  libre = true; mapa.setView(ll, Math.max(mapa.getZoom() + 1, 15));
+  if (yo) yo.getElement() && yo.getElement().classList.add("parpadea");
+  dibujarPerfil();
+}
+function quitarMarca() {
+  marcaKm = null; if (marca && mapa) mapa.removeLayer(marca);
+  if (yo && yo.getElement()) yo.getElement().classList.remove("parpadea");
 }
 
 // panel de arriba: km, altitud y desnivel según tu posición en el track (no lo grabado por el GPS)
@@ -572,19 +689,61 @@ function ubicar(pos, recalcular) {
   const { salida } = horario();
   const { min, candidatos } = enTrack(lat, lon);
   const res = calcular(D, salida || ahora);
-  // si la ruta pasa varias veces por aquí: la pasada que sigue a la última conocida (sin volver atrás) o, si no hay, la que cuadra con la hora
-  let c = candidatos[0];
-  if (candidatos.length > 1) {
-    const adelante = ultimoKm != null ? candidatos.filter(x => x.km >= ultimoKm - 0.5) : [];
-    if (adelante.length) c = adelante[0];
-    else if (salida) c = candidatos.reduce((a, b) => Math.abs(horaEnKm(res, b.km) - ahora) < Math.abs(horaEnKm(res, a.km) - ahora) ? b : a);
-  }
+  const { c, dudosa } = elegirPasada(candidatos, salida, res, ahora);
   ultimoKm = c.km; ultimo = { pos, ahora, min, km: c.km, res, pasos: candidatos.map(x => x.km) };
   const m = meta(); if (m.rutas[rutaId]) { m.rutas[rutaId].ultimoKm = c.km; m.rutas[rutaId].ultimoT = Date.now(); guardarMeta(m); }
   if (yo) capasRuta.removeLayer(yo);
-  yo = L.marker([lat, lon], { icon: L.divIcon({ className: "yo", iconSize: [22, 22] }), zIndexOffset: 2000 }).addTo(capasRuta);
+  yo = L.marker([lat, lon], { icon: L.divIcon({ className: "yo" + (marcaKm != null ? " parpadea" : ""), iconSize: [22, 22] }), zIndexOffset: 2000 }).addTo(capasRuta);
   if (!libre) mapa.setView([lat, lon], Math.max(mapa.getZoom(), 14));
   dibujarPerfil(); pintarSeguimiento(); pintarPlan();
+  if (dudosa && min <= 500) preguntarPasada();
+}
+
+// Tramos de ida y vuelta (4.06): la ruta pasa varias veces por aquí. Orden:
+// 1) lo que eligió el usuario hace poco (sigue en esa pasada mientras avance por ella);
+// 2) el registro anterior, solo si es evidente: ya se pasó por alguna de ellas → la siguiente;
+// 3) la hora del plan, si separa claramente las pasadas (30 min o más);
+// 4) si no, se pregunta (y la elección se recuerda). En la hoja del plan, siempre se puede cambiar.
+// No sirve el sentido de la marcha: se consulta parado y sin «Seguirme».
+const ELECCION_MS = 3 * 3600e3, SEPARA_MIN = 30;
+function elegirPasada(cands, salida, res, ahora) {
+  if (cands.length < 2) return { c: cands[0], dudosa: false };
+  const rm = meta().rutas[rutaId] || {}, el = rm.pasada;
+  if (el && Date.now() - el.t < ELECCION_MS) {
+    const sigue = cands.filter(x => x.km >= el.km - 0.5 && x.km <= el.km + 8);
+    if (sigue.length) return { c: sigue[0], dudosa: false };
+  }
+  if (ultimoKm != null && cands.some(x => x.km < ultimoKm - 0.5)) {
+    const adelante = cands.filter(x => x.km >= ultimoKm - 0.5);
+    return { c: adelante.length ? adelante[0] : cands[cands.length - 1], dudosa: false };
+  }
+  if (salida) {
+    const dif = cands.map(x => ({ x, d: Math.abs(horaEnKm(res, x.km) - ahora) / 60e3 })).sort((a, b) => a.d - b.d);
+    if (dif[1].d - dif[0].d >= SEPARA_MIN) return { c: dif[0].x, dudosa: false };
+    return { c: dif[0].x, dudosa: true };
+  }
+  return { c: ultimoKm != null ? cands.find(x => x.km >= ultimoKm - 0.5) || cands[0] : cands[0], dudosa: true };
+}
+function textoPasada(km) {         // «km 12,3 · hacia La Pandera (cima)»: el próximo punto desde ahí, para reconocerla
+  const p = D.puntos.find(q => q.km > km + 0.3);
+  return `km ${kmTxt(km)}` + (p ? ` · hacia ${esc(p.nombre)}` : " · hacia el final");
+}
+function cambiarPasada(km) {
+  if (!ultimo) return;
+  const m = meta(); if (m.rutas[rutaId]) { m.rutas[rutaId].pasada = { km, t: Date.now() }; guardarMeta(m); }
+  ultimoKm = km; ultimo.km = km;
+  const m2 = meta(); if (m2.rutas[rutaId]) { m2.rutas[rutaId].ultimoKm = km; m2.rutas[rutaId].ultimoT = Date.now(); guardarMeta(m2); }
+  dibujarPerfil(); pintarSeguimiento(); pintarPlan();
+}
+function preguntarPasada() {
+  const pasos = ultimo.pasos;
+  $("pasada-texto").innerHTML = `<p>La ruta pasa ${pasos.length === 2 ? "dos" : pasos.length} veces por aquí. ¿En cuál estás?</p>`;
+  const b = $("pasada-botones"); b.innerHTML = "";
+  for (const km of pasos) {
+    const x = document.createElement("button"); x.type = "button"; x.className = "boton principal bloque"; x.innerHTML = textoPasada(km);
+    x.onclick = () => { $("pasada-dlg").close(); cambiarPasada(km); }; b.appendChild(x);
+  }
+  if (!$("pasada-dlg").open) $("pasada-dlg").showModal();
 }
 
 // botón y hoja del plan: retraso, próximo punto, cierre y margen, final, hora de salida
@@ -609,7 +768,8 @@ function pintarPlan() {
   if (salida && Math.abs(ahora - salida) > 2 * 864e5)
     h += `<p class="suave">La hora de salida guardada es del <b>${fechaTxt(salida)}</b>. Si sales otro día, cámbiala abajo.</p>`;
   if (min <= 500 && ultimo.pasos && ultimo.pasos.length > 1)
-    h += `<p class="suave">La ruta pasa ${ultimo.pasos.length === 2 ? "dos" : ultimo.pasos.length} veces por aquí (km ${ultimo.pasos.map(kmTxt).slice(0, -1).join(", ")} y ${kmTxt(ultimo.pasos[ultimo.pasos.length - 1])}). Se toma el km ${kmTxt(km)}, el que cuadra con ${salida ? "la hora de salida" : "tu última posición"}.</p>`;
+    h += `<p class="suave">La ruta pasa ${ultimo.pasos.length === 2 ? "dos" : ultimo.pasos.length} veces por aquí: se toma el <b>km ${kmTxt(km)}</b>. ¿No es esa? Toca la tuya:</p><p class="pasadas">`
+      + ultimo.pasos.filter(x => Math.abs(x - km) > 0.05).map(x => `<button type="button" class="boton discreto" data-pasada="${x}">${textoPasada(x)}</button>`).join(" ") + "</p>";
   if (min > 500) {        // lejos del track: el adelanto o el retraso no tienen sentido (se medirían en el punto más cercano)
     h += `<p>El adelanto o el retraso sobre el plan se calculan cuando estés en la ruta.</p>`;
     b.className = "neutro"; b.textContent = "⏱ Plan";
@@ -633,6 +793,7 @@ function pintarPlan() {
   if (sig !== fin) h += `<tr><td>Final (${kmTxt(Math.max(0, D.total_km - km))} km)</td><td>${salida ? hhmm(llegaA(fin)) : dur((fin.llegada - previsto) / 60e3) + " h"}</td></tr>`;
   h += `</table><p class="suave">Posición: ±${Math.round(pos.coords.accuracy)} m · ${hhmm(ahora)}</p>`;
   $("hoja-texto").innerHTML = h;
+  $("hoja-texto").querySelectorAll("[data-pasada]").forEach(x => { x.onclick = () => cambiarPasada(+x.dataset.pasada); });
 }
 
 function errorPos(e) {
@@ -646,7 +807,7 @@ function errorPos(e) {
 
 $("donde").onclick = () => {
   if (!navigator.geolocation) { errorPos({}); return; }
-  libre = false;
+  libre = false; quitarMarca(); if (D) dibujarPerfil();
   pintarSeguimiento("Buscando tu posición…");
   if (ultimo && Date.now() - ultimo.ahora < 5000) { mapa.setView([ultimo.pos.coords.latitude, ultimo.pos.coords.longitude], Math.max(mapa.getZoom(), 14)); pintarSeguimiento(); return; }
   navigator.geolocation.getCurrentPosition(p => ubicar(p), errorPos, { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 });
@@ -677,7 +838,7 @@ document.addEventListener("visibilitychange", () => {
 function recibirDeLaPagina() {
   const madre = window.opener;
   if (!madre) {
-    avisar($("aviso"), "No ha llegado ninguna ruta: vuelve a la página de la ruta y pulsa otra vez «Abrir en VenB en ruta». Si sigue sin llegar, usa allí «Descarga el archivo de la ruta» y aquí «＋ Añadir una ruta».", "mal");
+    avisar($("aviso"), "No ha llegado ninguna ruta: vuelve a la página de la ruta y pulsa otra vez «Abrir en VenB móvil». Si sigue sin llegar, usa allí «Descarga el archivo de la ruta» y aquí «＋ Añadir una ruta».", "mal");
     return;
   }
   let hecho = false;

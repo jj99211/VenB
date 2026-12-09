@@ -1,4 +1,4 @@
-// VenB en ruta: la aplicación, las rutas guardadas y su mapa funcionan sin conexión.
+// VenB móvil: la aplicación, las rutas guardadas y su mapa funcionan sin conexión.
 // Arranque: siempre lo guardado primero (con mala cobertura no se queda esperando a la red). La aplicación se
 // actualiza ENTERA y de una vez: cuando cambia sw.js (VERSION cambia con cada versión), el navegador instala la copia
 // nueva completa, sin pasar por su memoria, y se usa a partir de la vez siguiente. Nunca se mezclan ficheros de dos versiones.
@@ -24,7 +24,7 @@ self.addEventListener("fetch", e => {
   const url = new URL(req.url);
   const raiz = new URL("./", self.location.href).pathname;
   const propia = url.origin === self.location.origin && url.pathname.startsWith(raiz);
-  // «Compartir» con VenB en ruta (Android): el archivo de la ruta se deja aquí y la aplicación lo recoge
+  // «Compartir» con VenB móvil (Android): el archivo de la ruta se deja aquí y la aplicación lo recoge
   if (req.method === "POST" && propia && url.pathname.endsWith("/compartir")) {
     e.respondWith((async () => {
       try {
@@ -38,6 +38,20 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET") return;
   if (req.mode === "navigate" && propia) { e.respondWith(guardadoPrimero(e, req, "index.html")); return; }
   if (propia && !url.pathname.endsWith("/rutas.json")) { e.respondWith(guardadoPrimero(e, req)); return; }
+  // ortofoto (4.06): la red primero; se guardan las últimas MAX_ORTO para cortes breves y se borran las más antiguas
+  if (url.hostname === "tms-pnoa-ma.idee.es") { e.respondWith(orto(e, req)); return; }
   // teselas del mapa: lo guardado primero (sin conexión), si no, la red
   if (/\.(png|jpe?g)$/.test(url.pathname)) e.respondWith(caches.match(req).then(r => r || fetch(req)));
 });
+const ORTO = "venb-orto", MAX_ORTO = 400;       // unas 400 teselas: ~10 MB
+async function orto(e, req) {
+  const c = await caches.open(ORTO);
+  try {
+    const r = await fetch(req);
+    if (r.ok || r.type === "opaque") e.waitUntil(c.put(req, r.clone()).then(() => c.keys()).then(ks =>
+      Promise.all(ks.slice(0, Math.max(0, ks.length - MAX_ORTO)).map(k => c.delete(k)))));
+    return r;
+  } catch (err) {
+    return (await c.match(req)) || Response.error();
+  }
+}

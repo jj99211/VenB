@@ -2,6 +2,19 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.06
+
+- **«VenB en ruta» pasa a llamarse «VenB móvil».** Es la misma aplicación, en la misma dirección: las instalaciones y las rutas guardadas siguen funcionando.
+- **VenB móvil avisa de las versiones nuevas:** cuando se ha descargado una versión nueva, un aviso arriba («Hay una versión nueva: toca para usarla») la pone en marcha sin cerrar la aplicación. Enseña además su versión al pie de la pantalla de rutas.
+- **Ortofoto en VenB móvil:** el botón 🛰 del mapa cambia el fondo a la ortofoto del IGN (solo España), que se descarga en directo y solo de la zona que se ve, así que necesita cobertura. Se guardan solo las últimas imágenes vistas, para cortes breves; sin cobertura vuelve el mapa guardado con la ruta.
+- **Tramos de ida y vuelta:** cuando la ruta pasa varias veces por el mismo sitio, «Dónde estoy» decide mejor cuál es: por la posición anterior solo si es evidente, si no por la hora del plan y, si tampoco está claro, preguntando («¿Por dónde vas?») y recordando la respuesta. En ⏱ Plan se puede cambiar de pasada con un toque.
+- **Perfil ampliable en VenB móvil:** con dos dedos se amplía y arrastrando se desplaza; ⟲ vuelve a la escala normal. Al tocar un punto del perfil, el mapa va a ese sitio (punto amarillo, con km y altitud) y tu posición parpadea para distinguirla.
+- **Vídeo de la ruta:** salida nueva del Planificador. El track se dibuja solo, con el perfil, los km, el desnivel y los nombres de los controles, para ponerlo en la esquina de tus vídeos: con fondo transparente (WebM y MOV ProRes 4444) o en MP4 sobre verde croma, negro (fusión «Pantalla») u otro color; recorrido de 6, 10 o 15 segundos más 3 de pausa. Necesita ffmpeg (en Windows lo instala VenB).
+- **Resumen de una actividad animado:** al abrirlo (Histórico y Brevets), el recorrido se dibuja solo en el mapa, el perfil se sombrea hasta el punto y se ven los km y el desnivel acumulado. Al pasar el ratón por el perfil se para donde esté; «▶ Repetir» vuelve a empezar.
+- **Perfil de puertos en perspectiva, estilo Tour:** salida nueva de Perfiles de puertos, como los perfiles de las etapas del Tour: la subida vista un poco desde un lado y desde arriba, con el frente amarillo, la carretera encima con su línea discontinua blanca y la base con los kilómetros, las dos del color de la pendiente de cada tramo (PNG y PDF).
+- **Página de la ruta más ordenada:** «Documentos» y «Ficha de club» son bloques plegables. En Documentos, tres grupos: **Mapas básicos** (antes «Para imprimir», con el botón **Analizar puertos de la ruta**), **Mapas ilustrados** (ahora con la ficha «versión club» y el vídeo) y **Web y móvil**; debajo, todas las opciones de los mapas juntas. «Ficha de club» aparece solo si se marca la ficha, con el enlace a los perfiles de club.
+- **Ficheros generados en filas:** los mapas, en una fila que se desliza con miniaturas que se abren al pulsarlas y botones de descarga (PNG, PDF…) debajo de cada una; debajo, la ruta con waypoints, la tabla, la página interactiva, la web y el móvil. En Perfiles de puertos, una fila por puerto.
+
 ## 4.05
 
 - **El tiempo, a la vista en el mapa de VenB en ruta:** con previsión consultada, un rótulo fijo junto a cada punto y, entre dos puntos separados más de 25 km, otros entre medias, con el cielo, la temperatura a la hora de paso, el viento (flecha roja de cara, verde a favor) y la lluvia si es probable. Los rótulos no tapan los iconos de los puntos y, al alejar el mapa, se quitan los que se pisarían. La previsión del móvil se consulta ahora cada 10 km (antes, cada 5 a 25 según la longitud).

@@ -118,42 +118,53 @@
 </section>
 
 <section class="panel" id="documentos">
-  <h2>Documentos</h2>
-  <div class="explicacion">
-    <p>Marca lo que quieres y pulsa <b>Generar</b>. Los documentos aparecen debajo, en «Ficheros generados», cada uno con sus formatos para abrirlo o descargarlo por separado, o todos juntos en un ZIP. Siempre se genera además la <b>ruta con waypoints</b> (GPX).</p>
+  <details class="plegable" id="pleg-documentos" open><summary><h2>Documentos</h2></summary>
+  <p>Marca lo que quieres y pulsa <b>Generar</b> (al final de esta sección). Los resultados aparecen debajo, en «Ficheros generados»: los mapas en una fila que se desliza, con sus botones de descarga, y debajo la ruta con waypoints (GPX, siempre), la web y el móvil.</p>
+  <details class="ver"><summary>Qué es cada documento</summary>
     <ul class="lista">
       <li><b>Tabla de tiempos:</b> hoja de cálculo con la hora de paso, el cierre y el margen en cada punto.</li>
-      <li><b>Infografía - Plan de Ruta:</b> el mapa de la ruta con una caja por control (horas, km y margen) y el perfil con los días. El fondo es, por defecto, el topográfico del IGN; en «Mapa de la infografía» puedes elegir otro. Los del IGN solo cubren España: si la ruta sale de España, se usa el topográfico de OpenStreetMap.</li>
+      <li><b>Infografía - Plan de Ruta:</b> el mapa de la ruta con una caja por control (horas, km y margen) y el perfil con los días. Los mapas del IGN solo cubren España: si la ruta sale de España, se usa el topográfico de OpenStreetMap.</li>
       <li><b>Tiempo previsto:</b> documento A4 con el mapa del viento a lo largo de la ruta y la previsión a tu paso (temperatura, viento de cara o a favor, lluvia) según la hora de salida, de Open-Meteo. Solo hay previsión hasta unos 16 días antes y es poco fiable más allá de 3 días; necesita hora de salida.</li>
+      <li><b>Puertos:</b> tienen su propio análisis (detectar los puertos, revisarlos y generar perfiles y fichas): «Analizar puertos de la ruta».</li>
+      <li><b>Ficha «versión club»:</b> cartel A4 de la ruta con el logotipo en blanco y los colores del club elegido, sus datos, los puertos puntuables, el perfil, el mapa y, si quieres, un texto, la bandera y un código QR. Al marcarla aparece «Ficha de club», con sus opciones.</li>
       <li><b>Mapas ilustrados</b> (Al-Ballut, personal y «Juego de Tronos»): mapas dibujados para imprimir o publicar, con pueblos, ríos y sierras.</li>
       <li><b>Página interactiva:</b> un mapa para abrir en el navegador o el móvil, en el que se cambian la hora de salida y las paradas; con mapa y perfil a pantalla completa, la infografía en PDF e «Imprimir mi versión».</li>
-      <li><b>Ficha «versión club»:</b> cartel A4 de la ruta con el logotipo en blanco y los colores del club elegido, sus datos, los puertos puntuables, el perfil, el mapa y, si quieres, un texto, la bandera y un código QR.</li>
+      <li><b>Vídeo de la ruta:</b> el track dibujándose sobre el fondo que elijas, con el perfil y los controles, para montarlo en tus vídeos.</li>
     </ul>
     <p class="suave">Generar lleva tiempo: unos segundos si la zona ya se usó antes, pero en una zona nueva los mapas y los datos geográficos se descargan la primera vez y puede tardar de 10 a 15 minutos. Puedes seguir usando VenB mientras tanto.</p>
-  </div>
+  </details>
   <fieldset class="grupo-casillas"><legend>Generar</legend>
     {% for titulo, claves in grupos_salidas %}
-    <p class="subgrupo">{{ titulo }}{% if claves[0] == 'alballut' %} <span class="suave">— más lentos: descargan muchos datos de OpenStreetMap; con conexión lenta o el servidor saturado pueden quedar incompletos. Márcalos solo si los vas a usar.</span>{% elif claves[0] == 'web' %} <span class="suave">— «Ruta para una web» y «Llevar en el móvil» salen de la página interactiva.</span>{% endif %}</p>
-    <div class="rejilla-casillas">{% for k in claves %}<label class="casilla"><input type="checkbox" name="salida" value="{{ k }}" {% if k in aj.plan_salidas %}checked{% endif %}> {{ salidas[k] }}</label>{% endfor %}</div>
+    <p class="subgrupo">{{ titulo }}{% if claves[0] == 'ficha' %} <span class="suave">— los mapas dibujados son más lentos: descargan muchos datos de OpenStreetMap; con conexión lenta o el servidor saturado pueden quedar incompletos. Márcalos solo si los vas a usar.</span>{% elif claves[0] == 'web' %} <span class="suave">— «Ruta para una web» y «Llevar en el móvil» salen de la página interactiva.</span>{% endif %}</p>
+    <div class="rejilla-casillas">{% for k in claves %}<label class="casilla"><input type="checkbox" name="salida" value="{{ k }}" {% if k in aj.plan_salidas %}checked{% endif %}> {{ salidas[k] }}</label>{% endfor %}
+      {% if loop.first %}{% if a %}<a class="boton" href="{{ url_for('plan_puertos', pid=e.id) }}">⛰ Analizar puertos de la ruta</a>{% else %}<span class="suave">Puertos: cuando la ruta esté analizada.</span>{% endif %}{% endif %}</div>
     {% endfor %}
-    <p class="subgrupo">Puertos <span class="suave">— tienen su propio análisis: detectar los puertos, revisarlos y generar perfiles y fichas (con la longitud de los tramos del perfil).</span></p>
-    <p>{% if a %}<a class="boton" href="{{ url_for('plan_puertos', pid=e.id) }}">⛰ Perfiles de puertos de esta ruta</a>{% else %}<span class="suave">Disponibles cuando la ruta esté analizada.</span>{% endif %}</p>
   </fieldset>
-  <div class="linea-campos">
-    <label>Club u organizador (marca de los documentos)<select id="club"><option value="">— {{ 'Solo VenB' if rutas else 'Mi marca (Ajustes)' }} —</option>{% for c in clubes %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}</select>
-      <a class="suave" href="{{ url_for('ajustes', _anchor='clubes') }}">Gestionar los perfiles de club</a></label>
-    <label>Mapa de la infografía<select id="estilo-infografia">{% for k, t in estilos.items() %}<option value="{{ k }}" {% if k == aj.plan_mapa_base %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
-    <label title="Automática: apaisada si la ruta es más ancha que alta, vertical si es más alta que ancha">Orientación de la hoja (infografía y mapas)<select id="orientacion"><option value="auto">Automática, según la forma de la ruta</option><option value="vertical">Vertical</option><option value="horizontal">Apaisada</option></select></label>
-    <label>Colores del mapa personal<select id="paleta">{% for x in paletas %}<option>{{ x }}</option>{% endfor %}</select></label>
-  </div>
+  <fieldset class="grupo-casillas" id="opciones-video" hidden><legend>Vídeo de la ruta</legend>
+    <p class="suave">El track se dibuja solo, con el perfil, los km, el desnivel y los controles, para ponerlo en la esquina de tus vídeos. Con fondo transparente salen un WebM y un MOV (ProRes 4444, para editores de escritorio como Kdenlive); si tu editor no admite transparencia (muchos del móvil), elige verde croma o negro (en el editor, fusión «Pantalla»).</p>
+    <div class="linea-campos">
+      <label>Fondo<select id="vi-fondo">{% for k, t in fondos_video.items() %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select></label>
+      <label id="vi-color-lbl" hidden>Color<input type="color" id="vi-color" value="#0000ff"></label>
+      <label>Duración del recorrido<select id="vi-segundos">{% for x in duraciones_video %}<option value="{{ x }}"{% if x == 10 %} selected{% endif %}>{{ x }} s</option>{% endfor %}</select></label>
+      <span class="suave">más 3 s de pausa al final</span>
+    </div>
+  </fieldset>
   <fieldset class="grupo-casillas"><legend>Opciones de los mapas</legend>
+    <div class="linea-campos">
+      <label>Tipo de mapa de la infografía<select id="estilo-infografia">{% for k, t in estilos.items() %}<option value="{{ k }}" {% if k == aj.plan_mapa_base %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+      <label title="Automática: apaisada si la ruta es más ancha que alta, vertical si es más alta que ancha">Orientación de la hoja (infografía y mapas)<select id="orientacion"><option value="auto">Automática, según la forma de la ruta</option><option value="vertical">Vertical</option><option value="horizontal">Apaisada</option></select></label>
+      <label>Colores del mapa personal<select id="paleta">{% for x in paletas %}<option>{{ x }}</option>{% endfor %}</select></label>
+      <label>Marca de los documentos (club u organizador)<select id="club"><option value="">— {{ 'Solo VenB' if rutas else 'Mi marca (Ajustes)' }} —</option>{% for c in clubes %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}</select></label>
+    </div>
     <div class="rejilla-casillas">
       <label class="casilla"><input type="checkbox" id="auto-lugares" checked> Rotular también otras localidades bien repartidas</label>
       <label class="casilla"><input type="checkbox" id="track-pendiente"> Colorear el track de la infografía según la pendiente</label>
       <label class="casilla" title="Fuentes, bares, tiendas y gasolineras de OpenStreetMap; en la infografía, solo con el mapa del IGN"><input type="checkbox" id="servicios" checked> Marcar servicios junto al track (fuentes, bares, tiendas, gasolineras)</label>
     </div>
   </fieldset>
-  <fieldset id="panel-ficha" hidden data-sugerida="{{ url_for('plan_ficha_sugerida', pid=e.id) }}"><legend>Ficha «versión club»</legend>
+  </details>
+  <details class="plegable" id="panel-ficha" open hidden data-sugerida="{{ url_for('plan_ficha_sugerida', pid=e.id) }}"><summary><h2>Ficha de club</h2></summary>
+    <p class="suave">La marca (club u organizador) se elige en «Opciones de los mapas», porque sirve para todos los documentos. <a href="{{ url_for('ajustes', _anchor='clubes') }}">Gestionar los perfiles de club</a> (logotipos, colores, puertos puntuables).</p>
     <p class="suave">Cartel de la ruta con los colores y el logotipo en blanco del club elegido arriba («Club u organizador»; sin club, tu marca de Ajustes en blanco). Los campos ya vienen <b>rellenos con lo que sugiere VenB</b> a partir del plan (dificultad, puntuación, texto, pie…) y de lo último que usaste con ese club: si te sirve, solo tienes que generar. Lo que cambies se respeta; lo que no, se actualiza si cambias el plan. La dificultad sale del coeficiente de toda la ruta (CD, como el de los puertos): menos de 100, fácil; hasta 200, media; hasta 350, difícil; más, muy difícil.</p>
     <p><button type="button" class="discreto" id="fc-sugerido">Volver a lo sugerido</button> <span class="suave" id="fc-sugerido-aviso"></span></p>
     <div class="linea-campos">
@@ -192,7 +203,7 @@
         <label title="Solo para esta ficha">Color de acento<input type="color" id="fc-acento"></label>
       </div>
     </details>
-  </fieldset>
+  </details>
   <p><button type="button" id="generar">Generar</button> <span class="suave" id="aviso-generar"></span></p>
   <p><button type="button" class="discreto" id="probar-servidor" data-url="{{ url_for('plan_servidor_mapas') }}">Comprobar el servidor de mapas</button>
     <span class="suave" id="estado-servidor">Antes de generar en una zona nueva, comprueba si el servidor de OpenStreetMap está cargado (tarda unos segundos).</span></p>
@@ -207,23 +218,36 @@
   {% if e.detenido == 'generar' and e.fase == 'listo' %}<div class="aviso medio"><b>Generación detenida.</b> Lo que ya se había descargado (teselas, altitudes y datos de OpenStreetMap) queda guardado: al volver a generar, seguirá desde ahí. Los documentos anteriores se borran al empezar a generar, así que hasta entonces no hay ficheros.</div>{% endif %}
   {% if e.detenido == 'analizar' and e.fase == 'listo' %}<div class="aviso medio"><b>Análisis detenido.</b> Se mantiene el análisis anterior.</div>{% endif %}
   {% if e.aviso_tiempo and e.fase == 'hecho' %}<div class="aviso medio"><b>Tiempo previsto.</b> {{ e.aviso_tiempo }}</div>{% endif %}
+  {% if e.aviso_video and e.fase == 'hecho' %}<div class="aviso medio"><b>Vídeo.</b> {{ e.aviso_video }}</div>{% endif %}
   {% if e.aviso_mapas and e.fase == 'hecho' %}<div class="aviso medio"><b>Mapas incompletos.</b> {{ e.aviso_mapas }}</div>{% endif %}
   {% if ficheros %}
   <h2 style="margin-top:16px">Ficheros generados{% if e.generado %} <span class="suave">({{ e.generado[8:10] }}/{{ e.generado[5:7] }}/{{ e.generado[:4] }} {{ e.generado[11:16] }})</span>{% endif %}</h2>
   <p><a href="{{ url_for('plan_zip', pid=e.id) }}">Descargar todo (ZIP)</a></p>
-  {% for grupo in [documentos|selectattr('imagen')|list, documentos|rejectattr('imagen')|list] %}{% if grupo %}
-  <div class="documentos{% if not grupo[0].imagen %} documentos-pequenos{% endif %}">{% for d in grupo %}
-    {% if loop.index == 2 and not grupo[0].imagen %}<div class="documentos-columna">{% endif %}
+  {% set mapas = documentos|selectattr('imagen')|list %}{% set otros = documentos|rejectattr('imagen')|list %}
+  {% if mapas %}
+  <div class="fila-mapas" id="fila-mapas">
+    <button type="button" class="fila-flecha izq" aria-label="Anteriores" data-fila="-1">‹</button>
+    <div class="fila-carril" tabindex="0" aria-label="Mapas generados: desliza para ver todos">{% for d in mapas %}
+      <figure class="miniatura">
+        <a class="vista" href="{{ url_for('plan_fichero', pid=e.id, nombre=d.imagen) }}" target="_blank" rel="noopener" title="Abrir a tamaño completo"><img loading="lazy" src="{{ url_for('plan_fichero', pid=e.id, nombre=d.imagen) }}" alt="{{ d.titulo }}"></a>
+        <figcaption>{{ d.titulo }}</figcaption>
+        <p class="botones-descarga">{% for fmt, f in d.ficheros %}<a class="boton" href="{{ url_for('plan_fichero', pid=e.id, nombre=f, descargar=1) }}" title="Descargar en {{ fmt }}">⬇ {{ fmt }}</a>{% endfor %}</p>
+      </figure>{% endfor %}
+    </div>
+    <button type="button" class="fila-flecha der" aria-label="Siguientes" data-fila="1">›</button>
+  </div>
+  {% endif %}
+  <div class="fila-otros">
+  {% for d in otros %}
     <article class="documento{% if d.gpx %} documento-gpx{% endif %}">
       <h3>{{ d.titulo }}</h3>
-      {% if d.imagen %}<a class="vista" href="{{ url_for('plan_fichero', pid=e.id, nombre=d.imagen) }}" target="_blank" rel="noopener" title="Abrir a tamaño completo"><img loading="lazy" src="{{ url_for('plan_fichero', pid=e.id, nombre=d.imagen) }}" alt="{{ d.titulo }}"></a>{% endif %}
-      {% if d.gpx %}<p class="suave">El track de la ruta con todos sus puntos, también los que has añadido a mano (se actualiza al pulsar «Actualizar los puntos» en la Previsión), como waypoints con los tipos del creador de rutas de Garmin Connect: control, salida, llegada y genérico. Se importa en Garmin Connect, en el GPS o en otras aplicaciones.</p>
+      {% if d.gpx %}<p class="suave">El track con todos sus puntos, también los añadidos a mano (se actualiza con «Actualizar los puntos»), como waypoints con los tipos de Garmin Connect: control, salida, llegada y genérico. Se importa en Garmin Connect, en el GPS o en otras aplicaciones.</p>
       <p><a class="boton" href="{{ url_for('plan_fichero', pid=e.id, nombre=d.ficheros[0][1], descargar=1) }}">Descargar el GPX con waypoints</a></p>
       <p class="suave">{{ d.ficheros[0][1] }}</p>
       {% else %}<p class="formatos">{% for fmt, f in d.ficheros %}<span class="formato"><b>{{ fmt }}</b>
-        {% if fmt != 'Excel' %}<a href="{{ url_for('plan_fichero', pid=e.id, nombre=f) }}" target="_blank" rel="noopener">Abrir</a> · {% endif %}<a href="{{ url_for('plan_fichero', pid=e.id, nombre=f, descargar=1) }}">Descargar</a></span>{% endfor %}</p>{% endif %}
-    </article>{% if loop.last and loop.length > 1 and not grupo[0].imagen %}</div>{% endif %}{% endfor %}
-  </div>{% endif %}{% endfor %}
+        {% if fmt not in ('Excel', 'WebM', 'MOV', 'MP4') %}<a href="{{ url_for('plan_fichero', pid=e.id, nombre=f) }}" target="_blank" rel="noopener">Abrir</a> · {% endif %}<a href="{{ url_for('plan_fichero', pid=e.id, nombre=f, descargar=1) }}">Descargar</a></span>{% endfor %}</p>{% endif %}
+    </article>
+  {% endfor %}
   {% if 'ruta_interactiva.html' in ficheros %}
   {% if not p or 'webzip' in p.salidas %}
   <article class="documento documento-web" id="web">
@@ -238,19 +262,20 @@
   {% if not p or 'movil' in p.salidas %}
   <article class="documento documento-movil" id="movil">
     <h3>📱 Llevar al móvil</h3>
-    <p class="suave">Con <b>VenB en ruta</b>, la aplicación para el móvil, sabrás en ruta dónde estás, cuánto falta y si vas adelantado o retrasado, también sin cobertura. No hace falta ninguna web: la ruta va en un archivo.</p>
+    <p class="suave">Con <b>VenB móvil</b>, la aplicación para el móvil, sabrás en ruta dónde estás, cuánto falta y si vas adelantado o retrasado, también sin cobertura. No hace falta ninguna web: la ruta va en un archivo.</p>
     <div class="pasos-movil">
       <div class="paso"><span class="num">1</span><div><b>Instala la aplicación</b> (solo la primera vez): escanea el código con la cámara del móvil, ábrela y pulsa «Instalar».
         <div class="qr">{{ qr_app|safe }}</div><p class="suave dir">{{ app_en_ruta }}</p></div></div>
       <div class="paso"><span class="num">2</span><div><b>Envía la ruta al móvil:</b> descarga el archivo y mándatelo como prefieras (WhatsApp, correo, Drive o cable).
         <p><a class="boton" href="{{ url_for('plan_archivo_ruta', pid=e.id, nombre=nombre_archivo_ruta) }}">⬇ Descargar el archivo de la ruta</a></p>
-        <p class="suave">En el móvil, abre VenB en ruta, pulsa <b>«＋ Añadir una ruta»</b> y elige el archivo (termina en <code>.venb.json</code>). En Android también puedes abrirlo en WhatsApp, pulsar <b>Compartir</b> y elegir <b>VenB en ruta</b>. Guárdala con conexión (mejor con wifi): se guarda también el mapa a lo largo del track.</p>
+        <p class="suave">En el móvil, abre VenB móvil, pulsa <b>«＋ Añadir una ruta»</b> y elige el archivo (termina en <code>.venb.json</code>). En Android también puedes abrirlo en WhatsApp, pulsar <b>Compartir</b> y elegir <b>VenB móvil</b>. Guárdala con conexión (mejor con wifi): se guarda también el mapa a lo largo del track.</p>
         <p class="suave">Si se la mandas a otra persona, envíale también el enlace de la aplicación (<code>{{ app_en_ruta }}</code>): sin ella instalada, su móvil no sabe abrir el archivo.</p></div></div>
     </div>
     <p class="suave">Si cambias la ruta, vuelve a generar la página interactiva y a enviar el archivo.</p>
   </article>
   {% endif %}
   {% endif %}
+  </div>
   {% endif %}
 </section>
 

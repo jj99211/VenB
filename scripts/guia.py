@@ -128,17 +128,17 @@ def _qr(texto):
 
 
 def html_movil(version):
-    """Hoja de una página: llevar una ruta al móvil con VenB en ruta (para imprimir o dar a los participantes)."""
+    """Hoja de una página: llevar una ruta al móvil con VenB móvil (para imprimir o dar a los participantes)."""
     with open(os.path.join(RAIZ, 'venb', 'static', 'logo.png'), 'rb') as f:
         logo = base64.b64encode(f.read()).decode()
-    return f'''<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Llevar una ruta al móvil · VenB en ruta</title>
+    return f'''<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Llevar una ruta al móvil · VenB móvil</title>
 <style>{ESTILO}
 .qr {{ float: right; margin: 0 0 6px 14px; text-align: center; font-size: 8.5pt; color: #444; }} .qr svg {{ width: 34mm; height: 34mm; display: block; }}
 </style></head><body>
-<div class="cab"><img src="data:image/png;base64,{logo}" alt=""><div><h1>Llevar una ruta al móvil · VenB en ruta</h1>
+<div class="cab"><img src="data:image/png;base64,{logo}" alt=""><div><h1>Llevar una ruta al móvil · VenB móvil</h1>
 <div class="sub">Mapa, perfil, dónde estás y cuánto falta, también sin cobertura</div></div></div>
 <div class="qr">{_qr(APP)}Abre la aplicación</div>
-<p><b>VenB en ruta</b> es una aplicación web gratuita para el móvil: no está en las tiendas de aplicaciones, se instala desde el
+<p><b>VenB móvil</b> es una aplicación web gratuita para el móvil: no está en las tiendas de aplicaciones, se instala desde el
 navegador y no pide registrarse. Guarda la ruta con su mapa y, en ruta, te dice dónde estás, los km hechos y los que faltan,
 la altitud y lo que queda por subir y, si la ruta tiene horario, si vas en plan. Tu posición no sale del móvil.</p>
 <h2>1. Instalar la aplicación (una sola vez, con conexión)</h2>
@@ -146,13 +146,13 @@ la altitud y lo que queda por subir y, si la ruta tiene horario, si vas en plan.
 <li>Escanea el código con la cámara del móvil, o escribe <code>{APP.replace("https://", "")}</code>.</li>
 <li><b>Android</b> (Chrome): menú <b>⋮ → Instalar aplicación</b> (o <b>Añadir a pantalla de inicio</b>).
 <b>iPhone</b> (Safari): <b>Compartir → Añadir a pantalla de inicio</b>.</li>
-<li>Abre <b>VenB en ruta</b> desde su icono.</li>
+<li>Abre <b>VenB móvil</b> desde su icono.</li>
 </ol>
 <h2>2. Guardar la ruta (antes de salir, mejor con wifi)</h2>
 <ul>
 <li><b>Desde la página de la ruta</b>: botón <b>Llevar en el móvil</b>. En el ordenador muestra un código para escanear con el móvil.</li>
 <li><b>Con el archivo de la ruta</b> (<code>.venb.json</code>, por correo o mensajería): en la aplicación, <b>＋ Añadir una ruta</b>
-y elígelo. En Android, también desde el correo o la mensajería con <b>Compartir → VenB en ruta</b>.</li>
+y elígelo. En Android, también desde el correo o la mensajería con <b>Compartir → VenB móvil</b>.</li>
 <li>Las rutas de vivirenbici.es están en la propia aplicación, en <b>Rutas de vivirenbici.es</b>.</li>
 </ul>
 <p>Al guardar, la aplicación descarga el mapa a lo largo del track (unos 15–40 MB) y pide permiso para usar tu ubicación: <b>permítelo</b>.
@@ -171,10 +171,10 @@ Abre el próximo punto, la hora a la que llegarás y, en un brevet, el cierre. S
 <li>Quita el <b>ahorro de batería</b> para el navegador: con él, la posición puede tardar.</li>
 </ul>
 <h2>5. Grabar el recorrido</h2>
-<p>VenB en ruta no graba tu track (una web no puede usar el GPS con la pantalla apagada). Para grabarlo, usa tu ciclocomputador o una
+<p>VenB móvil no graba tu track (una web no puede usar el GPS con la pantalla apagada). Para grabarlo, usa tu ciclocomputador o una
 aplicación libre como <b>OpenTracks</b> (Android) u <b>OsmAnd</b> (Android e iPhone, que además navega con el GPX de la ruta).
 Dales permiso de ubicación <b>«Permitir siempre»</b> y quita el ahorro de batería para ellas, o el sistema las cerrará con la pantalla apagada.</p>
-<div class="pie">VenB en ruta {version} © José A. Jiménez · www.vivirenbici.es · Licencia CC BY-NC-SA 4.0 · Ayuda: {CORREO}</div>
+<div class="pie">VenB móvil {version} © José A. Jiménez · www.vivirenbici.es · Licencia CC BY-NC-SA 4.0 · Ayuda: {CORREO}</div>
 </body></html>'''
 
 

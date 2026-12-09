@@ -182,7 +182,7 @@ PLANTILLA = r"""<!doctype html>
   <p class="impreso" id="impreso"></p>
   <!-- primera fila: volver a la página de origen y llevar en el móvil (solo si hay alguno); segunda: lo demás -->
   <div class="acciones" id="acciones-sup" hidden>
-    <button type="button" class="boton secundario" id="llevar" hidden title="Abre la ruta en VenB en ruta, la aplicación para el móvil: consulta dónde estás aunque no tengas cobertura"><span aria-hidden="true">📍</span> Llevar en el móvil</button>
+    <button type="button" class="boton secundario" id="llevar" hidden title="Abre la ruta en VenB móvil, la aplicación para el móvil: consulta dónde estás aunque no tengas cobertura"><span aria-hidden="true">📍</span> Llevar en el móvil</button>
   </div>
   <div class="acciones" id="acciones">
     <button type="button" class="boton principal" id="descargar-gpx" title="Track con los controles, la salida, la llegada y los demás puntos como waypoints (tipos de Garmin Connect)"><span aria-hidden="true">⬇</span> Descargar GPX con waypoints</button>
@@ -227,16 +227,16 @@ PLANTILLA = r"""<!doctype html>
 <dialog id="movil" aria-labelledby="movil-titulo">
   <h2 id="movil-titulo" style="margin:0 0 6px;font-size:21px">Llevar la ruta en el móvil</h2>
   <div id="movil-pc">
-    <p>Escanea el código con la cámara del móvil: se abre esta página en el móvil. Allí, pulsa <b>«Abrir en VenB en ruta»</b> para guardar la ruta en la aplicación y consultar dónde estás aunque no tengas cobertura.</p>
+    <p>Escanea el código con la cámara del móvil: se abre esta página en el móvil. Allí, pulsa <b>«Abrir en VenB móvil»</b> para guardar la ruta en la aplicación y consultar dónde estás aunque no tengas cobertura.</p>
     <div id="movil-qr"></div>
     <p class="url" id="movil-url"></p>
   </div>
   <div id="movil-tel">
-    <p>Se abre <b>VenB en ruta</b>, la aplicación para llevar rutas en el móvil, con esta ruta lista para guardarla. Después sabrás dónde estás y cuánto falta, aunque no tengas cobertura.</p>
-    <p><a class="boton principal" id="movil-abrir" href="#"><span aria-hidden="true">📍</span> Abrir en VenB en ruta</a></p>
+    <p>Se abre <b>VenB móvil</b>, la aplicación para llevar rutas en el móvil, con esta ruta lista para guardarla. Después sabrás dónde estás y cuánto falta, aunque no tengas cobertura.</p>
+    <p><a class="boton principal" id="movil-abrir" href="#"><span aria-hidden="true">📍</span> Abrir en VenB móvil</a></p>
     <p class="nota-movil" id="movil-envio" hidden></p>
   </div>
-  <p class="nota-movil">¿No se abre la ruta en la aplicación? <a href="#" id="movil-archivo">Descarga el archivo de la ruta</a> y, en VenB en ruta, pulsa «＋ Añadir una ruta» y elígelo.</p>
+  <p class="nota-movil">¿No se abre la ruta en la aplicación? <a href="#" id="movil-archivo">Descarga el archivo de la ruta</a> y, en VenB móvil, pulsa «＋ Añadir una ruta» y elígelo.</p>
   <p><button type="button" class="boton secundario" onclick="this.closest('dialog').close()">Cerrar</button></p>
 </dialog>
 <footer>Mapa: © OpenStreetMap contributors · OpenTopoMap (CC-BY-SA) · Altitudes: EU-DEM 25 m (OpenTopoData).
@@ -246,7 +246,7 @@ __CREDITO__</footer>
 <script>
 // FICHA = true en la copia para publicar en una web (Planificador, «Ruta para una web»): tiempos desde la salida, sin fecha, cierres ni márgenes
 const FICHA = false;
-// «Ruta para una web»: VenB en ruta (la aplicación para el móvil) {base, url, pagina, qr}: url, enlace directo solo en la web
+// «Ruta para una web»: VenB móvil (la aplicación para el móvil) {base, url, pagina, qr}: url, enlace directo solo en la web
 // de la aplicación (?ruta=); pagina y qr (de esta página, con #llevar), solo si se sabe la dirección de la web
 const APP = null;
 const D = __DATOS__;
@@ -732,7 +732,7 @@ if (!PUERTO) {
   if (CON_SALIDA && !VenBTiempo.impedimento(VenBTiempo.puntos(D.track, D.total_km, horaEnKm()))) consultarTiempo();
 }
 
-// ---------- llevar en el móvil (VenB en ruta): en el móvil, botón que abre la aplicación y le pasa la ruta; en el
+// ---------- llevar en el móvil (VenB móvil): en el móvil, botón que abre la aplicación y le pasa la ruta; en el
 // ordenador, un código QR de ESTA página (en el móvil se pulsa aquí el botón). Desde la 4.02 la ruta viaja de la página a
 // la aplicación con postMessage, sin que la aplicación tenga que leer nada de esta web (sirve en cualquier alojamiento,
 // sin .htaccess). Protocolo con versión: la aplicación, abierta con ?recibir=1, avisa {tipo: "venb-app", version: 1,
@@ -745,7 +745,7 @@ function enviarAlMovil() {
   if (APP.url && APP.url.includes("?ruta=")) { window.open(APP.url, "_blank"); return; }
   const w = window.open(APP.base + "?recibir=1", "_blank");
   if (!w) { nota.textContent = "El navegador no ha dejado abrir la aplicación. Usa «Descarga el archivo de la ruta», aquí abajo."; nota.hidden = false; return; }
-  nota.textContent = "Abriendo VenB en ruta… (con poca cobertura puede tardar un poco)"; nota.hidden = false;
+  nota.textContent = "Abriendo VenB móvil… (con poca cobertura puede tardar un poco)"; nota.hidden = false;
   let enviada = false;
   const oir = e => {
     if (e.source !== w || e.origin !== ORIGEN_APP || !e.data || e.data.tipo !== "venb-app" || e.data.version !== 1) return;
@@ -753,7 +753,7 @@ function enviarAlMovil() {
       w.postMessage({ tipo: "venb-datos-ruta", version: 1, datos: datosMovil() }, ORIGEN_APP);
     } else if (e.data.estado === "recibida") {
       enviada = true; window.removeEventListener("message", oir);
-      nota.textContent = "✓ Ruta enviada a VenB en ruta: guárdala allí.";
+      nota.textContent = "✓ Ruta enviada a VenB móvil: guárdala allí.";
     }
   };
   window.addEventListener("message", oir);
@@ -888,7 +888,7 @@ def _marca_html(proyecto, datos=False):
                   f'title="Abre la web en una pestaña nueva">{h.escape(dominio)} <span aria-hidden="true">↗</span></a>') if web else ""
         partes.append(f'<div class="promotor-texto"><div class="promotor-nombre">{h.escape(nombre or dominio)}</div>{enlace}</div>')
     cabecera = f'<div class="promotor">{"".join(partes)}</div>' if partes else ""
-    if datos:     # el promotor para VenB en ruta (ruta.json): nombre, web y su primer logotipo, pequeño
+    if datos:     # el promotor para VenB móvil (ruta.json): nombre, web y su primer logotipo, pequeño
         ok = [r for r in logos if Path(r).exists()]
         return {"nombre": nombre, "web": web, "logo": _logo_b64(ok[0], 96) if ok else None} if (nombre or web or ok) else None
     pie = ('<div class="credito"><a href="https://www.vivirenbici.es" target="_blank" rel="noopener">'
