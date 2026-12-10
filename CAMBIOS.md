@@ -2,6 +2,10 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.12
+
+- **Ficha de club con hora de salida:** una ruta exportada como ficha de club con «Salida» marcada sale con su fecha y hora en Eventos y propuestas de VenB móvil, y la app la toma como hora de salida (antes, las fichas de club iban siempre sin hora). No hace falta volver a generar las rutas ya publicadas.
+
 ## 4.11
 
 - **Firme en el mapa:** los tramos de tierra van con dos bordes marrones a los lados del track, del color de la franja del perfil, y los de asfalto con una línea discontinua blanca, como la raya de una carretera (antes, la discontinua iba en la tierra).

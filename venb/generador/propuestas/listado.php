@@ -15,7 +15,9 @@ foreach (scandir($base) as $d) {
   $D = json_decode(file_get_contents($f), true);
   if (!is_array($D) || empty($D['nombre'])) continue;
   $h = isset($D['horario']) && is_array($D['horario']) ? $D['horario'] : array();
-  $con_salida = empty($D['ficha']) && !(array_key_exists('salida', $h) && $h['salida'] === false) && !empty($D['salida']);
+  // con fecha si la ruta marca la salida (4.12: también una ficha de club con «Salida» marcada; las fichas anteriores,
+  // sin «horario», no la llevan)
+  $con_salida = !empty($D['salida']) && ($h ? !(array_key_exists('salida', $h) && $h['salida'] === false) : empty($D['ficha']));
   $primero = function ($patron) use ($base, $d) { $g = glob("$base/$d/$patron"); return $g ? basename($g[0]) : null; };
   $out[] = array(
     'carpeta' => $d,

@@ -340,7 +340,9 @@ async function guardar(fuente, D) {
     fallos = mal.length;
   }
   const m = meta();
-  const conSalida = !D.ficha && (!D.horario || D.horario.salida !== false);
+  // con hora de salida si la ruta la marca (4.12: también una ficha de club exportada con «Salida» marcada; las fichas
+  // anteriores, sin «horario», no la llevan)
+  const conSalida = !!D.salida && (D.horario ? D.horario.salida !== false : !D.ficha);
   m.rutas[id] = { nombre: D.nombre, km: D.total_km, desnivel: D.total_asc, promotor: D.promotor || null, guardada: Date.now(),
                   bytes, teselas: urls.length - fallos, faltan: fallos, zmax, salida: conSalida ? D.salida : null, datos: clave,
                   web: fuente.web || (m.rutas[id] && m.rutas[id].web) || null };
