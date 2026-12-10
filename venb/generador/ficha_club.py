@@ -360,21 +360,25 @@ def _perfil(ax, plan, x0, y0, x1, y1, color, acento, puertos):
         ultimo = x
 
 
-def _mapa(proyecto, plan, osm, cfg, x0, y0, x1, y1, ax, tmp):
-    """Mapa del estilo elegido en (x0, y0)–(x1, y1) del cartel, con el track, flechas de sentido y leyenda."""
+def _alto_leyenda(plan):
+    usados = [k for k in E.NOMBRES_TIPO if any(p.tipo_parada == k for p in plan.puntos)]
+    return usados, 120 + 62 * (len(usados) + 1)
+
+
+def _mapa(proyecto, plan, osm, cfg, x0, y0, x1, y1, ax, tmp, ley=None):
+    """Mapa del estilo elegido en (x0, y0)–(x1, y1) del cartel, con el track y flechas de sentido; la leyenda va fuera
+    del mapa, en (lx, ly) = `ley` (4.10: dentro tapaba parte del track)."""
     estilo = cfg.get("mapa", "personal")
     Wm, Hm = int(x1 - x0), int(y1 - y0)
     tr = plan.track
     X, Y = a_mercator(tr.lon, tr.lat)
-    ley_w, ley_h = 470, 120
-    usados = [k for k in E.NOMBRES_TIPO if any(p.tipo_parada == k for p in plan.puntos)]
-    ley_h += 62 * (len(usados) + 1)
+    ley_w = 470
+    usados, ley_h = _alto_leyenda(plan)
     if estilo in ("personal", "alballut", "tronos"):
         from .ilustrado import _generar_estilo
         ruta = os.path.join(tmp, "ficha_mapa.png")
         # el mapa se dibuja al doble de detalle que el sitio que ocupa no hace falta: al tamaño del hueco
-        reserva = (0, Hm - ley_h - 60, ley_w + 60, Hm)
-        opciones = {"W": Wm, "H": Hm, "ruta": ruta, "F": 1.5, "margen": 0.12, "reserva": reserva}
+        opciones = {"W": Wm, "H": Hm, "ruta": ruta, "F": 1.5, "margen": 0.12}
         _, caja = _generar_estilo(proyecto, plan, osm or {}, estilo, ficha=opciones)
         img = Image.open(ruta).convert("RGB")
         xmin, ymin, xmax, ymax = caja
@@ -422,8 +426,8 @@ def _mapa(proyecto, plan, osm, cfg, x0, y0, x1, y1, ax, tmp):
             continue
         x, y = px(*a_mercator(np.array([p.lon]), np.array([p.lat])))
         _icono(ax, float(x[0]), float(y[0]), p.tipo_parada, 12, _color_tipo(p.tipo_parada), z=8)   # pequeños: el track se ve
-    # leyenda arriba a la izquierda
-    lx, ly = x0 + 45, y0 + 45
+    # leyenda, fuera del mapa (en la columna de la izquierda)
+    lx, ly = ley if ley else (x0 + 45, y0 + 45)
     ax.add_patch(FancyBboxPatch((lx, ly), ley_w, ley_h, boxstyle="round,pad=0,rounding_size=24",
                                 fc=(*_claro(cfg["color"], 0.78), 0.93), ec=_oscuro(cfg["color"], 0.1), lw=4, zorder=8))
     _texto(ax, lx + 30, ly + 55, "Leyenda:", 44, peso="bold", z=9)
@@ -594,14 +598,16 @@ def generar(proyecto, plan, osm=None):
     y_bajo = y_perfil + alto_perfil + 50
     y_pie = H - 330
     texto = str(cfg.get("texto") or "").strip()
-    xm = M
+    # columna de la izquierda: el texto arriba y la leyenda del mapa abajo; el mapa, a la derecha, sin nada encima
+    _, ley_h = _alto_leyenda(plan)
+    ley_y = y_pie - 20 - ley_h
     if texto:
-        _justificado(ax, M, y_bajo, 640, y_pie - y_bajo - 20, texto, 44)
-        xm = M + 640 + 50
+        _justificado(ax, M, y_bajo, 640, ley_y - 30 - y_bajo, texto, 44)
+    xm = M + 640 + 50
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         try:
-            atrib = _mapa(proyecto, plan, osm, cfg, xm, y_bajo, W - M, y_pie - 20, ax, tmp)
+            atrib = _mapa(proyecto, plan, osm, cfg, xm, y_bajo, W - M, y_pie - 20, ax, tmp, ley=(M + (640 - 470) / 2, ley_y))
         except Exception as ex:
             print(f"  aviso: mapa de la ficha sin generar ({ex})", file=sys.stderr)
             atrib = ""

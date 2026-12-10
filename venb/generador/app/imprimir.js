@@ -1,7 +1,7 @@
 // VenB móvil: documentos para imprimir o guardar en PDF desde el móvil (4.10), sin servidor:
 //   tiempo(...)      el tiempo previsto a tu paso, como el PDF del tiempo de VenB de escritorio (tiempo.py): resumen,
 //                    el viento sobre el track, temperatura con el cielo, viento respecto a la marcha, lluvia y perfil,
-//                    con los tramos de noche sombreados; el mapa va sin fondo (solo el track), para que salga sin conexión
+//                    con los tramos de noche sombreados; el mapa lleva de fondo las teselas que guardó la ruta
 //   infografia(...)  la infografía simplificada, sin mapa: cifras, perfil con los puntos, noche y firme, y la tabla de paso
 // imprimir(html, titulo) lo pone en #imprimir y abre el diálogo de impresión del navegador («Guardar como PDF»).
 // VenB © José A. Jiménez (https://www.vivirenbici.es). Licencia CC BY-NC-SA 4.0.
@@ -39,21 +39,38 @@ const VenBImprimir = (() => {
   }
 
   // ---------------------------------------------------------------- el tiempo
-  // D: la ruta; prev: {hora, puntos} de VenBTiempo.consultar; hora(km) → Date de paso; ns: tramos de noche [[km0, km1]]
-  function tiempo(D, prev, hora, ns) {
+  // D: la ruta; prev: {hora, puntos} de VenBTiempo.consultar; hora(km) → Date de paso; ns: tramos de noche [[km0, km1]];
+  // fondo: {url, tms, zooms, atrib} de las teselas del mapa (las que guardó la ruta), o nada para el track sin fondo
+  function tiempo(D, prev, hora, ns, fondo) {
     const c = prev.puntos.filter(p => !p.sin), total = D.total_km, X = ejeX(total);
     const salida = hora(0), llegada = hora(total);
     let h = `<h1>Tiempo previsto a tu paso</h1><p class="sub">${esc(D.nombre)} · salida ${fecha(salida)} ${hhmm(salida)} · llegada prevista ${hhmm(llegada)}</p>`
       + `<p class="res">${VenBTiempo.resumen(c)}</p>`;
     // mapa sin fondo: el track coloreado según el viento respecto a la marcha, flechas del viento, horas y amanecer/anochecer
-    const la = D.trazo.map(t => t[0]), lo = D.trazo.map(t => t[1]), lat0 = (Math.min(...la) + Math.max(...la)) / 2, kx = Math.cos(lat0 * Math.PI / 180);
-    const x0 = Math.min(...lo) * kx, x1 = Math.max(...lo) * kx, y0 = Math.min(...la), y1 = Math.max(...la);
-    const esc_ = Math.min((W - 40) / Math.max(x1 - x0, 1e-6), 300 / Math.max(y1 - y0, 1e-6)), Hm = Math.max(140, (y1 - y0) * esc_ + 40);
-    const ox = (W - (x1 - x0) * esc_) / 2;
-    const P = (lt, ln) => [ox + (ln * kx - x0) * esc_, Hm - 20 - (lt - y0) * esc_];
+    // proyección de las teselas (Web Mercator) al zoom guardado que mejor llena el ancho; el fondo, las teselas que la
+    // ruta guardó en el móvil (sin conexión salen igual); si falta alguna, ese trozo queda en blanco
+    const mx = (ln, z) => (ln + 180) / 360 * 256 * 2 ** z;
+    const my = (lt, z) => { const r = lt * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 256 * 2 ** z; };
+    const la = D.trazo.map(t => t[0]), lo = D.trazo.map(t => t[1]);
+    const zs = (fondo && fondo.zooms && fondo.zooms.length) ? fondo.zooms : [12];
+    let z = zs[0];
+    for (const zz of zs) if (mx(Math.max(...lo), zz) - mx(Math.min(...lo), zz) <= W * 1.6 && my(Math.min(...la), zz) - my(Math.max(...la), zz) <= 420 * 1.6) z = zz;
+    const bx0 = mx(Math.min(...lo), z), bx1 = mx(Math.max(...lo), z), by0 = my(Math.max(...la), z), by1 = my(Math.min(...la), z);
+    const esc_ = Math.min((W - 40) / Math.max(bx1 - bx0, 1e-6), 420 / Math.max(by1 - by0, 1e-6)), Hm = Math.max(160, (by1 - by0) * esc_ + 40);
+    const ox = (W - (bx1 - bx0) * esc_) / 2, oy = 20;
+    const P = (lt, ln) => [ox + (mx(ln, z) - bx0) * esc_, oy + (my(lt, z) - by0) * esc_];
     const cerca = km => c.reduce((m, p) => Math.abs(p.km - km) < Math.abs(m.km - km) ? p : m, c[0]);
     const COL = { "de cara": "#c0392b", "de costado": "#9a9a9a", "a favor": "#2e8b57" };
     let m = "", tramo = [], tipoAnt = null;
+    if (fondo && fondo.url) {
+      const ax0 = bx0 - ox / esc_, ax1 = bx0 + (W - ox) / esc_, ay0 = by0 - oy / esc_, ay1 = by0 + (Hm - oy) / esc_;
+      for (let tx = Math.floor(ax0 / 256); tx <= Math.floor(ax1 / 256); tx++)
+        for (let ty = Math.floor(ay0 / 256); ty <= Math.floor(ay1 / 256); ty++) {
+          const u = fondo.url.replace("{z}", z).replace("{x}", tx).replace("{y}", fondo.tms ? (2 ** z - 1 - ty) : ty);
+          m += `<image href="${u}" x="${(ox + (tx * 256 - bx0) * esc_).toFixed(1)}" y="${(oy + (ty * 256 - by0) * esc_).toFixed(1)}" width="${(256 * esc_ + 0.6).toFixed(1)}" height="${(256 * esc_ + 0.6).toFixed(1)}" preserveAspectRatio="none"/>`;
+        }
+      m += `<rect width="${W}" height="${Hm}" fill="#fff" fill-opacity=".35"/>`;
+    }
     const cierra = () => { if (tramo.length > 1) m += `<polyline points="${tramo.join(" ")}" fill="none" stroke="${COL[tipoAnt]}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`; };
     for (const t of D.trazo) {
       const ti = VenBTiempo.relativo(cerca(t[2])).tipo, q = P(t[0], t[1]).map(v => v.toFixed(1)).join(",");
@@ -102,12 +119,12 @@ const VenBImprimir = (() => {
     let v = noche(X, ns, Hv - 18) + `<line x1="40" x2="${W - 10}" y1="62" y2="62" stroke="#888"/>`;
     const bw = Math.max(2, (W - 50) / c.length * 0.7);
     for (const p of c) {
-      const r = VenBTiempo.relativo(p), col = COL[r.tipo], giro = (r.rel * 180 / Math.PI + 180) % 360;
+      const r = VenBTiempo.relativo(p), col = COL[r.tipo], giro = (p.wd + 180) % 360;     // norte arriba, como el mapa
       v += `<g transform="translate(${X(p.km)},12) rotate(${giro.toFixed(0)})"><path d="M0,-7 L4,1 L1,0 L1,7 L-1,7 L-1,0 L-4,1 Z" fill="${col}"/></g>`;
       v += `<rect x="${X(p.km) - bw / 2}" y="${Math.min(62, Yv(r.cara))}" width="${bw}" height="${Math.abs(Yv(r.cara) - 62)}" fill="${r.cara > 0 ? COL["de cara"] : COL["a favor"]}"/>`;
     }
     v += `<text x="44" y="38" class="ej" fill="#c0392b">▲ de cara</text><text x="44" y="${Hv - 22}" class="ej" fill="#2e8b57">▼ a favor (hasta ${coma(cmax)} km/h)</text>` + marcasKm(X, total, Hv - 4);
-    h += grafica("Viento respecto a la marcha (arriba, hacia dónde sopla con la marcha hacia arriba; abajo, la componente de cara o a favor)", Hv, v);
+    h += grafica("Viento (arriba, hacia dónde sopla, con el norte arriba como en el mapa; el color, según la marcha; abajo, la componente de cara o a favor)", Hv, v);
     // lluvia
     const Hl = 80, ppMax = Math.max(...c.map(p => p.pp || 0));
     let l = noche(X, ns, Hl - 18);
@@ -121,7 +138,7 @@ const VenBImprimir = (() => {
     }
     h += grafica("Probabilidad de lluvia", Hl, l + marcasKm(X, total, Hl - 4));
     h += grafica("Perfil (km)", 110, perfil(D, X, 110, ns, () => ""));
-    h += `<p class="pie">Previsión: Open-Meteo.com (CC BY 4.0), consultada el ${fecha(new Date(prev.hora))} a las ${hhmm(new Date(prev.hora))}, a la hora de paso prevista por VenB. Hecho con VenB móvil.</p>`;
+    h += `<p class="pie">Previsión: Open-Meteo.com (CC BY 4.0), consultada el ${fecha(new Date(prev.hora))} a las ${hhmm(new Date(prev.hora))}, a la hora de paso prevista por VenB.${fondo && fondo.atrib ? " Mapa: " + esc(fondo.atrib) + "." : ""} Hecho con VenB móvil.</p>`;
     return h;
   }
 
@@ -171,7 +188,10 @@ const VenBImprimir = (() => {
     document.title = titulo;              // nombre que propone «Guardar como PDF»
     const fin = () => { document.body.classList.remove("imprimiendo"); caja.innerHTML = ""; document.title = antes; window.removeEventListener("afterprint", fin); };
     window.addEventListener("afterprint", fin);
-    setTimeout(() => window.print(), 60);
+    // espera a que carguen las teselas del mapa (como mucho 6 s; sin conexión salen las guardadas)
+    const imgs = [...caja.querySelectorAll("image")];
+    const listas = imgs.map(im => new Promise(ok => { im.addEventListener("load", ok, { once: true }); im.addEventListener("error", ok, { once: true }); }));
+    Promise.race([Promise.all(listas), new Promise(ok => setTimeout(ok, 6000))]).then(() => setTimeout(() => window.print(), 100));
   }
 
   return { tiempo, infografia, imprimir };

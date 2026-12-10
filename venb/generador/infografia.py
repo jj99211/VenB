@@ -1028,6 +1028,9 @@ def generar(proyecto, plan, osm=None):
                 sel = (dias_track == d) & en_panel
                 ax.add_collection(LineCollection(segs_todos[sel[:-1] & sel[1:]], colors=E.color_dia(d),
                                                  lw=4.5 * F ** 0.5, capstyle="round", zorder=6))
+        # 4.10: flechas del sentido de la marcha sobre el track (solo en el tramo de este panel)
+        from .flechas import dibujar as flechas_sentido
+        flechas_sentido(ax, TX, TY, tr.km, largo=16 * F ** 0.5, lw=3.4 * F ** 0.5, z=6.5, visibles=en_panel)
 
         # todos los controles, marcados discretamente
         for p in plan.puntos:

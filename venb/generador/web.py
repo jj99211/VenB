@@ -426,7 +426,7 @@ function dibujarMapa(res) {
 }
 
 // ---------- firme (4.10): asfalto o tierra según OpenStreetMap, en una franja sobre el eje del perfil y, en el mapa,
-// la tierra con una línea discontinua sobre el track; debajo del mapa, los km de cada tipo y el aviso
+// tierra con bordes marrones y asfalto con discontinua blanca (VenBTiempo.pintarFirme); debajo del mapa, los km de cada tipo y el aviso
 const FIRME_COL = { asfalto: "#4a4a4a", tierra: "#b5793a", "?": "#d6d6d6" };
 function firmePerfil(X, y0) {
   if (!D.firme || !D.firme.tramos) return "";
@@ -437,13 +437,10 @@ function dibujarFirme() {
   const ley = document.getElementById("leyenda-firme");
   grupoFirme.clearLayers();
   if (!D.firme || !D.firme.tramos || PUERTO) { ley.hidden = true; return; }
-  const enTrazo = (a, b) => TRAZO.filter(t => t[2] >= a && t[2] <= b).map(t => [t[0], t[1]]);
-  for (const [a, b, t] of D.firme.tramos) if (t === "tierra") {
-    const ll = enTrazo(a, b);
-    if (ll.length > 1) L.polyline(ll, { color: "#f2d29b", weight: 3, dashArray: "7 7", interactive: false, pane: panelFirme() }).addTo(grupoFirme);
-  }
+  VenBTiempo.pintarFirme(mapa, TRAZO, D.firme, grupoFirme, 7);
   const k = D.firme.km || {}, n = v => (v || 0).toFixed(0);
-  ley.innerHTML = `Firme: <b style="color:${FIRME_COL.asfalto}">▬</b> asfalto ${n(k.asfalto)} km · <b style="color:${FIRME_COL.tierra}">▬</b> tierra ${n(k.tierra)} km (en el mapa, línea discontinua)`
+  ley.innerHTML = `Firme: <b style="color:${FIRME_COL.asfalto}">▬</b> asfalto ${n(k.asfalto)} km · <b style="color:${FIRME_COL.tierra}">▬</b> tierra ${n(k.tierra)} km`
+    + " (en el mapa, la tierra con bordes marrones y el asfalto con línea discontinua blanca)"
     + (k["?"] >= 0.5 ? ` · <b style="color:#bbb">▬</b> sin dato ${n(k["?"])} km` : "")
     + `. <span class="suave">La información del firme sale de OpenStreetMap y puede estar incompleta.</span>`;
   ley.hidden = false;

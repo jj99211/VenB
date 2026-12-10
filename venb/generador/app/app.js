@@ -239,7 +239,9 @@ async function proponerGuardar(fuente) {
   let D = fuente.D;
   if (!D) {
     try {
-      const r = await fetch(fuente.url, { cache: "no-cache" });
+      let r = await fetch(fuente.url, { cache: "no-cache" });
+      // una ruta de la carpeta de propuestas abierta con «Llevar en el móvil» de su página (?ruta=carpeta)
+      if (r.status === 404 && fuente.otra) { r = await fetch(fuente.otra, { cache: "no-cache" }); if (r.ok) fuente.url = fuente.otra; }
       if (!r.ok) throw { http: r.status };
       D = await r.json();
       if (!rutaValida(D)) throw { formato: true };
@@ -300,6 +302,10 @@ async function completar(id) {
 async function guardar(fuente, D) {
   const id = fuente.id, clave = fuente.clave || fuente.url;
   await (await caches.open(CACHE_DATOS)).put(clave, new Response(JSON.stringify(D), { headers: { "Content-Type": "application/json" } }));
+  // la infografía de VenB de escritorio (PDF junto a ruta.json), para verla también sin conexión (4.10)
+  if (D.infografia && /^https?:/.test(clave)) {
+    try { const u = new URL(D.infografia, clave).href, r = await fetch(u, { cache: "no-cache" }); if (r.ok) await (await caches.open(CACHE_DATOS)).put(u, r); } catch (e) {}
+  }
   const { urls, zmax } = teselas(D), cache = await caches.open(cacheTeselas(id));
   const barra = $("guardar-barra"); barra.hidden = false; barra.value = 0;
   let hechas = 0, bytes = JSON.stringify(D).length, i = 0;
@@ -432,7 +438,7 @@ async function abrirRuta(id, apilar = true) {
   if (!r) {          // el navegador borró los datos (falta de espacio o «Borrar datos del sitio»)
     const deEstaWeb = !rm || !rm.datos || rm.datos === urlDatos(id);
     if (rm) await borrarRuta(id);
-    if (deEstaWeb) proponerGuardar({ id, url: urlDatos(id) });
+    if (deEstaWeb) proponerGuardar({ id, url: urlDatos(id), otra: PROPUESTAS + encodeURIComponent(id) + "/ruta.json" });
     else { alert("Los datos de esta ruta ya no están en el móvil. Vuelve a añadirla."); pintarLista(); }
     return;
   }
@@ -461,11 +467,8 @@ async function abrirRuta(id, apilar = true) {
   const trazo = D.trazo.map(t => [t[0], t[1]]);
   L.polyline(trazo, { color: "#111", weight: 10, opacity: .45 }).on("click", ventanaTrack).addTo(capasRuta);
   L.polyline(trazo, { color: "#d81b60", weight: 6 }).on("click", ventanaTrack).addTo(capasRuta);
-  // firme (4.10): la tierra, con una línea discontinua clara sobre el track
-  if (D.firme && D.firme.tramos) for (const [a, b, t] of D.firme.tramos) if (t === "tierra") {
-    const ll = D.trazo.filter(q => q[2] >= a && q[2] <= b).map(q => [q[0], q[1]]);
-    if (ll.length > 1) L.polyline(ll, { color: "#f2d29b", weight: 3, dashArray: "7 7", interactive: false, pane: VenBTiempo.panelFirme(mapa) }).addTo(capasRuta);
-  }
+  // firme (4.11): la tierra, con bordes marrones; el asfalto, con discontinua blanca
+  VenBTiempo.pintarFirme(mapa, D.trazo, D.firme, capasRuta, 6);
   if (!capaFlechas) capaFlechas = L.layerGroup().addTo(mapa);
   VenBTiempo.flechasSentido(mapa, D.trazo, capaFlechas);
   D.puntos.forEach((p, i) => {
@@ -564,7 +567,7 @@ function pintarInfoRuta() {
   }
   if (D.firme && D.firme.km) {
     const k = D.firme.km, n = v => Math.round(v || 0);
-    out.push(`Firme: asfalto ${n(k.asfalto)} km · tierra ${n(k.tierra)} km (línea discontinua en el mapa)` + (k["?"] >= 0.5 ? ` · sin dato ${n(k["?"])} km` : "")
+    out.push(`Firme: asfalto ${n(k.asfalto)} km · tierra ${n(k.tierra)} km (en el mapa, la tierra con bordes marrones y el asfalto con línea discontinua blanca)` + (k["?"] >= 0.5 ? ` · sin dato ${n(k["?"])} km` : "")
       + ". La información del firme sale de OpenStreetMap y puede estar incompleta.");
   }
   $("ruta-info").innerHTML = out.map(t => esc(t)).join("<br>");
@@ -1054,10 +1057,28 @@ $("tiempo-pdf").onclick = async () => {
   }
   prev = prev || tiempos()[rutaId];
   if (!prev) { alert("Sin conexión y sin previsión guardada: inténtalo con cobertura."); return; }
-  VenBImprimir.imprimir(VenBImprimir.tiempo(D, prev, hora, VenBTiempo.noches(D.track, D.total_km, hora)), "Tiempo - " + D.nombre);
+  // de fondo, las teselas del mapa que guardó la ruta (los zooms de teselas())
+  const c = CAPAS[D.base] ? CAPAS[D.base] : CAPAS.topo, fondo = { url: c.url, tms: c.tms, atrib: c.atrib, zooms: D.total_km > 400 ? [10, 11, 12, 13] : [11, 12, 13, 14] };
+  VenBImprimir.imprimir(VenBImprimir.tiempo(D, prev, hora, VenBTiempo.noches(D.track, D.total_km, hora), fondo), "Tiempo - " + D.nombre);
 };
-// infografía simplificada, sin mapa (4.10)
-$("infografia-pdf").onclick = () => {
+// infografía (4.10): la de VenB de escritorio (el PDF que trae la ruta, guardado en el móvil) o, en las rutas creadas en el
+// móvil, una sencilla sin mapa para imprimir
+$("infografia-pdf").onclick = async () => {
+  const rm = meta().rutas[rutaId], clave = claveDatos(rutaId, rm);
+  if (D.infografia && /^https?:/.test(clave)) {
+    const u = new URL(D.infografia, clave).href;
+    let r = null;
+    try { r = await (await caches.open(CACHE_DATOS)).match(u); } catch (e) {}
+    if (r) {
+      const b = await r.blob(), url = URL.createObjectURL(new Blob([b], { type: "application/pdf" }));
+      if (!window.open(url, "_blank")) entregar(D.infografia, b, "application/pdf");
+      return;
+    }
+    if (navigator.onLine) { window.open(u, "_blank", "noopener"); return; }
+  }
+  infografiaSencilla();
+};
+function infografiaSencilla() {
   const { salida, conLimite } = horario(), s0 = salida || new Date(2000, 0, 1, 0, 0), res = calcular(D, s0);
   const ns = salida ? VenBTiempo.noches(D.track, D.total_km, km => horaEnKm(res, km)) : [];
   VenBImprimir.imprimir(VenBImprimir.infografia(D, res, !!salida, conLimite && !!salida, ns, ICONOS), "Infografía - " + D.nombre);
@@ -1096,10 +1117,11 @@ async function pintarPropuestas(m) {
   $("titulo-propuestas").hidden = !lista.length;
   const ul = $("propuestas"); ul.innerHTML = "";
   for (const r of lista) {
-    const base = PROPUESTAS + encodeURIComponent(r.carpeta) + "/", id = "p-" + r.carpeta, ya = !!m.rutas[id];
+    // el mismo id que «Llevar en el móvil» de su página (?ruta=carpeta): una sola entrada en Mis rutas (4.10; antes, "p-"…)
+    const base = PROPUESTAS + encodeURIComponent(r.carpeta) + "/", id = m.rutas["p-" + r.carpeta] ? "p-" + r.carpeta : r.carpeta, ya = !!m.rutas[id];
     const li = document.createElement("li");
     li.className = "propuesta";
-    li.innerHTML = `<div class="info"><b>${esc(r.nombre)}</b>`
+    li.innerHTML = (r.logo ? `<img class="promotor" src="${esc(r.logo)}" alt="${esc(r.promotor || "")}">` : "") + `<div class="info"><b>${esc(r.nombre)}</b>`
       + (r.salida ? `<span class="fecha">📅 ${fechaTxt(new Date(r.salida))}</span>` : "")
       + `<span class="suave">${kmTxt(+r.km || 0)} km · +${mTxt(+r.desnivel || 0)} m</span>`
       + `<span class="acciones-fila">${r.pagina ? `<a class="boton discreto" href="${base}" target="_blank" rel="noopener">Ver</a>` : ""}`
@@ -1403,6 +1425,6 @@ window.VENB_OK = true;      // index.html avisa si no se llega aquí
       if (meta().rutas[rid]) abrirRuta(rid); else proponerGuardar({ id: rid, url: u.href });
     }
   } else if (id) {
-    if (meta().rutas[id]) abrirRuta(id); else proponerGuardar({ id, url: urlDatos(id) });
+    if (meta().rutas[id]) abrirRuta(id); else proponerGuardar({ id, url: urlDatos(id), otra: PROPUESTAS + encodeURIComponent(id) + "/ruta.json" });
   }
 })();

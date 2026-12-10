@@ -4,7 +4,7 @@ Previsión horaria de Open-Meteo (sin clave, CC BY 4.0) en puntos repartidos por
 como mucho MAX_PUNTOS), todos en una consulta, a la hora de paso que calcula VenB. Arriba, el mapa: fondo IGN aclarado,
 líneas de corriente del viento (interpoladas desde los puntos de paso) y el track coloreado por el viento respecto a la
 marcha (de cara, de costado, a favor), con las horas de paso. Debajo, sobre el km: temperatura y sensación, dirección del
-viento con la marcha hacia arriba, componente de cara o a favor, probabilidad de lluvia y perfil.
+viento con el norte arriba, componente de cara o a favor, probabilidad de lluvia y perfil.
 
 Límites: hace falta hora de salida; Open-Meteo da hasta 16 días; los puntos que pasan de ahí quedan sin datos.
 """
@@ -322,13 +322,13 @@ def _dibujar(proyecto, plan, mu, paso, kp, tp, consulta):
     salto = max(1, len(con) // 30)
     escala = total / 100
     for m in con[::salto]:
-        rel = math.radians((m["wd"] - m["rumbo"] + 360) % 360)
-        dx, dy = math.sin(rel + math.pi), math.cos(rel + math.pi)     # hacia dónde va el aire, con la marcha hacia arriba
+        rel = math.radians(m["wd"] % 360)
+        dx, dy = math.sin(rel + math.pi), math.cos(rel + math.pi)     # hacia dónde va el aire, con el norte arriba (4.10)
         L = 0.55 + 0.45 * min(m["v"] / 15, 1)
         a.annotate("", xy=(m["km"] + dx * 0.9 * L * escala, dy * 0.8 * L), xytext=(m["km"] - dx * 0.9 * L * escala, -dy * 0.8 * L),
                    arrowprops=dict(arrowstyle="-|>", color=ROJO if m["tipo"] == "de cara" else VERDE if m["tipo"] == "a favor" else GRIS,
                                    lw=1.2, mutation_scale=8))
-    a.set_title("Dirección del viento (la marcha, hacia arriba ↑; flecha más larga, más viento)", loc="left", fontsize=9, color=SUAVE)
+    a.set_title("Dirección del viento (hacia dónde sopla, con el norte arriba ↑ como en el mapa; el color, según la marcha; más larga, más viento)", loc="left", fontsize=9, color=SUAVE)
 
     a = axs[2]
     c = g("cara")
@@ -434,6 +434,8 @@ def _dibujar(proyecto, plan, mu, paso, kp, tp, consulta):
     cols = [COLT[con[i]["tipo"]] if tr.km[k] <= K[-1] else "#cccccc" for k, i in enumerate(idx)]
     axm.add_collection(LineCollection(segs, colors="#222222", linewidths=5.5, capstyle="round", zorder=3))
     axm.add_collection(LineCollection(segs, colors=cols, linewidths=3.6, capstyle="round", zorder=4))
+    from .flechas import dibujar as flechas_sentido      # 4.10: sentido de la marcha
+    flechas_sentido(axm, X, Y, tr.km, largo=10, lw=2, z=4.5)
     halo = [pe.withStroke(linewidth=2.5, foreground="white")]
     ult = None
     for t, k in zip(horas, kh):
@@ -465,7 +467,8 @@ def _dibujar(proyecto, plan, mu, paso, kp, tp, consulta):
                  weight="bold", color=TINTA, arrowprops=dict(arrowstyle="-|>", color=TINTA, lw=1.2))
     ley = [Line2D([], [], color=ROJO, lw=3.5, label="viento de cara"), Line2D([], [], color=GRIS, lw=3.5, label="de costado"),
            Line2D([], [], color=VERDE, lw=3.5, label="a favor"),
-           Line2D([], [], color="#3a7dbf", lw=0, marker=r"$\rightarrow$", ms=12, label="viento a tu paso (hacia dónde sopla; más larga, más fuerte)")]
+           Line2D([], [], color="#3a7dbf", lw=0, marker=r"$\rightarrow$", ms=12, label="viento a tu paso (hacia dónde sopla; más larga, más fuerte)"),
+           Line2D([], [], color="white", lw=0, marker=r"$\blacktriangleright$", ms=10, mec="#222222", mew=0.8, label="sentido de la marcha")]
     axm.legend(handles=ley, loc="lower left", fontsize=7.5, framealpha=0.9, ncol=2, borderpad=0.5)
     axm.set_title("El viento en el recorrido", loc="left", fontsize=9, color=SUAVE)
     fig.text(0.965, 0.01, f"{ATRIBUCION}, consultada el {consulta:%d/%m/%Y %H:%M}. Un punto cada {coma(paso, 0 if paso >= 10 else 1)} km "

@@ -25,6 +25,9 @@ foreach (scandir($base) as $d) {
     'desnivel' => round((float)(isset($D['total_asc']) ? $D['total_asc'] : 0)),
     'salida' => $con_salida ? (string)$D['salida'] : null,
     'promotor' => isset($D['promotor']['nombre']) ? (string)$D['promotor']['nombre'] : '',
+    // logo del promotor (data: URI dentro de ruta.json), para la fila de VenB móvil; los muy grandes, no
+    'logo' => (isset($D['promotor']['logo']) && is_string($D['promotor']['logo']) && strpos($D['promotor']['logo'], 'data:image/') === 0
+               && strlen($D['promotor']['logo']) < 200000) ? $D['promotor']['logo'] : null,
     'pagina' => is_file("$base/$d/index.html"),
     'video' => $primero('*.mp4'),
     'gpx' => $primero('*.gpx'),

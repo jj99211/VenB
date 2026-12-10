@@ -2,6 +2,14 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.11
+
+- **Firme en el mapa:** los tramos de tierra van con dos bordes marrones a los lados del track, del color de la franja del perfil, y los de asfalto con una línea discontinua blanca, como la raya de una carretera (antes, la discontinua iba en la tierra).
+- **Viento con el norte arriba:** las flechas del viento de la tabla, del panel de cada punto y de los PDF van siempre con el norte arriba, como el mapa; el color sigue diciendo si sopla de cara, de costado o a favor.
+- **Flechas de sentido** también en la infografía y en el mapa del tiempo previsto; más grandes en la página interactiva y en VenB móvil.
+- **Ficha de club:** la leyenda ya no tapa el mapa (va en la columna del texto).
+- **VenB móvil:** el PDF del tiempo lleva de fondo el mapa guardado con la ruta (también sin conexión); «Infografía» abre la de VenB de escritorio si la ruta la trae (se guarda en el móvil); una ruta guardada desde Eventos y propuestas y desde «Llevar en el móvil» de su página ya es la misma, no dos; la fila de la propuesta lleva el logo del promotor.
+
 ## 4.10
 
 - **VenB móvil crea rutas:** **Cargar tu propio track** abre la pantalla de carga de rutas: eliges un track (GPX) y, si quieres, la hoja de ruta (XLSX, ODS o CSV con las columnas Control, Ubicación y km, y Cierre si la trae), y la aplicación calcula, sin servidor y en el propio móvil, el desnivel y la hora de paso por cada punto con el mismo método que el Planificador. Eliges el nombre, el tipo (ruta libre o BRM, con los cierres del reglamento), la hora de salida, el ritmo (velocidad media en movimiento o tiempo objetivo con paradas) y la parada en los controles, y añades puntos **tocando el track en el mapa** (o escribiendo su km), y los cambias o quitas (km, nombre, tipo, control y parada). Sin hoja, los waypoints del GPX son los puntos, con su tipo (agua, comida, cima, peligro…) si lo traen. La ruta se guarda y se usa como las demás, también sin cobertura, y se puede volver a editar (**✎ Editar la ruta**, en ⏱ Plan). La altitud es la del GPX (si no la trae, la de Open-Meteo); las hojas de organizador en PDF siguen siendo cosa de VenB de escritorio.

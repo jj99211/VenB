@@ -87,10 +87,10 @@ const VenBTiempo = (() => {
     if (cod <= 77 || cod === 85 || cod === 86) return ["🌨️", "nieve"];
     return ["⛈️", "tormenta"];
   }
-  // flecha del viento con la marcha hacia arriba (hacia dónde va el aire)
+  // flecha del viento: hacia dónde va el aire, con el norte arriba (como en el mapa); el color, según la marcha
   function flecha(p, r) {
     const color = r.tipo === "de cara" ? "#c0392b" : r.tipo === "a favor" ? "#2e8b57" : "#888";
-    const giro = (r.rel * 180 / Math.PI + 180) % 360;
+    const giro = (p.wd + 180) % 360;
     return `<svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true" style="vertical-align:middle"><g transform="rotate(${giro.toFixed(0)})"><path d="M0,-7 L4,1 L1,0 L1,7 L-1,7 L-1,0 L-4,1 Z" fill="${color}"/></g></svg>`;
   }
 
@@ -137,7 +137,7 @@ const VenBTiempo = (() => {
     return (avisos.length ? `<p class="tiempo-aviso">${avisos.join(" ")}</p>` : "")
       + `<p class="tiempo-resumen">${resumen(pts)}</p>`
       + `<details class="tiempo-detalle"${opciones.abierta ? " open" : ""}><summary>Ver la previsión punto a punto (${pts.length} puntos)</summary><div class="tiempo-tabla"><table><thead><tr><th class="num">km</th><th class="num">Hora</th><th>Cielo</th><th class="num">Temp. (sensación)</th><th>Viento respecto a la marcha</th><th class="num">Lluvia</th></tr></thead><tbody>${filas}</tbody></table></div></details>`
-      + `<p class="tiempo-pie">${ATRIBUCION}, consultada el ${fecha(consulta)} a las ${hhmm(consulta)}, a la hora de paso prevista en cada punto. La flecha indica hacia dónde sopla, con la marcha hacia arriba.</p>`;
+      + `<p class="tiempo-pie">${ATRIBUCION}, consultada el ${fecha(consulta)} a las ${hhmm(consulta)}, a la hora de paso prevista en cada punto. La flecha indica hacia dónde sopla, con el norte arriba (como en el mapa); su color, si sopla de cara, de costado o a favor.</p>`;
   }
 
   // punto de la previsión más cercano al km (null si no hay previsión o queda lejos de los puntos consultados)
@@ -203,12 +203,12 @@ const VenBTiempo = (() => {
     return out;
   }
 
-  // ---------- flechas de sentido sobre el track (Leaflet): una cada ~110 px de pantalla, se rehacen al cambiar el zoom
-  function flechaSvg(ang, color = "#fff", borde = "#222", lado = 18) {
+  // ---------- flechas de sentido sobre el track (Leaflet): una cada ~140 px de pantalla, se rehacen al cambiar el zoom
+  function flechaSvg(ang, color = "#fff", borde = "#222", lado = 26) {
     return `<svg width="${lado}" height="${lado}" viewBox="-10 -10 20 20" style="transform:rotate(${ang.toFixed(0)}deg);display:block">`
-      + `<path d="M0,-7 L6,5 L0,2 L-6,5 Z" fill="${color}" stroke="${borde}" stroke-width="2" stroke-linejoin="round"/></svg>`;
+      + `<path d="M0,-8 L7,6 L0,2.5 L-7,6 Z" fill="${color}" stroke="${borde}" stroke-width="2.2" stroke-linejoin="round"/></svg>`;
   }
-  function flechasSentido(mapa, trazo, grupo, cada = 110) {
+  function flechasSentido(mapa, trazo, grupo, cada = 140) {
     const pintar = () => {
       grupo.clearLayers();
       if (!mapa._loaded) return;                  // sin vista todavía: se pintan al centrar el mapa (moveend)
@@ -222,7 +222,7 @@ const VenBTiempo = (() => {
           while (pos <= d) {
             const f = pos / d, ll = mapa.unproject([ant.x + dx * f, ant.y + dy * f], z);
             if (b.contains(ll)) L.marker(ll, { icon: L.divIcon({ className: "flecha-sentido", html: flechaSvg(Math.atan2(dx, -dy) * 180 / Math.PI),
-              iconSize: [18, 18], iconAnchor: [9, 9] }), interactive: false, keyboard: false }).addTo(grupo);
+              iconSize: [26, 26], iconAnchor: [13, 13] }), interactive: false, keyboard: false, zIndexOffset: -100 }).addTo(grupo);
             pos += cada;
           }
           falta = pos - d;
@@ -239,10 +239,24 @@ const VenBTiempo = (() => {
 
   // ---------- viento sobre el track (Leaflet): una flecha por punto de la previsión, hacia dónde va el aire (norte
   // arriba), más grande cuanto más fuerte, roja de cara, verde a favor y gris de costado; al tocarla, sus datos
-  // panel de Leaflet para la línea discontinua del firme, por encima del track (que se redibuja) y sin recibir toques
+  // panel de Leaflet para la línea discontinua del asfalto, por encima del track (que se redibuja) y sin recibir toques
   function panelFirme(mapa) {
     if (!mapa.getPane("firme")) { const p = mapa.createPane("firme"); p.style.zIndex = 450; p.style.pointerEvents = "none"; }
     return "firme";
+  }
+  // firme en el mapa (4.11): la tierra, con dos bordes marrones continuos (una línea ancha bajo el track, del color de la
+  // franja del perfil); el asfalto, con una discontinua blanca encima, como la raya de una carretera.
+  // trazo: [[lat, lon, km]]; ancho: grosor del track.
+  function pintarFirme(mapa, trazo, firme, grupo, ancho) {
+    if (!firme || !firme.tramos) return;
+    if (!mapa.getPane("firmeBajo")) { const p = mapa.createPane("firmeBajo"); p.style.zIndex = 399; p.style.pointerEvents = "none"; }
+    for (const [a, b, t] of firme.tramos) {
+      if (t !== "tierra" && t !== "asfalto") continue;
+      const ll = trazo.filter(q => q[2] >= a && q[2] <= b).map(q => [q[0], q[1]]);
+      if (ll.length < 2) continue;
+      if (t === "tierra") L.polyline(ll, { color: "#b5793a", weight: ancho + 12, opacity: 1, interactive: false, pane: "firmeBajo" }).addTo(grupo);
+      else L.polyline(ll, { color: "#ffffff", weight: 2.5, opacity: .95, dashArray: "8 8", interactive: false, pane: panelFirme(mapa) }).addTo(grupo);
+    }
   }
   function colorViento(tipo) { return tipo === "de cara" ? "#c0392b" : tipo === "a favor" ? "#2e8b57" : "#6b6b6b"; }
   function flechasViento(prev, grupo, alTocar) {
@@ -269,5 +283,5 @@ const VenBTiempo = (() => {
   }
 
   return { puntos, impedimento, consultar, html, resumen, relativo, enKm, corto, rotulo, streetView, cielo, sol, esNoche, noches,
-    flechasSentido, flechaSvg, flechasViento, panelFirme, colorViento, LEYENDA_VIENTO, ATRIBUCION };
+    flechasSentido, flechaSvg, flechasViento, panelFirme, pintarFirme, colorViento, LEYENDA_VIENTO, ATRIBUCION };
 })();
