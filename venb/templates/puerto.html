@@ -80,8 +80,7 @@
   </fieldset>
   <div class="linea-campos">
     <label>Mapa de la ficha<select id="estilo-mapa">{% for k, v in estilos.items() %}<option value="{{ k }}"{% if k == par.estilo_mapa %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
-    <label>Club u organizador (marca de los documentos)<select id="club" data-guardado="{{ '' if par.club is none else 'si' }}"><option value="">— {{ 'Solo VenB' if rutas else 'Mi marca (Ajustes)' }} —</option>{% for c in clubes %}<option value="{{ c.id }}"{% if c.id == par.club %} selected{% endif %}>{{ c.nombre }}</option>{% endfor %}</select>
-      <a class="suave" href="{{ url_for('ajustes', _anchor='clubes') }}">Gestionar los perfiles de club</a></label>
+    <label><span><a href="{{ url_for('ajustes', _anchor='clubes') }}" title="Gestionar clubes u organizadores en la Configuración">Club u organizador</a> (marca de los documentos)</span><select id="club" data-guardado="{{ '' if par.club is none else 'si' }}"><option value="">— {{ 'Solo VenB' if rutas else 'Mi marca (Ajustes)' }} —</option>{% for c in clubes %}<option value="{{ c.id }}"{% if c.id == par.club %} selected{% endif %}>{{ c.nombre }}</option>{% endfor %}</select></label>
     <label title="Solo cambia el dibujo de los bloques de color del perfil (ficha y perfil suelto); el coeficiente y las máximas no cambian. Automática: 200 m en puertos de menos de 3 km, 500 m hasta 6 km y 1 km en los demás">Tramos del perfil<select id="tramo">{% for k, v in tramos.items() %}<option value="{{ k }}"{% if k == par.tramo %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
     <label>Colores del mapa Al-Ballut<select id="paleta">{% for k in paletas %}<option value="{{ k }}"{% if k == par.paleta %} selected{% endif %}>{{ k }}</option>{% endfor %}</select></label>
   </div>

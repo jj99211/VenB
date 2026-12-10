@@ -1,0 +1,19 @@
+<!-- VenB 4.10: cifras de VenB móvil para la página de descargas (id 2117): instalaciones y aperturas del mes, del año y
+     totales, del contador anónimo de la aplicación (/uploads/rutas/contador/contador.php?ver=1). -->
+<div id="venb-contador" class="venb-contador"></div>
+<style>
+.venb-contador table { border-collapse:collapse; font-size:15px; margin:6px 0; }
+.venb-contador th, .venb-contador td { padding:4px 10px; border-bottom:1px solid #ddd; text-align:right; }
+.venb-contador th:first-child, .venb-contador td:first-child { text-align:left; }
+</style>
+<script>
+(function () {
+  var caja = document.getElementById("venb-contador"), MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+  fetch("/uploads/rutas/contador/contador.php?ver=1", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (d) {
+    var n = function (v) { return (+v || 0).toLocaleString("es"); }, m = d.mes.split("-");
+    caja.innerHTML = "<table><thead><tr><th>VenB móvil</th><th>" + MESES[+m[1] - 1] + "</th><th>" + m[0] + "</th><th>Total</th></tr></thead><tbody>"
+      + "<tr><td>Instalaciones</td><td>" + n(d.instalacion.mes) + "</td><td>" + n(d.instalacion.anio) + "</td><td>" + n(d.instalacion.total) + "</td></tr>"
+      + "<tr><td>Aperturas</td><td>" + n(d.apertura.mes) + "</td><td>" + n(d.apertura.anio) + "</td><td>" + n(d.apertura.total) + "</td></tr></tbody></table>";
+  }).catch(function () { caja.hidden = true; });
+})();
+</script>

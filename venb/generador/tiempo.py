@@ -18,7 +18,7 @@ import numpy as np
 
 URL = "https://api.open-meteo.com/v1/forecast"
 VARIABLES = ("temperature_2m,apparent_temperature,precipitation_probability,precipitation,wind_speed_10m,"
-             "wind_direction_10m,wind_gusts_10m")
+             "wind_direction_10m,wind_gusts_10m,weather_code,is_day")
 DIAS = 16                  # alcance de la previsión de Open-Meteo
 MAX_PUNTOS = 80            # una sola consulta (la dirección no puede ser muy larga)
 ATRIBUCION = "Previsión: Open-Meteo.com (CC BY 4.0)"
@@ -85,13 +85,132 @@ def consultar(mu, ahora=None):
             return float("nan") if a is None or b is None else a * (1 - f) + b * f
         m.update(T=g("temperature_2m"), sens=g("apparent_temperature"), pp=g("precipitation_probability"),
                  mm=g("precipitation"), v=g("wind_speed_10m"), rachas=g("wind_gusts_10m"),
-                 wd=h["wind_direction_10m"][min(round(x), len(ts) - 1)] or 0)
+                 wd=h["wind_direction_10m"][min(round(x), len(ts) - 1)] or 0,
+                 cod=(h.get("weather_code") or [None] * len(ts))[min(round(x), len(ts) - 1)],
+                 dia=(h.get("is_day") or [1] * len(ts))[min(round(x), len(ts) - 1)])
         rel = math.radians((m["wd"] - m["rumbo"] + 360) % 360)    # 0: el viento viene de frente
         m["cara"] = m["v"] * math.cos(rel)                          # + de cara, − a favor
         m["tipo"] = "de cara" if m["cara"] > abs(m["v"] * math.sin(rel)) else "a favor" if -m["cara"] > abs(m["v"] * math.sin(rel)) else "de costado"
     if all(m.get("sin_datos") for m in mu):
         raise SinPrevision("Open-Meteo no ha devuelto previsión para las horas de paso")
     return ahora
+
+
+def sol(lat, lon, dia):
+    """(orto, ocaso) en hora local del sistema (datetime sin zona) de un sitio y un día; None en noche o día polar.
+    Algoritmo de la NOAA (±1 min), el mismo que VenBTiempo.sol en tiempo.js."""
+    from datetime import timezone
+    r = math.pi / 180
+    J = datetime(dia.year, dia.month, dia.day, 12, tzinfo=timezone.utc).timestamp() / 86400 + 2440587.5
+    n = round(J - 2451545 + 0.0008 + lon / 360)
+    Js = n - lon / 360
+    M = (357.5291 + 0.98560028 * Js) % 360
+    C = 1.9148 * math.sin(M * r) + 0.02 * math.sin(2 * M * r) + 0.0003 * math.sin(3 * M * r)
+    lam = (M + C + 180 + 102.9372) % 360
+    Jt = 2451545 + Js + 0.0053 * math.sin(M * r) - 0.0069 * math.sin(2 * lam * r)
+    dec = math.asin(math.sin(lam * r) * math.sin(23.44 * r))
+    cw = (math.sin(-0.833 * r) - math.sin(lat * r) * math.sin(dec)) / (math.cos(lat * r) * math.cos(dec))
+    if abs(cw) > 1:
+        return None
+    w = math.acos(cw) / r / 360
+    local = lambda j: datetime.fromtimestamp((j - 2440587.5) * 86400)  # noqa: E731
+    return local(Jt - w), local(Jt + w)
+
+
+def es_noche(lat, lon, t):
+    s = sol(lat, lon, t)
+    if s is None:
+        return False
+    return t < s[0] or t > s[1]
+
+
+def noches(plan, kp, tp):
+    """Tramos de noche [(km0, km1)] según la hora de paso prevista y el sol en cada sitio."""
+    tr = plan.track
+    total = float(tr.total_km)
+    paso = max(0.25, total / 600)
+    out, ini = [], None
+    for k in np.arange(0, total + paso / 2, paso):
+        k = min(float(k), total)
+        i = min(int(np.searchsorted(tr.km, k)), len(tr.km) - 1)
+        t = plan.salida + timedelta(seconds=float(np.interp(k, kp, tp)))
+        n = es_noche(float(tr.lat[i]), float(tr.lon[i]), t)
+        if n and ini is None:
+            ini = k
+        if not n and ini is not None:
+            out.append((ini, k))
+            ini = None
+    if ini is not None:
+        out.append((ini, total))
+    return out
+
+
+def cielo(cod, dia=1):
+    """Tipo de cielo según el código WMO de Open-Meteo (los mismos grupos que tiempo.js)."""
+    if cod is None:
+        return None, ""
+    if cod == 0:
+        return ("sol" if dia else "luna"), "despejado"
+    if cod <= 2:
+        return ("sol_nube" if dia else "luna"), "poco nuboso"
+    if cod == 3:
+        return "nube", "cubierto"
+    if cod <= 48:
+        return "niebla", "niebla"
+    if cod <= 57:
+        return "llovizna", "llovizna"
+    if cod <= 67 or 80 <= cod <= 82:
+        return "lluvia", "lluvia"
+    if cod <= 77 or cod in (85, 86):
+        return "nieve", "nieve"
+    return "tormenta", "tormenta"
+
+
+def _icono_cielo(tipo, lado=22):
+    """Icono vectorial del cielo (DrawingArea de `lado` puntos) para colocarlo sobre una gráfica."""
+    from matplotlib.offsetbox import DrawingArea
+    from matplotlib.patches import Circle, Ellipse, Polygon, Wedge
+    from matplotlib.lines import Line2D
+    da = DrawingArea(lado, lado, 0, 0)
+    c, u = lado / 2, lado / 22
+    AMAR, NUBE, BORDE, AZUL = "#f5b800", "#e3e6ea", "#7d8691", "#2f6db3"
+
+    def sol_(x, y, r):
+        for a in range(0, 360, 45):
+            ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+            da.add_artist(Line2D([x + ca * r * 1.35, x + ca * r * 1.85], [y + sa * r * 1.35, y + sa * r * 1.85], color=AMAR, lw=1.4 * u, solid_capstyle="round"))
+        da.add_artist(Circle((x, y), r, fc=AMAR, ec="#d99a00", lw=0.8))
+
+    def nube(x, y, e=1.0):
+        for dx, dy, w, h in ((-4, -1, 9, 7), (2, 1, 10, 9), (6, -1.5, 8, 6.5), (0, -2.5, 14, 5.5)):
+            da.add_artist(Ellipse((x + dx * u * e, y + dy * u * e), w * u * e, h * u * e, fc=NUBE, ec=BORDE, lw=0.7))
+        da.add_artist(Ellipse((x, y - 2.5 * u * e), 13 * u * e, 5 * u * e, fc=NUBE, ec="none"))
+    if tipo == "sol":
+        sol_(c, c, 5 * u)
+    elif tipo == "luna":
+        da.add_artist(Wedge((c, c), 7 * u, 0, 360, fc="#c9cdd8", ec="#7d8691", lw=0.8))
+        da.add_artist(Circle((c + 3.5 * u, c + 2.5 * u), 6 * u, fc="white", ec="none"))
+    elif tipo == "sol_nube":
+        sol_(c - 3 * u, c + 3 * u, 4 * u)
+        nube(c + 2 * u, c - 3 * u, 0.85)
+    elif tipo == "nube":
+        nube(c, c)
+    elif tipo == "niebla":
+        for i, y in enumerate((c + 5 * u, c, c - 5 * u)):
+            da.add_artist(Line2D([c - 8 * u + i * u, c + 8 * u - i * u], [y, y], color=BORDE, lw=2 * u, solid_capstyle="round"))
+    elif tipo in ("llovizna", "lluvia", "nieve", "tormenta"):
+        nube(c, c + 3 * u)
+        if tipo == "tormenta":
+            da.add_artist(Polygon([(c, c - 1 * u), (c - 3 * u, c - 6 * u), (c, c - 6 * u), (c - 2 * u, c - 10 * u), (c + 3.5 * u, c - 4.5 * u), (c + 0.5 * u, c - 4.5 * u)],
+                                  closed=True, fc="#f5b800", ec="#a87700", lw=0.6))
+        elif tipo == "nieve":
+            for x in (c - 5 * u, c, c + 5 * u):
+                da.add_artist(Line2D([x], [c - 6 * u], marker=(6, 2, 0), ms=4.5 * u, color=AZUL, mew=0.9))
+        else:
+            n = 2 if tipo == "llovizna" else 3
+            for x in np.linspace(c - 5 * u, c + 5 * u, n):
+                da.add_artist(Line2D([x, x - 1.5 * u], [c - 3 * u, c - 8 * u], color=AZUL, lw=1.3 * u, solid_capstyle="round"))
+    return da
 
 
 def generar(proyecto, plan, ahora=None):
@@ -162,7 +281,25 @@ def _dibujar(proyecto, plan, mu, paso, kp, tp, consulta):
     a.plot(K, g("T"), color=TINTA, lw=2, label="Temperatura")
     a.plot(K, g("sens"), color=TINTA, lw=1.5, ls=(0, (4, 3)), label="Sensación térmica")
     a.set_ylabel("°C")
-    a.legend(loc="upper left", frameon=False, ncol=2, fontsize=8.5)
+    a.legend(loc="lower right", frameon=False, ncol=2, fontsize=8.5)
+    # iconos del cielo (4.10) de izquierda a derecha, sobre la gráfica: como mucho 10, repartidos por la ruta
+    from matplotlib.offsetbox import AnnotationBbox
+    lo, hi = np.nanmin(np.r_[g("T"), g("sens")]), np.nanmax(np.r_[g("T"), g("sens")])
+    a.set_ylim(lo - max(4, (hi - lo) * 0.6), hi + max(4, (hi - lo) * 0.9))
+    nic = min(10, len(con))
+    for j in range(nic):
+        m_ = con[round(j * (len(con) - 1) / max(nic - 1, 1))]
+        tipo, _ = cielo(m_.get("cod"), m_.get("dia", 1))
+        if tipo:      # dentro de la gráfica, sin pisar los ejes
+            xk = min(max(m_["km"], total * 0.03), total * 0.97)
+            a.add_artist(AnnotationBbox(_icono_cielo(tipo, 20), (xk, 0.8), xycoords=("data", "axes fraction"), frameon=False, pad=0, zorder=5))
+    # de noche (4.10): sombreado en todas las gráficas
+    ns = noches(plan, kp, tp)
+    for ax_ in axs:
+        for k0, k1 in ns:
+            ax_.axvspan(k0, k1, color="#1f2a44", alpha=0.09, lw=0, zorder=0)
+    if ns:
+        a.text(0, 1.02, "sombreado: de noche", transform=a.transAxes, ha="left", va="bottom", fontsize=8, color="#1f2a44")
     a.text(K[-1], g("T")[-1], f"  {g('T')[-1]:.0f}°", va="center", fontsize=8.5, color=TINTA)
     # horas de paso arriba (cada hora; en rutas largas, más espaciadas)
     duracion = (plan.llegada_final - plan.salida).total_seconds() / 3600
@@ -207,7 +344,15 @@ def _dibujar(proyecto, plan, mu, paso, kp, tp, consulta):
 
     a = axs[3]
     if np.nanmax(g("pp")) < 5:
-        a.text(total / 2, 50, "Sin lluvia prevista en todo el recorrido", ha="center", va="center", fontsize=10, color=SUAVE)
+        # más visual (4.10): el cielo que más se repite y el texto en un recuadro verde claro
+        from matplotlib.offsetbox import AnnotationBbox
+        tipos = [cielo(m_.get("cod"), m_.get("dia", 1))[0] for m_ in con]
+        tipos = [t for t in tipos if t] or ["sol"]
+        a.add_artist(AnnotationBbox(_icono_cielo(max(set(tipos), key=tipos.count), 30), (0.5, 0.5), xycoords="axes fraction",
+                                    xybox=(-120, 0), boxcoords="offset points", frameon=False, zorder=6))
+        a.text(0.5, 0.5, "Sin lluvia prevista en todo el recorrido", transform=a.transAxes, ha="center", va="center", fontsize=12,
+               weight="bold", color="#1e6b45", zorder=5,
+               bbox=dict(boxstyle="round,pad=0.7", fc="#e8f5ee", ec="#9fd3b8", lw=1))
     a.bar(K[:-1] + paso / 2, g("pp")[:-1], width=w, color=AZUL, edgecolor="white", linewidth=0.5)
     a.set_ylim(0, 100)
     a.set_yticks([0, 50, 100])
@@ -271,10 +416,17 @@ def _dibujar(proyecto, plan, mu, paso, kp, tp, consulta):
     vel = np.hypot(GU, GV)
     tope = max(15, float(vel.max()))
     cmap = LinearSegmentedColormap.from_list("viento", ["#9ecae1", "#3a7dbf", "#173f78"])
+    # 4.10: flechas en una rejilla (antes, líneas de corriente, que se confundían con las curvas de nivel): cada flecha va
+    # hacia donde sopla el aire, más larga y más oscura cuanto más fuerte
     if vel.max() > 0.2:
-        st = axm.streamplot(gx, gy, GU, GV, color=vel, cmap=cmap, norm=Normalize(0, tope), density=1.6,
-                            linewidth=0.5 + 1.6 * vel / tope, arrowsize=0.8, zorder=2)
-        st.lines.set_alpha(0.75)
+        nx_ = 11
+        sx = max(1, len(gx) // nx_)
+        sl = (slice(sx // 2, None, sx), slice(sx // 2, None, sx))
+        q = axm.quiver(GX[sl], GY[sl], GU[sl], GV[sl], vel[sl], cmap=cmap, norm=Normalize(-tope * 0.6, tope), scale=tope * 9,
+                       scale_units="width", width=0.006, headwidth=4, headlength=4.5, headaxislength=4, alpha=0.9,
+                       edgecolor="white", linewidth=0.6, zorder=2)
+        axm.quiverkey(q, 0.86, 0.035, 10, "10 km/h", labelpos="E", coordinates="axes", color="#3a7dbf", fontproperties={"size": 7.5},
+                      zorder=7)
     # track: borde oscuro y color según el viento respecto a la marcha en cada tramo
     segs = np.stack([np.c_[X[:-1], Y[:-1]], np.c_[X[1:], Y[1:]]], axis=1)
     idx = np.clip(np.searchsorted(K, np.asarray(tr.km[:-1]), side="right") - 1, 0, len(con) - 1)
@@ -292,6 +444,15 @@ def _dibujar(proyecto, plan, mu, paso, kp, tp, consulta):
         axm.plot(X[i], Y[i], "o", ms=4.5, mfc="white", mec="#222222", zorder=5)
         axm.annotate(f"{t:%H:%M}", (X[i], Y[i]), xytext=(6, 4), textcoords="offset points", fontsize=8, color=TINTA,
                      weight="bold", zorder=6, path_effects=halo)
+    # día y noche en el mapa (4.10): una marca donde se pone y donde sale el sol, con la hora
+    for k0, k1 in ns:
+        for k, txt in ((k0, "anochece"), (k1, "amanece")):
+            if 0 < k < total - 0.5:
+                i = min(int(np.searchsorted(tr.km, k)), len(X) - 1)
+                t = plan.salida + timedelta(seconds=float(np.interp(k, kp, tp)))
+                axm.plot(X[i], Y[i], marker="D", ms=7, mfc="#1f2a44" if txt == "anochece" else "#f5b800", mec="white", mew=1.2, zorder=6)
+                axm.annotate(f"{txt} {t:%H:%M}", (X[i], Y[i]), xytext=(7, 6), textcoords="offset points", fontsize=7.5,
+                             color="#1f2a44", style="italic", zorder=6, path_effects=halo)
     axm.plot(X[0], Y[0], marker="o", ms=9, mfc=TINTA, mec="white", mew=1.5, zorder=6)
     circular = math.hypot(X[0] - X[-1], Y[0] - Y[-1]) < w_ / 40
     axm.annotate("Salida y final" if circular else "Salida", (X[0], Y[0]), xytext=(8, -12), textcoords="offset points",
@@ -304,7 +465,7 @@ def _dibujar(proyecto, plan, mu, paso, kp, tp, consulta):
                  weight="bold", color=TINTA, arrowprops=dict(arrowstyle="-|>", color=TINTA, lw=1.2))
     ley = [Line2D([], [], color=ROJO, lw=3.5, label="viento de cara"), Line2D([], [], color=GRIS, lw=3.5, label="de costado"),
            Line2D([], [], color=VERDE, lw=3.5, label="a favor"),
-           Line2D([], [], color="#3a7dbf", lw=1.2, label="viento a tu paso (más grueso y oscuro, más fuerte)")]
+           Line2D([], [], color="#3a7dbf", lw=0, marker=r"$\rightarrow$", ms=12, label="viento a tu paso (hacia dónde sopla; más larga, más fuerte)")]
     axm.legend(handles=ley, loc="lower left", fontsize=7.5, framealpha=0.9, ncol=2, borderpad=0.5)
     axm.set_title("El viento en el recorrido", loc="left", fontsize=9, color=SUAVE)
     fig.text(0.965, 0.01, f"{ATRIBUCION}, consultada el {consulta:%d/%m/%Y %H:%M}. Un punto cada {coma(paso, 0 if paso >= 10 else 1)} km "

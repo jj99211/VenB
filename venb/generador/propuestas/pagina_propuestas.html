@@ -1,0 +1,57 @@
+<!-- VenB 4.10: eventos y propuestas de vivirenbici.es. Bloque para un módulo de código (Divi) o «HTML personalizado» (WordPress).
+     Lee /uploads/rutas/propuestas/listado.php: cada carpeta subida allí sale sola, sin tocar esta página.
+     VenB © José A. Jiménez (https://www.vivirenbici.es). Licencia CC BY-NC-SA 4.0. -->
+<div id="venb-propuestas" class="venb-propuestas"><p>Cargando las rutas…</p></div>
+<style>
+.venb-propuestas { font-size:16px; line-height:1.4; }
+.venb-propuestas h3 { margin:1.4em 0 .5em; }
+.venb-propuestas table { width:100%; border-collapse:collapse; }
+.venb-propuestas th, .venb-propuestas td { padding:8px 6px; border-bottom:1px solid #ddd; text-align:left; vertical-align:middle; }
+.venb-propuestas th { font-size:14px; color:#555; font-weight:600; }
+.venb-propuestas .num { text-align:right; white-space:nowrap; }
+.venb-propuestas .ruta b { display:block; font-size:17px; }
+.venb-propuestas .ruta small { color:#666; }
+.venb-propuestas .enlaces a { display:inline-block; margin:2px 8px 2px 0; white-space:nowrap; }
+.venb-propuestas video { width:140px; height:140px; object-fit:cover; background:#000; border-radius:6px; display:block; }
+.venb-propuestas .vacio { color:#666; }
+@media (max-width:700px) {
+  .venb-propuestas thead { display:none; }
+  .venb-propuestas tr { display:grid; grid-template-columns:1fr auto; gap:2px 10px; padding:10px 0; border-bottom:1px solid #ddd; }
+  .venb-propuestas td { border:0; padding:2px 0; }
+  .venb-propuestas td.ruta, .venb-propuestas td.enlaces { grid-column:1; }
+  .venb-propuestas td.num { text-align:left; grid-column:1; }
+  .venb-propuestas td.video { grid-column:2; grid-row:1 / span 5; }
+  .venb-propuestas video { width:110px; height:110px; }
+}
+</style>
+<script>
+(function () {
+  var BASE = "/uploads/rutas/propuestas/", caja = document.getElementById("venb-propuestas");
+  var esc = function (t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var num = function (n, d) { return (+n || 0).toLocaleString("es", { minimumFractionDigits: d, maximumFractionDigits: d }); };
+  var z = function (n) { return String(n).padStart(2, "0"); };
+  var fecha = function (s) { var d = new Date(s); return z(d.getDate()) + "/" + z(d.getMonth() + 1) + "/" + d.getFullYear() + " " + z(d.getHours()) + ":" + z(d.getMinutes()); };
+  function tabla(lista, conFecha) {
+    var h = "<table><thead><tr><th>Ruta</th>" + (conFecha ? "<th>Salida</th>" : "") + "<th class=\"num\">Distancia</th><th class=\"num\">Desnivel</th><th>Descargas</th><th></th></tr></thead><tbody>";
+    lista.forEach(function (r) {
+      var b = BASE + encodeURIComponent(r.carpeta) + "/";
+      h += "<tr><td class=\"ruta\"><b>" + esc(r.nombre) + "</b>" + (r.subtitulo || r.promotor ? "<small>" + esc([r.subtitulo, r.promotor].filter(Boolean).join(" · ")) + "</small>" : "") + "</td>"
+        + (conFecha ? "<td class=\"num\">📅 " + fecha(r.salida) + "</td>" : "")
+        + "<td class=\"num\">" + num(r.km, 1) + " km</td><td class=\"num\">+" + num(r.desnivel, 0) + " m</td><td class=\"enlaces\">"
+        + (r.pagina ? "<a href=\"" + b + "\" target=\"_blank\" rel=\"noopener\">🗺 Ver la ruta</a>" : "")
+        + (r.gpx ? "<a href=\"" + b + encodeURIComponent(r.gpx) + "\" download>⬇ GPX</a>" : "")
+        + (r.pdf ? "<a href=\"" + b + encodeURIComponent(r.pdf) + "\" target=\"_blank\" rel=\"noopener\">📄 PDF</a>" : "")
+        + "</td><td class=\"video\">" + (r.video ? "<video src=\"" + b + encodeURIComponent(r.video) + "\" autoplay muted loop playsinline preload=\"metadata\"></video>" : "") + "</td></tr>";
+    });
+    return h + "</tbody></table>";
+  }
+  fetch(BASE + "listado.php", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (lista) {
+    var ayer = Date.now() - 864e5;
+    var eventos = lista.filter(function (r) { return r.salida && new Date(r.salida) >= ayer; });
+    var propuestas = lista.filter(function (r) { return !r.salida; });
+    var h = "<h3>Eventos</h3>" + (eventos.length ? tabla(eventos, true) : "<p class=\"vacio\">Ahora no hay eventos con fecha.</p>");
+    if (propuestas.length) h += "<h3>Propuestas</h3>" + tabla(propuestas, false);
+    caja.innerHTML = h;
+  }).catch(function () { caja.innerHTML = "<p class=\"vacio\">No se ha podido cargar la lista de rutas.</p>"; });
+})();
+</script>

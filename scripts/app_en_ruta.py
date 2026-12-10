@@ -58,6 +58,23 @@ def empaquetar(version, carpeta=PROYECTO):
             i = zipfile.ZipInfo(f'app/{nombre}', date_time=ahora)
             i.create_system, i.external_attr, i.compress_type = 3, 0o100644 << 16, zipfile.ZIP_DEFLATED
             z.writestr(i, datos)
+        # 4.1: el listado de rutas/propuestas/ (eventos y propuestas), que lee VenB móvil y la página del blog
+        d = zipfile.ZipInfo('propuestas/', date_time=ahora)
+        d.create_system, d.external_attr = 3, (0o40755 << 16) | 0x10
+        z.writestr(d, b'')
+        i = zipfile.ZipInfo('propuestas/listado.php', date_time=ahora)
+        i.create_system, i.external_attr, i.compress_type = 3, 0o100644 << 16, zipfile.ZIP_DEFLATED
+        with open(os.path.join(RAIZ, 'venb', 'generador', 'propuestas', 'listado.php'), 'rb') as fh:
+            z.writestr(i, fh.read())
+        # 4.10: contador anónimo de instalaciones y aperturas (sus datos, fuera de la web si se puede)
+        d = zipfile.ZipInfo('contador/', date_time=ahora)
+        d.create_system, d.external_attr = 3, (0o40755 << 16) | 0x10
+        z.writestr(d, b'')
+        for nombre in ('contador.php', '.htaccess'):
+            i = zipfile.ZipInfo(f'contador/{nombre}', date_time=ahora)
+            i.create_system, i.external_attr, i.compress_type = 3, 0o100644 << 16, zipfile.ZIP_DEFLATED
+            with open(os.path.join(RAIZ, 'venb', 'generador', 'contador', nombre), 'rb') as fh:
+                z.writestr(i, fh.read())
     return destino
 
 

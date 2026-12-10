@@ -3,7 +3,7 @@
 // actualiza ENTERA y de una vez: cuando cambia sw.js (VERSION cambia con cada versión), el navegador instala la copia
 // nueva completa, sin pasar por su memoria, y se usa a partir de la vez siguiente. Nunca se mezclan ficheros de dos versiones.
 const VERSION = "venb-app-__VERSION__";
-const APP = ["./", "index.html", "app.js", "tiempo.js", "app.css", "leaflet.js", "leaflet.css", "manifest.json", "icono-192.png", "icono-512.png"];
+const APP = ["./", "index.html", "app.js", "tiempo.js", "planifica.js", "imprimir.js", "app.css", "leaflet.js", "leaflet.css", "manifest.json", "icono-192.png", "icono-512.png"];
 const COMPARTIDO = "venb-compartido";
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(APP.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
@@ -28,8 +28,10 @@ self.addEventListener("fetch", e => {
   if (req.method === "POST" && propia && url.pathname.endsWith("/compartir")) {
     e.respondWith((async () => {
       try {
+        // un archivo de ruta (.venb.json) o, desde la 4.1, un track (.gpx): la aplicación mira cuál es
         const f = (await req.formData()).get("ruta");
-        if (f) await (await caches.open(COMPARTIDO)).put("compartido.json", new Response(await f.text(), { headers: { "Content-Type": "application/json" } }));
+        if (f) await (await caches.open(COMPARTIDO)).put("compartido.json", new Response(await f.text(),
+          { headers: { "Content-Type": "text/plain", "X-Nombre": encodeURIComponent(f.name || "") } }));
       } catch (err) {}
       return Response.redirect(raiz + "?compartido=1", 303);
     })());
@@ -37,7 +39,7 @@ self.addEventListener("fetch", e => {
   }
   if (req.method !== "GET") return;
   if (req.mode === "navigate" && propia) { e.respondWith(guardadoPrimero(e, req, "index.html")); return; }
-  if (propia && !url.pathname.endsWith("/rutas.json")) { e.respondWith(guardadoPrimero(e, req)); return; }
+  if (propia && !url.pathname.endsWith("/rutas.json") && !url.pathname.endsWith(".php")) { e.respondWith(guardadoPrimero(e, req)); return; }
   // ortofoto (4.06): la red primero; se guardan las últimas MAX_ORTO para cortes breves y se borran las más antiguas
   if (url.hostname === "tms-pnoa-ma.idee.es") { e.respondWith(orto(e, req)); return; }
   // teselas del mapa: lo guardado primero (sin conexión), si no, la red

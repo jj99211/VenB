@@ -52,17 +52,72 @@
 
 <!-- Pantalla: mis rutas -->
 <section id="pantalla-lista">
+  <nav id="menu">
+    <button type="button" class="boton" id="ir-mis">Rutas guardadas</button>
+    <button type="button" class="boton" id="ir-propuestas">Rutas propuestas</button>
+    <button type="button" class="boton principal" id="ir-cargar">Cargar tu propio track</button>
+  </nav>
   <div id="estado-app" class="aviso" hidden></div>
   <div id="aviso" class="aviso" hidden></div>
   <div id="ios" class="aviso" hidden>Para tenerla como una aplicación: en Safari, pulsa <b>Compartir</b> y después <b>Añadir a pantalla de inicio</b>.</div>
-  <h2>Mis rutas</h2>
+  <h2 id="mis-rutas-titulo">Mis rutas</h2>
   <ul id="mis-rutas" class="rutas"></ul>
   <p id="sin-rutas" class="vacio" hidden>Todavía no tienes ninguna ruta en el móvil.</p>
   <p class="centrado"><button type="button" class="boton principal grande" id="anadir">＋ Añadir una ruta</button></p>
   <p class="suave centrado" id="espacio"></p>
   <p class="centrado"><button type="button" class="boton discreto" id="borrar-todo" hidden>Borrar todas las rutas</button></p>
-  <h2 id="titulo-publicadas" hidden>Rutas de vivirenbici.es</h2>
+  <h2 id="titulo-propuestas" hidden>Eventos y propuestas</h2>
+  <ul id="propuestas" class="rutas"></ul>
+  <h2 id="titulo-publicadas" hidden>Rutas recomendadas de vivirenbici.es en el Sur de Jaén</h2>
   <ul id="publicadas" class="rutas"></ul>
+</section>
+
+<!-- Pantalla: carga de rutas (4.1). Crea una ruta en el móvil con un track GPX y, si se quiere, una hoja de ruta -->
+<section id="pantalla-carga" hidden>
+  <p><button type="button" class="boton discreto" id="c-volver">← Volver</button></p>
+  <h2 id="c-titulo">Cargar tu propio track</h2>
+  <p class="suave">Crea la ruta en el móvil con un track (GPX) y, si quieres, su hoja de ruta: VenB calcula el desnivel y la hora de paso por cada punto. Después la usas igual que las demás, también sin cobertura.</p>
+  <div class="paso">
+    <h3>1. Track</h3>
+    <p><label class="boton principal" for="c-gpx">📂 Elegir el track (GPX)</label>
+      <input type="file" id="c-gpx" accept=".gpx,application/gpx+xml,application/xml,text/xml,application/octet-stream" hidden></p>
+    <p id="c-gpx-info" class="suave"></p>
+    <p id="c-firme" class="suave"></p>
+    <progress id="c-barra" max="100" value="0" hidden></progress>
+  </div>
+  <div class="paso">
+    <h3>2. Hoja de ruta <small>(opcional)</small></h3>
+    <p><label class="boton" for="c-hoja">📄 Elegir la hoja de ruta</label>
+      <input type="file" id="c-hoja" accept=".xlsx,.xlsm,.ods,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,text/csv" hidden>
+      <button type="button" class="boton discreto" id="c-quitar-hoja" hidden>Quitar la hoja</button></p>
+    <p class="suave">Una hoja de cálculo (XLSX, ODS o CSV) con las columnas <b>Control</b>, <b>Ubicación</b> y <b>km</b> (y <b>Cierre</b>, si quieres). Sin hoja, se usan los waypoints del GPX. Las hojas de organizador en PDF las lee VenB de escritorio.</p>
+    <p id="c-hoja-info"></p>
+  </div>
+  <div class="paso" id="c-datos" hidden>
+    <h3>3. Datos de la ruta</h3>
+    <p><label class="campo">Nombre <input type="text" id="c-nombre" maxlength="80"></label></p>
+    <p><label class="campo">Tipo <select id="c-modalidad"><option value="libre">Ruta libre</option><option value="brm">Brevet (BRM)</option></select></label>
+      <label class="campo" id="c-dist-caja" hidden>Distancia <select id="c-distancia"></select></label></p>
+    <div class="campo"><span>Hora de salida <small>(opcional)</small></span>
+      <span class="fecha-salida"><select id="c-dia" aria-label="Día"></select>/<select id="c-mes" aria-label="Mes"></select>/<select id="c-anio" aria-label="Año"></select>
+      <select id="c-h" aria-label="Hora"></select>:<select id="c-m" aria-label="Minutos"></select></span>
+      <button type="button" class="boton discreto" id="c-sin-salida">Quitar</button></div>
+    <p><label class="campo">Ritmo <select id="c-ritmo"><option value="media">Velocidad media en movimiento</option><option value="objetivo">Tiempo objetivo (con paradas)</option></select></label></p>
+    <p id="c-media-caja"><label class="campo"><input type="number" id="c-media" min="5" max="45" step="0.5" value="20" inputmode="decimal"> km/h</label></p>
+    <p id="c-obj-caja" hidden><label class="campo"><input type="number" id="c-obj-h" min="0" max="400" step="1" inputmode="numeric"> h</label>
+      <label class="campo"><input type="number" id="c-obj-m" min="0" max="59" step="5" inputmode="numeric"> min</label></p>
+    <p><label class="campo">Parada en cada control <input type="number" id="c-parada" min="0" max="600" step="5" value="10" inputmode="numeric"> min</label></p>
+  </div>
+  <div class="paso" id="c-puntos-caja" hidden>
+    <h3>4. Puntos de la ruta</h3>
+    <p class="suave">La salida y el final se añaden solos. Cambia cualquier dato en la lista; con <b>Control</b>, VenB le da hora de cierre (en los BRM, la del reglamento) y la parada de los controles.</p>
+    <div id="c-mapa"></div>
+    <p class="suave">Toca el track en el mapa para añadir un punto en ese sitio (acerca el mapa para afinar) y escribe su nombre en la lista. Toca un punto del mapa para ir a sus datos.</p>
+    <ol id="c-puntos" class="puntos-carga"></ol>
+    <p><button type="button" class="boton" id="c-anadir">＋ Añadir un punto</button></p>
+  </div>
+  <div id="c-resumen" class="aviso" hidden></div>
+  <p class="botones"><button type="button" class="boton principal grande" id="c-crear" disabled>Crear la ruta</button></p>
 </section>
 
 <!-- Pantalla: una ruta -->
@@ -86,6 +141,7 @@
   <div id="hoja" hidden role="dialog" aria-label="Plan">
     <button type="button" class="cerrar-hoja" id="cerrar-hoja" aria-label="Cerrar">✕</button>
     <div id="hoja-texto"></div>
+    <p id="ruta-info" class="suave"></p>
     <div id="opciones">
       <label class="casilla"><input type="checkbox" id="seguirme"> <span>Seguirme<small>actualiza tu posición cada pocos segundos mientras la pantalla esté encendida</small></span></label>
       <div id="lbl-salida"><span>Hora de salida</span>
@@ -95,6 +151,10 @@
         <input type="hidden" id="salida"></div>
       <p class="suave">Tu posición se calcula en el móvil y no se envía a ningún sitio.</p>
       <p><button type="button" class="boton" id="ver-tiempo">🌦 Tiempo previsto a tu paso</button></p>
+      <p class="botones-ruta"><button type="button" class="boton discreto" id="editar-ruta" hidden>✎ Editar la ruta</button>
+        <button type="button" class="boton discreto" id="bajar-gpx">⬇ GPX con waypoints</button>
+        <button type="button" class="boton discreto" id="compartir-ruta">↗ Compartir la ruta</button>
+        <button type="button" class="boton discreto" id="infografia-pdf">🖨 Infografía (PDF)</button></p>
     </div>
   </div>
 </section>
@@ -103,7 +163,7 @@
 <dialog id="tiempo-dlg" class="tiempo">
   <h2>🌦 Tiempo previsto a tu paso</h2>
   <div id="tiempo-res" aria-live="polite"></div>
-  <p class="botones"><button type="button" class="boton discreto" onclick="this.closest('dialog').close()">Cerrar</button></p>
+  <p class="botones"><button type="button" class="boton discreto" id="tiempo-pdf" hidden>🖨 PDF del tiempo</button> <button type="button" class="boton discreto" onclick="this.closest('dialog').close()">Cerrar</button></p>
 </dialog>
 
 <!-- Añadir una ruta -->
@@ -111,9 +171,9 @@
   <h2>Añadir una ruta</h2>
   <p>Si te han enviado el <b>archivo de la ruta</b> (termina en <b>.venb.json</b>) por WhatsApp, correo o Drive: guárdalo en el móvil y elígelo aquí.</p>
   <p><label class="boton principal grande" for="fichero">📂 Elegir el archivo de la ruta</label>
-     <input type="file" id="fichero" accept=".json,application/json,application/octet-stream" hidden></p>
+     <input type="file" id="fichero" accept=".json,application/json,application/octet-stream,.gpx,application/gpx+xml" hidden></p>
   <p class="suave" id="anadir-android">En Android también puedes abrir el archivo en WhatsApp o en «Descargas», pulsar <b>Compartir</b> y elegir <b>VenB móvil</b> (con la aplicación instalada).</p>
-  <p class="suave">Las rutas publicadas en una web se añaden con su botón <b>«Llevar en el móvil»</b>.</p>
+  <p class="suave">Las rutas publicadas en una web se añaden con su botón <b>«Llevar en el móvil»</b>. Para crear una ruta con un track GPX, usa <b>«Cargar tu propio track»</b>.</p>
   <p class="botones"><button type="button" class="boton discreto" onclick="this.closest('dialog').close()">Cerrar</button></p>
 </dialog>
 
@@ -163,6 +223,10 @@
 <footer id="pie"><a href="https://www.vivirenbici.es" target="_blank" rel="noopener">Vivir en bici · vivirenbici.es</a> · <a href="#" id="ver-acerca">Cómo se usa</a> · <span id="version-pie"></span></footer>
 <script>const VERSION_APP = "__VERSION__";</script>
 <script src="tiempo.js"></script>
+<script src="planifica.js"></script>
+<script src="imprimir.js"></script>
 <script src="app.js"></script>
+<!-- documentos para imprimir o guardar en PDF (4.10): solo se ve al imprimir -->
+<div id="imprimir"></div>
 </body>
 </html>

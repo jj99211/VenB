@@ -94,6 +94,15 @@ const VenBTiempo = (() => {
     return `<svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true" style="vertical-align:middle"><g transform="rotate(${giro.toFixed(0)})"><path d="M0,-7 L4,1 L1,0 L1,7 L-1,7 L-1,0 L-4,1 Z" fill="${color}"/></g></svg>`;
   }
 
+  // el cielo a lo largo de la ruta: un icono por tramo (como mucho 8), de la salida al final
+  function cielos(c) {
+    const n = Math.min(8, c.length), out = [];
+    for (let i = 0; i < n; i++) {
+      const p = c[Math.round(i * (c.length - 1) / Math.max(n - 1, 1))], [ico, txt] = cielo(p.cod, p.dia);
+      if (ico) out.push(`<span title="km ${coma(p.km)}: ${txt}">${ico}</span>`);
+    }
+    return out.join("") + " ";
+  }
   function resumen(pts) {
     const c = pts.filter(p => !p.sin), tr = c.slice(0, -1).length ? c.slice(0, -1) : c;
     if (!c.length) return "";
@@ -101,7 +110,7 @@ const VenBTiempo = (() => {
     tr.forEach(p => rep[relativo(p).tipo]++);
     const pct = k => coma(100 * rep[k] / tr.length);
     const ppMax = Math.max(...c.map(p => p.pp || 0)), mm = tr.reduce((a, p) => a + (p.mm || 0), 0);
-    return `<b>${coma(Math.min(...Ts))}–${coma(Math.max(...Ts))} °C</b> · `
+    return `<span class="tiempo-cielos">${cielos(c)}</span><b>${coma(Math.min(...Ts))}–${coma(Math.max(...Ts))} °C</b> · `
       + (ppMax < 5 ? "sin lluvia prevista" : `lluvia: hasta el ${coma(ppMax)} %${mm >= 0.1 ? `, ${coma(mm, 1)} mm` : ""}`)
       + ` · viento de cara el ${pct("de cara")} % del recorrido, de costado el ${pct("de costado")} %, a favor el ${pct("a favor")} %`
       + ` · rachas hasta ${coma(Math.max(...c.map(p => p.rachas || 0)))} km/h`;
@@ -127,7 +136,7 @@ const VenBTiempo = (() => {
     }).join("");
     return (avisos.length ? `<p class="tiempo-aviso">${avisos.join(" ")}</p>` : "")
       + `<p class="tiempo-resumen">${resumen(pts)}</p>`
-      + `<div class="tiempo-tabla"><table><thead><tr><th class="num">km</th><th class="num">Hora</th><th>Cielo</th><th class="num">Temp. (sensación)</th><th>Viento respecto a la marcha</th><th class="num">Lluvia</th></tr></thead><tbody>${filas}</tbody></table></div>`
+      + `<details class="tiempo-detalle"${opciones.abierta ? " open" : ""}><summary>Ver la previsión punto a punto (${pts.length} puntos)</summary><div class="tiempo-tabla"><table><thead><tr><th class="num">km</th><th class="num">Hora</th><th>Cielo</th><th class="num">Temp. (sensación)</th><th>Viento respecto a la marcha</th><th class="num">Lluvia</th></tr></thead><tbody>${filas}</tbody></table></div></details>`
       + `<p class="tiempo-pie">${ATRIBUCION}, consultada el ${fecha(consulta)} a las ${hhmm(consulta)}, a la hora de paso prevista en cada punto. La flecha indica hacia dónde sopla, con la marcha hacia arriba.</p>`;
   }
 
@@ -156,14 +165,109 @@ const VenBTiempo = (() => {
     const r = relativo(p), [ico, txt] = cielo(p.cod, p.dia);
     const color = r.tipo === "de cara" ? "#c0392b" : r.tipo === "a favor" ? "#2e8b57" : "#777";
     return `<span title="${txt}">${ico}</span>${coma(p.T)}°`
-      + `<svg width="14" height="14" viewBox="-9 -9 18 18" aria-label="viento ${r.tipo}"><g transform="rotate(${((p.wd + 180) % 360).toFixed(0)})"><path d="M0,-8 L5,1 L1.3,0 L1.3,8 L-1.3,8 L-1.3,0 L-5,1 Z" fill="${color}"/></g></svg>`
+      + `<svg width="${Math.round(16 + Math.min(p.v, 40) / 40 * 16)}" height="${Math.round(16 + Math.min(p.v, 40) / 40 * 16)}" viewBox="-9 -9 18 18" aria-label="viento ${r.tipo}, ${coma(p.v)} km/h"><g transform="rotate(${((p.wd + 180) % 360).toFixed(0)})"><path d="M0,-8 L5,1 L1.3,0 L1.3,8 L-1.3,8 L-1.3,0 L-5,1 Z" fill="${color}" stroke="#fff" stroke-width=".8"/></g></svg>${coma(p.v)}`
       + (p.pp >= 30 ? `💧${coma(p.pp)}%` : "");
   }
+  // ---------- día y noche (4.10): orto y ocaso de un sitio y un día (algoritmo de la NOAA, ±1 min; sin conexión)
+  function sol(lat, lon, fecha) {
+    const r = Math.PI / 180, d = new Date(fecha), J = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 12) / 864e5 + 2440587.5;
+    const n = Math.round(J - 2451545 + 0.0008 - (-lon) / 360), Js = n + (-lon) / 360;      // mediodía solar medio
+    const M = (357.5291 + 0.98560028 * Js) % 360, C = 1.9148 * Math.sin(M * r) + 0.02 * Math.sin(2 * M * r) + 0.0003 * Math.sin(3 * M * r);
+    const lam = (M + C + 180 + 102.9372) % 360, Jt = 2451545 + Js + 0.0053 * Math.sin(M * r) - 0.0069 * Math.sin(2 * lam * r);
+    const dec = Math.asin(Math.sin(lam * r) * Math.sin(23.44 * r));
+    const cw = (Math.sin(-0.833 * r) - Math.sin(lat * r) * Math.sin(dec)) / (Math.cos(lat * r) * Math.cos(dec));
+    const aFecha = j => new Date((j - 2440587.5) * 864e5);
+    if (cw > 1) return { orto: null, ocaso: null, noche: true };        // noche polar
+    if (cw < -1) return { orto: null, ocaso: null, dia: true };          // sol de medianoche
+    const w = Math.acos(cw) / r / 360;
+    return { orto: aFecha(Jt - w), ocaso: aFecha(Jt + w) };
+  }
+  function esNoche(lat, lon, t) {
+    t = new Date(t);
+    const s = sol(lat, lon, t);
+    if (s.noche) return true;
+    if (s.dia) return false;
+    return t < s.orto || t > s.ocaso;
+  }
+  // tramos de noche de la ruta: [[km0, km1], …] según la hora de paso (hora(km) → Date) y el sol en cada sitio
+  function noches(track, total, hora) {
+    const out = [], paso = Math.max(0.25, total / 600);
+    let ini = null, i = 0;
+    for (let k = 0; k <= total + 1e-9; k += paso) {
+      while (i < track.length - 2 && track[i + 1][3] <= k) i++;
+      const n = esNoche(track[i][0], track[i][1], hora(Math.min(k, total)));
+      if (n && ini === null) ini = k;
+      if (!n && ini !== null) { out.push([ini, k]); ini = null; }
+    }
+    if (ini !== null) out.push([ini, total]);
+    return out;
+  }
+
+  // ---------- flechas de sentido sobre el track (Leaflet): una cada ~110 px de pantalla, se rehacen al cambiar el zoom
+  function flechaSvg(ang, color = "#fff", borde = "#222", lado = 18) {
+    return `<svg width="${lado}" height="${lado}" viewBox="-10 -10 20 20" style="transform:rotate(${ang.toFixed(0)}deg);display:block">`
+      + `<path d="M0,-7 L6,5 L0,2 L-6,5 Z" fill="${color}" stroke="${borde}" stroke-width="2" stroke-linejoin="round"/></svg>`;
+  }
+  function flechasSentido(mapa, trazo, grupo, cada = 110) {
+    const pintar = () => {
+      grupo.clearLayers();
+      if (!mapa._loaded) return;                  // sin vista todavía: se pintan al centrar el mapa (moveend)
+      const z = mapa.getZoom(), b = mapa.getBounds().pad(0.3);
+      let falta = cada / 2, ant = null;          // distancia (px) hasta la próxima flecha
+      for (const t of trazo) {
+        const p = mapa.project([t[0], t[1]], z);
+        if (ant) {
+          const dx = p.x - ant.x, dy = p.y - ant.y, d = Math.hypot(dx, dy);
+          let pos = falta;
+          while (pos <= d) {
+            const f = pos / d, ll = mapa.unproject([ant.x + dx * f, ant.y + dy * f], z);
+            if (b.contains(ll)) L.marker(ll, { icon: L.divIcon({ className: "flecha-sentido", html: flechaSvg(Math.atan2(dx, -dy) * 180 / Math.PI),
+              iconSize: [18, 18], iconAnchor: [9, 9] }), interactive: false, keyboard: false }).addTo(grupo);
+            pos += cada;
+          }
+          falta = pos - d;
+        }
+        ant = p;
+      }
+    };
+    if (grupo._venbPintar) mapa.off("zoomend moveend", grupo._venbPintar);      // la ruta anterior (VenB móvil)
+    grupo._venbPintar = pintar;
+    mapa.on("zoomend moveend", pintar);
+    pintar();
+    return pintar;
+  }
+
+  // ---------- viento sobre el track (Leaflet): una flecha por punto de la previsión, hacia dónde va el aire (norte
+  // arriba), más grande cuanto más fuerte, roja de cara, verde a favor y gris de costado; al tocarla, sus datos
+  // panel de Leaflet para la línea discontinua del firme, por encima del track (que se redibuja) y sin recibir toques
+  function panelFirme(mapa) {
+    if (!mapa.getPane("firme")) { const p = mapa.createPane("firme"); p.style.zIndex = 450; p.style.pointerEvents = "none"; }
+    return "firme";
+  }
+  function colorViento(tipo) { return tipo === "de cara" ? "#c0392b" : tipo === "a favor" ? "#2e8b57" : "#6b6b6b"; }
+  function flechasViento(prev, grupo, alTocar) {
+    grupo.clearLayers();
+    if (!prev || !prev.puntos) return;
+    for (const p of prev.puntos) {
+      if (p.sin || p.v == null) continue;
+      // en un círculo blanco con borde azul, al lado del track (arriba a la derecha), para no confundirla con las de sentido
+      const r = relativo(p), lado = Math.round(30 + Math.min(p.v, 40) / 40 * 26), col = colorViento(r.tipo), giro = ((p.wd + 180) % 360).toFixed(0);
+      const svg = `<svg width="${lado}" height="${lado}" viewBox="-12 -12 24 24" style="display:block">`
+        + `<circle r="11" fill="#fff" fill-opacity=".9" stroke="#3a7dbf" stroke-width="1.2"/>`
+        + `<g transform="rotate(${giro})"><path d="M0,-9 L5.5,-1 L1.8,-1.5 L1.8,9 L-1.8,9 L-1.8,-1.5 L-5.5,-1 Z" fill="${col}"/></g></svg>`;
+      L.marker([p.lat, p.lon], { icon: L.divIcon({ className: "flecha-viento", html: svg, iconSize: [lado, lado], iconAnchor: [-6, lado + 6] }), zIndexOffset: 400 })
+        .bindTooltip(`viento ${coma(p.v)} km/h ${r.tipo}${p.rachas >= p.v + 10 ? `, rachas ${coma(p.rachas)}` : ""} · ${hhmm(new Date(p.t))} h (km ${coma(p.km)})`, { direction: "top" })
+        .on("click", () => alTocar && alTocar(p)).addTo(grupo);
+    }
+  }
+  const LEYENDA_VIENTO = `<span class="leyenda-viento"><b style="color:#c0392b">➤</b> de cara · <b style="color:#6b6b6b">➤</b> de costado · <b style="color:#2e8b57">➤</b> a favor · en un círculo, junto al track · cuanto más grande, más fuerte</span>`;
+
   // enlace a Street View de Google en una ventana aparte (enlace público de Google Maps: sin clave ni coste)
   function streetView(lat, lon) {
     return `<a class="street-view" href="https://www.google.com/maps/@?api=1&amp;map_action=pano&amp;viewpoint=${(+lat).toFixed(6)},${(+lon).toFixed(6)}"`
       + ` target="_blank" rel="noopener">👁 Ver en Street View</a>`;
   }
 
-  return { puntos, impedimento, consultar, html, resumen, relativo, enKm, corto, rotulo, streetView, ATRIBUCION };
+  return { puntos, impedimento, consultar, html, resumen, relativo, enKm, corto, rotulo, streetView, cielo, sol, esNoche, noches,
+    flechasSentido, flechaSvg, flechasViento, panelFirme, colorViento, LEYENDA_VIENTO, ATRIBUCION };
 })();

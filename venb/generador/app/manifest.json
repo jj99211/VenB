@@ -16,6 +16,6 @@
     "action": "./compartir",
     "method": "POST",
     "enctype": "multipart/form-data",
-    "params": {"files": [{"name": "ruta", "accept": ["application/json", "application/octet-stream", "text/plain", ".json"]}]}
+    "params": {"files": [{"name": "ruta", "accept": ["application/json", "application/octet-stream", "text/plain", ".json", "application/gpx+xml", "application/xml", "text/xml", ".gpx"]}]}
   }
 }

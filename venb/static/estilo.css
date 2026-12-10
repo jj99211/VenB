@@ -83,6 +83,9 @@ fieldset.grupo-casillas { display:block; }
 .rejilla-casillas { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:6px 18px; align-items:start; }
 .grupo-casillas .subgrupo { margin:12px 0 6px; padding-top:8px; border-top:1px solid var(--borde); font-weight:600; font-size:.92rem; }
 .grupo-casillas .subgrupo .suave { font-weight:normal; }
+.grupo-casillas .subgrupo .casilla.negrita { font-weight:700; }
+#opciones-video { margin-left:1.6em; }
+.grupo-casillas .subgrupo.primero { margin-top:0; padding-top:0; border-top:0; }
 a.boton-enlace { display:inline-block; border:1px solid var(--borde); border-radius:5px; padding:2px 8px; font-size:.85rem; white-space:nowrap; text-decoration:none; }
 table.ejemplo { width:auto; } table.ejemplo td, table.ejemplo th { padding:3px 12px; }
 .etiqueta { font-size:.75rem; padding:1px 7px; border-radius:10px; background:var(--bajo); white-space:nowrap; }
@@ -384,6 +387,10 @@ tr.actual td { background:var(--bajo); }
 .fila-flecha.izq { left:-12px; } .fila-flecha.der { right:-12px; }
 .fila-flecha[hidden] { display:none; }
 .fila-otros { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:18px; margin-top:16px; align-items:start; }
+.fila-otros.dos-columnas { grid-template-columns:1fr 1fr; }     /* página de la ruta: dos columnas al 50 % */
+.col-otros { display:flex; flex-direction:column; gap:18px; min-width:0; }
+.col-otros > .documento { margin:0; }
+@media (max-width:800px) { .fila-otros.dos-columnas { grid-template-columns:1fr; } }
 .fila-otros .documento-web, .fila-otros .documento-movil { margin-top:0; }
 /* bloques plegables dentro de un panel (Documentos, Ficha de club) */
 .panel details.plegable[hidden] { display:none; }

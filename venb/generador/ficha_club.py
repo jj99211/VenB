@@ -412,16 +412,16 @@ def _mapa(proyecto, plan, osm, cfg, x0, y0, x1, y1, ax, tmp):
         n = float(np.hypot(dx, dy)) or 1.0
         ux, uy = dx / n, dy / n
         nx_, ny_ = -uy, ux
-        cx, cy = TX[i] + nx_ * 45, TY[i] + ny_ * 45
-        ax.annotate("", xy=(cx + ux * 55, cy + uy * 55), xytext=(cx - ux * 55, cy - uy * 55),
-                    arrowprops=dict(arrowstyle="-|>,head_length=0.9,head_width=0.5", color="white", lw=6,
-                                    path_effects=[pe.withStroke(linewidth=10, foreground="#333333")]), zorder=7)
+        cx, cy = TX[i] + nx_ * 26, TY[i] + ny_ * 26          # flechas pequeñas: no deben tapar el track
+        ax.annotate("", xy=(cx + ux * 30, cy + uy * 30), xytext=(cx - ux * 30, cy - uy * 30),
+                    arrowprops=dict(arrowstyle="-|>,head_length=0.6,head_width=0.35", color="white", lw=3.5,
+                                    path_effects=[pe.withStroke(linewidth=6, foreground="#333333")]), zorder=7)
     # iconos de los puntos con tipo
     for p in plan.puntos:
         if not p.tipo_parada or p.tipo_parada in ("salida",) and p is not plan.puntos[0]:
             continue
         x, y = px(*a_mercator(np.array([p.lon]), np.array([p.lat])))
-        _icono(ax, float(x[0]), float(y[0]), p.tipo_parada, 26, _color_tipo(p.tipo_parada), z=8)
+        _icono(ax, float(x[0]), float(y[0]), p.tipo_parada, 12, _color_tipo(p.tipo_parada), z=8)   # pequeños: el track se ve
     # leyenda arriba a la izquierda
     lx, ly = x0 + 45, y0 + 45
     ax.add_patch(FancyBboxPatch((lx, ly), ley_w, ley_h, boxstyle="round,pad=0,rounding_size=24",

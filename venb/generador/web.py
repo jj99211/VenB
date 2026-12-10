@@ -146,6 +146,12 @@ PLANTILLA = r"""<!doctype html>
   .tiempo-controles label[hidden] { display:none; }
   .tiempo-aviso { color:var(--mal); }
   .tiempo-resumen { font-size:16px; }
+  .tiempo-cielos { font-size:22px; letter-spacing:2px; margin-right:6px; }
+  .tiempo-detalle summary { cursor:pointer; font-weight:600; margin:6px 0; color:#2c5aa0; }
+  .flecha-sentido, .flecha-viento { background:none; border:0; }
+  .flecha-viento svg { filter:drop-shadow(0 0 1.5px rgba(0,0,0,.6)); }
+  .leyenda-mapa { font-size:14px; color:#444; margin:4px 2px; }
+  [hidden] { display:none !important; }
   .tiempo-tabla { overflow-x:auto; }
   .tiempo-tabla table { border-collapse:collapse; width:100%; font-size:15px; }
   .tiempo-tabla th, .tiempo-tabla td { padding:4px 8px; border-bottom:1px solid var(--linea); text-align:left; white-space:nowrap; }
@@ -200,12 +206,16 @@ PLANTILLA = r"""<!doctype html>
     <span class="segmentos" id="tramos" hidden role="group" aria-label="Longitud de los tramos del perfil">Tramos del perfil
       <button type="button" data-km="1">1 km</button><button type="button" data-km="0.5">500 m</button><button type="button" data-km="0.2">200 m</button></span>
     <label class="casilla"><input type="checkbox" id="nombres" checked><span>Ver los nombres de los puntos<small>en el mapa y en el perfil; sin marcar, al pasar el ratón por encima</small></span></label>
+    <label class="casilla" id="caja-viento" hidden><input type="checkbox" id="ver-viento" checked><span>Ver el viento en el mapa<small>con la previsión consultada, a tu hora de paso</small></span></label>
   </div>
 </header>
 <main>
   <section>
     <div id="mapa"></div>
+    <p class="leyenda-mapa" id="leyenda-viento" hidden>Viento a tu paso (hacia dónde sopla): <b style="color:#c0392b">➤</b> de cara · <b style="color:#6b6b6b">➤</b> de costado · <b style="color:#2e8b57">➤</b> a favor · en un círculo, junto al track · cuanto más grande, más fuerte</p>
+    <p class="leyenda-mapa" id="leyenda-firme" hidden></p>
     <svg id="perfil" preserveAspectRatio="none"></svg>
+    <p class="leyenda-mapa" id="leyenda-noche" hidden></p>
   </section>
   <section class="tabla"><table id="tabla"></table></section>
 </main>
@@ -244,6 +254,8 @@ PLANTILLA = r"""<!doctype html>
 <span id="nota-pie"></span>
 __CREDITO__</footer>
 <script>
+// Tiempo previsto, día y noche y flechas del mapa (tiempo.js, compartido con VenB móvil)
+__TIEMPO_JS__
 // FICHA = true en la copia para publicar en una web (Planificador, «Ruta para una web»): tiempos desde la salida, sin fecha, cierres ni márgenes
 const FICHA = false;
 // «Ruta para una web»: VenB móvil (la aplicación para el móvil) {base, url, pagina, qr}: url, enlace directo solo en la web
@@ -339,9 +351,12 @@ const selBase = document.getElementById("base");
 selBase.value = capas[D.base] ? D.base : "topo";
 let capa = capas[selBase.value].addTo(mapa);
 document.getElementById("base").onchange = e => { mapa.removeLayer(capa); capa = capas[e.target.value].addTo(mapa); };
-const grupoTrack = L.layerGroup().addTo(mapa), grupoPuntos = L.layerGroup().addTo(mapa);
+const grupoTrack = L.layerGroup().addTo(mapa), grupoFirme = L.layerGroup().addTo(mapa), grupoFlechas = L.layerGroup().addTo(mapa),
+      grupoViento = L.layerGroup().addTo(mapa), grupoPuntos = L.layerGroup().addTo(mapa);
 const TRAZO = D.trazo || D.track.map(t => [t[0], t[1], t[3]]);   // por si faltara el trazo
 mapa.fitBounds(L.latLngBounds(TRAZO.map(t => [t[0], t[1]])), { padding: [20, 20] });
+// flechas del sentido de la marcha sobre el track (4.10), cada poco en la pantalla, a cualquier zoom
+VenBTiempo.flechasSentido(mapa, TRAZO, grupoFlechas);
 
 function horaEnKm(res, km) {
   let i = 1; while (i < res.length - 1 && res[i].km < km) i++;
@@ -410,6 +425,30 @@ function dibujarMapa(res) {
   });
 }
 
+// ---------- firme (4.10): asfalto o tierra según OpenStreetMap, en una franja sobre el eje del perfil y, en el mapa,
+// la tierra con una línea discontinua sobre el track; debajo del mapa, los km de cada tipo y el aviso
+const FIRME_COL = { asfalto: "#4a4a4a", tierra: "#b5793a", "?": "#d6d6d6" };
+function firmePerfil(X, y0) {
+  if (!D.firme || !D.firme.tramos) return "";
+  return D.firme.tramos.map(([a, b, t]) => `<rect x="${X(a)}" y="${y0 - 9}" width="${Math.max(1, X(b) - X(a))}" height="9" fill="${FIRME_COL[t] || FIRME_COL["?"]}"><title>${t === "?" ? "firme sin dato" : t}: km ${kmTexto(a).slice(3)}–${kmTexto(b).slice(3)}</title></rect>`).join("");
+}
+const panelFirme = () => VenBTiempo.panelFirme(mapa);
+function dibujarFirme() {
+  const ley = document.getElementById("leyenda-firme");
+  grupoFirme.clearLayers();
+  if (!D.firme || !D.firme.tramos || PUERTO) { ley.hidden = true; return; }
+  const enTrazo = (a, b) => TRAZO.filter(t => t[2] >= a && t[2] <= b).map(t => [t[0], t[1]]);
+  for (const [a, b, t] of D.firme.tramos) if (t === "tierra") {
+    const ll = enTrazo(a, b);
+    if (ll.length > 1) L.polyline(ll, { color: "#f2d29b", weight: 3, dashArray: "7 7", interactive: false, pane: panelFirme() }).addTo(grupoFirme);
+  }
+  const k = D.firme.km || {}, n = v => (v || 0).toFixed(0);
+  ley.innerHTML = `Firme: <b style="color:${FIRME_COL.asfalto}">▬</b> asfalto ${n(k.asfalto)} km · <b style="color:${FIRME_COL.tierra}">▬</b> tierra ${n(k.tierra)} km (en el mapa, línea discontinua)`
+    + (k["?"] >= 0.5 ? ` · <b style="color:#bbb">▬</b> sin dato ${n(k["?"])} km` : "")
+    + `. <span class="suave">La información del firme sale de OpenStreetMap y puede estar incompleta.</span>`;
+  ley.hidden = false;
+}
+
 // ---------- perfil (SVG)
 function dibujarPerfil(res) {
   const svg = document.getElementById("perfil");
@@ -468,6 +507,15 @@ function dibujarPerfil(res) {
     s += `<path d="M${X(a[3])},${Y(BASE)}L${X(a[3])},${Y(a[2])}L${X(b[3])},${Y(b[2])}L${X(b[3])},${Y(BASE)}Z" fill="${colorDe(p)}"/>`;
   }
   s += `<polyline fill="none" stroke="#5a4a1a" stroke-width=".8" points="${D.track.map(t => X(t[3]) + "," + Y(t[2])).join(" ")}"/>`;
+  // de noche (4.10): los tramos que se recorren entre el ocaso y el orto, sombreados en gris (con hora de salida)
+  if (CON_SALIDA && !PUERTO) {
+    const ns = VenBTiempo.noches(D.track, total, km => horaEnKm(res, km));
+    for (const [a, b] of ns) s = `<rect x="${X(a)}" y="${m.t}" width="${Math.max(1, X(b) - X(a))}" height="${Y(BASE) - m.t}" fill="#1f2a44" fill-opacity=".16"/>` + s;
+    const ln = document.getElementById("leyenda-noche");
+    ln.hidden = !ns.length;
+    ln.innerHTML = "🌙 Perfil sombreado: de noche (" + ns.map(([a, b]) => `${kmTexto(a)}–${kmTexto(b).slice(3)}, de ${momento(horaEnKm(res, a))} a ${momento(horaEnKm(res, b))}`).join("; ") + ").";
+  }
+  s += firmePerfil(X, Y(BASE));
   // banda de días
   let ini = 0, d0 = res[0].dia;
   const banda = (a, b, d) => s += `<rect x="${X(a)}" y="${H-m.b+2}" width="${X(b)-X(a)}" height="14" fill="${color(d)}"/>`;
@@ -520,7 +568,7 @@ function dibujarTabla(res) {
       <td class="c2">${r.asc_tramo.toFixed(0)}</td><td>${r.asc_total.toFixed(0)}</td><td class="c2">${(r.pendiente*100).toFixed(1)}%</td>` + (PUERTO ? "</tr>" : `
       <td class="c2">${r.vel ? r.vel.toFixed(1) : ""}</td>
       <td>${i ? `<input type="number" min="0" step="5" data-i="${i}" value="${valor}" placeholder="${marcador}">` : ""}</td>
-      <td>${momento(r.llegada)}</td><td class="c3">${momento(r.salida)}</td>` + (!CON_LIMITE ? "</tr>" : `
+      <td>${momento(r.llegada)}${CON_SALIDA && VenBTiempo.esNoche(r.lat, r.lon, r.llegada) ? ' <span title="de noche">🌙</span>' : ""}</td><td class="c3">${momento(r.salida)}</td>` + (!CON_LIMITE ? "</tr>" : `
       <td>${momento(r.cierre)}</td>
       <td class="${r.margen < -TOLERANCIA ? "neg" : "pos"}">${i ? dur(r.margen, true) : ""}</td>
       <td class="c3 ${r.antes ? "neg" : ""}">${r.apertura ? hora(r.apertura) + (r.antes ? " ⚠" : "") : ""}</td></tr>`));
@@ -570,6 +618,7 @@ function dibujarResumen(res) {
 
 function todo() {
   const res = calcular();
+  if (!todo.firme) { todo.firme = true; dibujarFirme(); }
   dibujarResumen(res); dibujarMapa(res); dibujarPerfil(res); dibujarTabla(res);
   if (window.VENB_TIEMPO) window.VENB_TIEMPO();      // la previsión ya consultada, con las horas de paso nuevas
 }
@@ -699,7 +748,6 @@ window.addEventListener("afterprint", () => { mapa.invalidateSize(); dibujarPerf
 
 // ---------- tiempo previsto a tu paso (Open-Meteo), a demanda: la consulta sale del navegador de quien mira la página.
 // En la ficha (sin fecha) se elige aquí la salida; los tiempos de paso son los de la página (salida, paradas y velocidad).
-__TIEMPO_JS__
 if (!PUERTO) {
   document.getElementById("tiempo").hidden = false;
   const inT = document.getElementById("tiempo-salida"), out = document.getElementById("tiempo-res");
@@ -721,9 +769,19 @@ if (!PUERTO) {
     const pts = VenBTiempo.puntos(D.track, D.total_km, horaEnKm()), imp = VenBTiempo.impedimento(pts);
     if (imp) { out.innerHTML = `<p class="tiempo-aviso">${imp}</p>`; return; }
     out.innerHTML = '<p class="suave">Consultando la previsión…</p>';
-    try { PREVISION = await VenBTiempo.consultar(pts); out.innerHTML = VenBTiempo.html(PREVISION); consultada = true; }
+    try { PREVISION = await VenBTiempo.consultar(pts); out.innerHTML = VenBTiempo.html(PREVISION); consultada = true; pintarViento(); }
     catch (e) { out.innerHTML = `<p class="tiempo-aviso">No se ha podido consultar la previsión (${esc(e.message || e)}). Comprueba la conexión e inténtalo de nuevo.</p>`; }
   }
+  // viento sobre el mapa (4.10): flechas a la hora de paso, más grandes cuanto más fuerte, color según la marcha
+  const cajaViento = document.getElementById("ver-viento");
+  function pintarViento() {
+    grupoViento.clearLayers();
+    document.getElementById("leyenda-viento").hidden = !PREVISION || !cajaViento.checked;
+    document.getElementById("caja-viento").hidden = !PREVISION;
+    if (PREVISION && cajaViento.checked) VenBTiempo.flechasViento(PREVISION, grupoViento, p => L.popup({ maxWidth: 320 }).setLatLng([p.lat, p.lon])
+      .setContent(`<div class="caja-extra"><b>km ${p.km.toFixed(1).replace(".", ",")}</b></div>` + extra(p.lat, p.lon, p.km)).openOn(mapa));
+  }
+  cajaViento.onchange = pintarViento;
   document.getElementById("tiempo-ver").onclick = consultarTiempo;
   inT.onchange = () => { if (consultada) consultarTiempo(); };
   window.VENB_TIEMPO = () => { if (consultada) { clearTimeout(espera); espera = setTimeout(consultarTiempo, 800); } };
@@ -1046,6 +1104,13 @@ def generar(proyecto, plan):
              "velocidades": plan.velocidades, "base": _base(tr),
              # «Descargar GPX»: el mismo fichero que genera el Planificador (track completo y waypoints)
              "gpx": dict(zip(("nombre", "texto"), gpx_waypoints(proyecto, plan)))}
+    # firme (4.10): asfalto o tierra según OpenStreetMap (sin conexión o con el servidor caído, sin firme)
+    if not getattr(plan, "puerto", None):
+        try:
+            from .firme import calcular as calcular_firme
+            datos["firme"] = calcular_firme(tr)
+        except Exception as e:
+            print(f"  aviso: no se pudo consultar el firme en OpenStreetMap ({e})")
     datos["infografia"] = _pdf_infografia(proyecto.salida_dir)
     datos["promotor"] = _marca_html(proyecto, datos=True)
     import html as h
@@ -1059,7 +1124,8 @@ def generar(proyecto, plan):
             .replace("__PENDIENTES__", json.dumps(E.COLORES_PENDIENTE))
             .replace("__PEND_PUERTO__", json.dumps(E.COLORES_PENDIENTE_PUERTO))
             .replace("__BAJADA_PUERTO__", json.dumps(E.BAJADA_PUERTO))
-            .replace("__TIEMPO_JS__", (Path(__file__).parent / "tiempo.js").read_text(encoding="utf-8").replace("</", "<\\/")))
+            .replace("__TIEMPO_JS__", (Path(__file__).parent / "tiempo.js").read_text(encoding="utf-8")
+                         .replace('"use strict";\n', "").replace("</", "<\\/")))
     ruta = proyecto.salida_dir / "ruta_interactiva.html"
     ruta.write_text(html, encoding="utf-8")
     return ruta

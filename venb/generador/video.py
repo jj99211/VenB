@@ -110,6 +110,13 @@ class Escena:
         self.titulo = titulo
         hay = bool(controles)
         self.f_tit, self.f_cnt, self.f_ctl = _fuente(round(S * .040)), _fuente(round(S * .050)), _fuente(round(S * .022))
+        # título largo: letra más pequeña hasta caber en el ancho (con un mínimo) y, si aun así no cabe, recortado
+        ancho = S * .92
+        px = self.f_tit.size
+        while self.f_tit.getlength(titulo) > ancho and px > S * .026:
+            px -= 1
+            self.f_tit = _fuente(px)
+        self.titulo = _recortar(titulo, self.f_tit, ancho)
         self.r_mapa = (S * .06, S * .10, S * .94, S * (.45 if hay else .64))
         self.r_nombres = (S * .06, S * .465, S * .94, S * .69) if hay else None
         self.r_perfil = (S * .06, S * (.70 if hay else .68), S * .94, S * (.87 if hay else .88))

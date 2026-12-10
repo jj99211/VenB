@@ -99,6 +99,7 @@ $("ver-acerca").onclick = e => { e.preventDefault(); $("acerca").showModal(); };
 function origen(id, r) {
   if (r.web) return " · " + esc(r.web);
   if (id.startsWith("f-")) return " · archivo";
+  if (id.startsWith("m-")) return " · creada en el móvil";
   try { const h = new URL(r.datos || "", location.href).hostname; return h && h !== location.hostname ? " · " + esc(h.replace(/^www\./, "")) : ""; } catch (e) { return ""; }
 }
 
@@ -138,6 +139,7 @@ async function pintarLista() {
     $("limpiar").onclick = async () => { for (const id of viejas) await borrarRuta(id); av.hidden = true; pintarLista(); };
   } else av.hidden = true;
   estadoApp();
+  pintarPropuestas(m);
   pintarPublicadas(m);
 }
 
@@ -190,10 +192,11 @@ function rutaValida(D) {
     && Array.isArray(D.track) && D.track.length > 1 && +D.total_km > 0 && D.velocidades;
 }
 function desdeTexto(texto, nombre) {
+  if (/^\s*</.test(texto)) { abrirCarga(); cargarGPX(texto, nombre || "track.gpx"); return; }      // un track (4.1)
   let D = null;
   try { D = JSON.parse(texto); } catch (e) {}
   if (!rutaValida(D)) {
-    alert(`«${nombre || "El archivo"}» no es un archivo de ruta de VenB. Busca el que termina en «.venb.json» (VenB lo crea con «Llevar al móvil»).`);
+    alert(`«${nombre || "El archivo"}» no es un archivo de ruta de VenB ni un track GPX. Busca el que termina en «.venb.json» (VenB lo crea con «Llevar al móvil») o, para un track, usa «Cargar tu propio track».`);
     return;
   }
   const id = "f-" + slug(D.nombre) + "-" + hash(D.nombre + "|" + D.total_km + "|" + JSON.stringify(D.trazo[0]) + JSON.stringify(D.trazo[D.trazo.length - 1]));
@@ -419,6 +422,7 @@ function subidaHecha(km) {
 }
 
 // ---------- pantalla de una ruta
+let capaFlechas = null;
 let D = null, rutaId = null, mapa = null, capa = null, capasRuta = null, yo = null, ultimoKm = null, ultimo = null;
 let vigilancia = null, quiereSeguir = false, ultimaPos = 0, libre = false;
 async function abrirRuta(id, apilar = true) {
@@ -457,6 +461,13 @@ async function abrirRuta(id, apilar = true) {
   const trazo = D.trazo.map(t => [t[0], t[1]]);
   L.polyline(trazo, { color: "#111", weight: 10, opacity: .45 }).on("click", ventanaTrack).addTo(capasRuta);
   L.polyline(trazo, { color: "#d81b60", weight: 6 }).on("click", ventanaTrack).addTo(capasRuta);
+  // firme (4.10): la tierra, con una línea discontinua clara sobre el track
+  if (D.firme && D.firme.tramos) for (const [a, b, t] of D.firme.tramos) if (t === "tierra") {
+    const ll = D.trazo.filter(q => q[2] >= a && q[2] <= b).map(q => [q[0], q[1]]);
+    if (ll.length > 1) L.polyline(ll, { color: "#f2d29b", weight: 3, dashArray: "7 7", interactive: false, pane: VenBTiempo.panelFirme(mapa) }).addTo(capasRuta);
+  }
+  if (!capaFlechas) capaFlechas = L.layerGroup().addTo(mapa);
+  VenBTiempo.flechasSentido(mapa, D.trazo, capaFlechas);
   D.puntos.forEach((p, i) => {
     const ic = p.tipo && ICONOS[p.tipo];
     const mk = ic ? L.marker([p.lat, p.lon], { icon: L.divIcon({ className: "wpt", html: ic, iconSize: [28, 28] }), zIndexOffset: i === 0 ? 1000 : 0 })
@@ -464,7 +475,8 @@ async function abrirRuta(id, apilar = true) {
     mk.bindTooltip(esc((p.control ? p.control + " " : "") + p.nombre), { direction: "right", offset: [12, 0] })
       .bindPopup(() => ventanaPunto(p), { maxWidth: 300 }).addTo(capasRuta);
   });
-  pintarSeguimiento(); pintarPlan(); tiempoAlAbrir();
+  $("editar-ruta").hidden = !D.movil;
+  pintarSeguimiento(); pintarPlan(); pintarInfoRuta(); tiempoAlAbrir();
   setTimeout(() => { mapa.invalidateSize(); mapa.fitBounds(L.latLngBounds(trazo), { padding: [24, 24] }); dibujarPerfil(); pintarTiempo(); }, 50);
 }
 // ---------- fondo: mapa guardado (sin cobertura) u ortofoto (con cobertura)
@@ -505,6 +517,8 @@ $("volver").onclick = () => { if (history.state && history.state.ruta) history.g
 window.addEventListener("popstate", e => {
   const s = e.state || {};
   if (s.ruta && s.ruta === rutaId) { $("hoja").hidden = !s.hoja; if (s.hoja) pintarPlan(); return; }
+  if (s.carga) return;
+  if (!$("pantalla-carga").hidden) cerrarCarga();
   if (s.ruta) abrirRuta(s.ruta, false); else if (D) cerrarRuta();
 });
 // hora de salida en desplegables DD/MM/AAAA HH:MM (el campo de fecha del móvil usa el formato de su idioma)
@@ -513,7 +527,7 @@ function opciones(sel, desde, hasta, paso, actual) {
   const z = n => String(n).padStart(2, "0"), v = [];
   for (let n = desde; n <= hasta; n += paso) v.push(n);
   if (actual != null && !v.includes(actual)) { v.push(actual); v.sort((a, b) => a - b); }
-  sel.innerHTML = `<option value="">--</option>` + v.map(n => `<option value="${n}">${sel.id === "s-anio" ? n : z(n)}</option>`).join("");
+  sel.innerHTML = `<option value="">--</option>` + v.map(n => `<option value="${n}">${/anio$/.test(sel.id) ? n : z(n)}</option>`).join("");
 }
 function ponerSalida(valor) {           // valor: "AAAA-MM-DDTHH:MM" o ""
   $("salida").value = valor || "";
@@ -537,7 +551,24 @@ $("salida").onchange = () => {
   const m = meta(); if (!m.rutas[rutaId]) return;
   m.rutas[rutaId].salida = $("salida").value ? new Date($("salida").value).toISOString() : null; guardarMeta(m);
   if (ultimo) ubicar(ultimo.pos, true); else pintarPlan();
+  dibujarPerfil(); pintarInfoRuta();
 };
+// en la hoja del plan: el firme y los tramos de noche (4.10)
+function pintarInfoRuta() {
+  if (!D) return;
+  const out = [], pp = pasoPrevisto();
+  if (pp) {
+    const ns = nochesRuta(pp);
+    if (ns.length) out.push("🌙 De noche (sombreado en el perfil): " + ns.map(([a, b]) => `km ${kmTxt(a)}–${kmTxt(b)} (${hhmm(pp.hora(a))}–${hhmm(pp.hora(b))})`).join(", ") + ".");
+    else out.push("☀️ Toda la ruta de día.");
+  }
+  if (D.firme && D.firme.km) {
+    const k = D.firme.km, n = v => Math.round(v || 0);
+    out.push(`Firme: asfalto ${n(k.asfalto)} km · tierra ${n(k.tierra)} km (línea discontinua en el mapa)` + (k["?"] >= 0.5 ? ` · sin dato ${n(k["?"])} km` : "")
+      + ". La información del firme sale de OpenStreetMap y puede estar incompleta.");
+  }
+  $("ruta-info").innerHTML = out.map(t => esc(t)).join("<br>");
+}
 window.addEventListener("resize", () => { if (D) dibujarPerfil(); });
 
 // hoja del plan: solo con el botón; se cierra con ✕, el botón o «atrás»
@@ -550,6 +581,14 @@ $("cerrar-hoja").onclick = cerrarHoja;
 // Desde la 4.06 se amplía con dos dedos, se desplaza arrastrando y «⟲» vuelve a la escala normal (vista: km k0–k1).
 // Un toque marca ese punto en el mapa (punto amarillo) y lo centra con algo más de zoom; tu posición pasa a parpadear.
 let vista = null, marcaKm = null, marca = null;
+// tramos de noche, recalculados solo si cambian la ruta o la hora de paso
+const FIRME_COL = { asfalto: "#4a4a4a", tierra: "#b5793a", "?": "#d6d6d6" };
+let cacheNoches = { clave: "", v: [] };
+function nochesRuta(pp) {
+  const clave = rutaId + "|" + pp.hora(0).getTime() + "|" + pp.hora(D.total_km).getTime();
+  if (cacheNoches.clave !== clave) cacheNoches = { clave, v: VenBTiempo.noches(D.track, D.total_km, pp.hora) };
+  return cacheNoches.v;
+}
 function dibujarPerfil() {
   const svg = $("perfil"), W = svg.clientWidth || 360, H = svg.clientHeight || 110, m = { l: 6, r: 6, t: 22, b: 16 };
   const total = D.total_km, k0 = vista ? vista[0] : 0, k1 = vista ? vista[1] : total;
@@ -559,8 +598,16 @@ function dibujarPerfil() {
   const X = k => m.l + (k - k0) / (k1 - k0) * (W - m.l - m.r), Y = e => H - m.b - (e - minE) / rango * (H - m.t - m.b);
   const linea = dentro.map(t => X(t[3]).toFixed(1) + "," + Y(t[2]).toFixed(1)).join(" ");
   const a0 = dentro.length ? X(dentro[0][3]) : X(k0), a1 = dentro.length ? X(dentro[dentro.length - 1][3]) : X(k1);
-  let s = `<polygon fill="#f5c400" points="${a0},${H - m.b} ${linea} ${a1},${H - m.b}"/>`
+  let s = "";
+  // de noche (4.10): los tramos entre el ocaso y el orto, sombreados, según el plan y la hora de salida
+  const pp = pasoPrevisto();
+  if (pp) for (const [a, b] of nochesRuta(pp)) if (b > k0 && a < k1)
+    s += `<rect x="${X(Math.max(a, k0))}" y="${m.t - 4}" width="${Math.max(1, X(Math.min(b, k1)) - X(Math.max(a, k0)))}" height="${H - m.b - m.t + 4}" fill="#1f2a44" fill-opacity=".2"/>`;
+  s += `<polygon fill="#f5c400" points="${a0},${H - m.b} ${linea} ${a1},${H - m.b}"/>`
     + `<polyline fill="none" stroke="#7a5c00" stroke-width="1.5" points="${linea}"/>`;
+  // firme (4.10): franja bajo el perfil, gris oscuro asfalto y marrón tierra
+  if (D.firme && D.firme.tramos) for (const [a, b, t] of D.firme.tramos) if (b > k0 && a < k1)
+    s += `<rect x="${X(Math.max(a, k0))}" y="${H - m.b}" width="${Math.max(1, X(Math.min(b, k1)) - X(Math.max(a, k0)))}" height="4" fill="${FIRME_COL[t] || FIRME_COL["?"]}"/>`;
   const ancho = k1 - k0;
   const paso = ancho > 300 ? 50 : ancho > 100 ? 20 : ancho > 30 ? 10 : ancho > 12 ? 5 : ancho > 5 ? 2 : ancho > 2 ? 1 : 0.5;
   for (let k = Math.ceil((k0 + paso / 3) / paso) * paso; k < k1 - paso / 3; k += paso)
@@ -945,7 +992,7 @@ function pintarTiempo() {
     const html = VenBTiempo.rotulo(prev, km);
     if (!html) return;
     const t = enTrazo(km), m = L.marker([t[0], t[1]], { zIndexOffset: 500 }).on("click", () => ventanaEn([t[0], t[1], km]));
-    m.html = html; m.ancho = 78 + (html.includes("💧") ? 42 : 0);      // ancho aproximado del rótulo, en px
+    m.html = html; m.ancho = 104 + (html.includes("💧") ? 42 : 0);      // ancho aproximado del rótulo, en px
     rotulosTiempo.push(m);
   });
   aclararTiempo();
@@ -975,6 +1022,7 @@ async function verTiempo() {
     ? VenBTiempo.html(guardada, { antiguedad: `${motivo} Es la previsión consultada hace ${hace(guardada.hora)}.` })
     : `<p class="tiempo-aviso">${motivo}</p>`;
   const pp = pasoPrevisto();
+  $("tiempo-pdf").hidden = !puedeTiempoPdf();
   if (!pp) { out.innerHTML = vieja("Pon la hora de salida (en ⏱ Plan, abajo) para saber a qué hora pasarás por cada punto."); return; }
   const desde = pp.desde, pts = puntosTiempo(pp);
   const imp = VenBTiempo.impedimento(pts);
@@ -989,6 +1037,32 @@ async function verTiempo() {
 }
 $("ver-tiempo").onclick = verTiempo;
 
+// PDF del tiempo (4.10): el documento del tiempo de VenB de escritorio, con un punto cada 2-5 km; solo con hora de salida
+// y dentro del alcance de la previsión (unos 16 días). Con cobertura consulta de nuevo; sin ella, usa la última guardada
+function puedeTiempoPdf() {
+  const pp = pasoPrevisto();
+  return !!pp && !VenBTiempo.impedimento(VenBTiempo.puntos(D.track, D.total_km, pp.hora, { min: 2, max: 60 }));
+}
+$("tiempo-pdf").onclick = async () => {
+  const { salida } = horario(), res = calcular(D, salida), hora = km => horaEnKm(res, km);
+  const pts = VenBTiempo.puntos(D.track, D.total_km, hora, { min: 2, max: 60 });
+  let prev = null;
+  if (navigator.onLine) {
+    $("tiempo-pdf").textContent = "Consultando…";
+    try { prev = await VenBTiempo.consultar(pts); } catch (e) {}
+    $("tiempo-pdf").textContent = "🖨 PDF del tiempo";
+  }
+  prev = prev || tiempos()[rutaId];
+  if (!prev) { alert("Sin conexión y sin previsión guardada: inténtalo con cobertura."); return; }
+  VenBImprimir.imprimir(VenBImprimir.tiempo(D, prev, hora, VenBTiempo.noches(D.track, D.total_km, hora)), "Tiempo - " + D.nombre);
+};
+// infografía simplificada, sin mapa (4.10)
+$("infografia-pdf").onclick = () => {
+  const { salida, conLimite } = horario(), s0 = salida || new Date(2000, 0, 1, 0, 0), res = calcular(D, s0);
+  const ns = salida ? VenBTiempo.noches(D.track, D.total_km, km => horaEnKm(res, km)) : [];
+  VenBImprimir.imprimir(VenBImprimir.infografia(D, res, !!salida, conLimite && !!salida, ns, ICONOS), "Infografía - " + D.nombre);
+};
+
 // «← Web»: vuelve a la web desde la que se abrió la aplicación (se recuerda en la pestaña); si no se sabe, vivirenbici.es
 (() => {
   try {
@@ -998,6 +1072,306 @@ $("ver-tiempo").onclick = verTiempo;
     const v = sessionStorage.getItem("venb-volver");
     if (v) $("volver-web").href = v;
   } catch (e) {}
+})();
+// ---------- 4.1: fila de botones, eventos y propuestas, y «Cargar tu propio track»
+const durHM = min => { min = Math.max(0, Math.round(min)); return `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}m`; };
+const irA = id => { const el = $(id); if (el && !el.hidden) el.scrollIntoView({ behavior: "smooth", block: "start" }); };
+$("ir-mis").onclick = () => irA("mis-rutas-titulo");
+$("ir-propuestas").onclick = () => {
+  if (!$("titulo-propuestas").hidden) irA("titulo-propuestas");
+  else if (!$("titulo-publicadas").hidden) irA("titulo-publicadas");
+  else avisar($("aviso"), navigator.onLine ? "Ahora no hay rutas propuestas." : "Sin conexión no se pueden ver las rutas propuestas.", "");
+};
+$("ir-cargar").onclick = () => abrirCarga();
+
+// Eventos y propuestas: las carpetas de rutas/propuestas/ del blog, que lista propuestas/listado.php (los eventos por
+// fecha, después las rutas sin fecha). Cada fila: nombre y datos, «Ver» (su página), «Guardar» y su vídeo si lo trae.
+const PROPUESTAS = RUTAS_URL + "propuestas/";
+async function pintarPropuestas(m) {
+  let lista = [];
+  try { const r = await fetch(PROPUESTAS + "listado.php", { cache: "no-cache" }); if (r.ok) lista = await r.json(); } catch (e) { return; }
+  const ayer = Date.now() - 864e5;
+  lista = (Array.isArray(lista) ? lista : []).filter(r => r && r.carpeta && r.nombre && !(r.salida && new Date(r.salida) < ayer));
+  lista.sort((a, b) => (a.salida ? 0 : 1) - (b.salida ? 0 : 1) || (a.salida ? new Date(a.salida) - new Date(b.salida) : a.nombre.localeCompare(b.nombre, "es")));
+  $("titulo-propuestas").hidden = !lista.length;
+  const ul = $("propuestas"); ul.innerHTML = "";
+  for (const r of lista) {
+    const base = PROPUESTAS + encodeURIComponent(r.carpeta) + "/", id = "p-" + r.carpeta, ya = !!m.rutas[id];
+    const li = document.createElement("li");
+    li.className = "propuesta";
+    li.innerHTML = `<div class="info"><b>${esc(r.nombre)}</b>`
+      + (r.salida ? `<span class="fecha">📅 ${fechaTxt(new Date(r.salida))}</span>` : "")
+      + `<span class="suave">${kmTxt(+r.km || 0)} km · +${mTxt(+r.desnivel || 0)} m</span>`
+      + `<span class="acciones-fila">${r.pagina ? `<a class="boton discreto" href="${base}" target="_blank" rel="noopener">Ver</a>` : ""}`
+      + `<button type="button" class="boton${ya ? "" : " principal"}">${ya ? "Abrir" : "Guardar"}</button></span></div>`
+      + (r.video ? `<video src="${base + encodeURIComponent(r.video)}" autoplay muted loop playsinline preload="metadata"></video>` : "");
+    li.querySelector("button").onclick = () => ya ? abrirRuta(id) : proponerGuardar({ id, url: base + "ruta.json" });
+    ul.appendChild(li);
+  }
+}
+
+// ---------- carga de rutas: track GPX + hoja de ruta opcional → ruta de VenB móvil (planifica.js)
+let C = null;        // {T, puntos, hoja, avisos, editId}
+const CF = ["c-dia", "c-mes", "c-anio", "c-h", "c-m"];
+function ponerFecha(ids, valor) {
+  const d = valor ? new Date(valor) : null, anio = new Date().getFullYear();
+  opciones($(ids[0]), 1, 31, 1, null); opciones($(ids[1]), 1, 12, 1, null);
+  opciones($(ids[2]), Math.min(anio, d ? d.getFullYear() : anio), Math.max(anio + 1, d ? d.getFullYear() : anio), 1, null);
+  opciones($(ids[3]), 0, 23, 1, null); opciones($(ids[4]), 0, 55, 5, d ? d.getMinutes() : null);
+  const vals = d ? [d.getDate(), d.getMonth() + 1, d.getFullYear(), d.getHours(), d.getMinutes()] : ["", "", "", "", ""];
+  ids.forEach((id, i) => { $(id).value = String(vals[i]); });
+}
+function leerFecha(ids) {
+  const v = ids.map(id => $(id).value);
+  if (v.some(x => x === "")) return "";
+  const [dd, mm, aa, h, mi] = v.map(Number), d = new Date(aa, mm - 1, dd, h, mi);
+  return d.getDate() === dd ? aLocal(d) : "";
+}
+function abrirCarga(D, id) {
+  $("pantalla-lista").hidden = true; $("pie").hidden = true; $("pantalla-carga").hidden = false;
+  if (!history.state || !history.state.carga) history.pushState({ carga: true }, "", location.pathname);
+  window.scrollTo(0, 0);
+  C = null;
+  $("c-titulo").textContent = D ? "Editar la ruta" : "Cargar tu propio track";
+  $("c-gpx-info").textContent = ""; $("c-firme").textContent = ""; $("c-hoja-info").innerHTML = ""; $("c-quitar-hoja").hidden = true;
+  $("c-datos").hidden = $("c-puntos-caja").hidden = $("c-resumen").hidden = true; $("c-crear").disabled = true;
+  $("c-crear").textContent = D ? "Guardar los cambios" : "Crear la ruta";
+  if (D && D.movil) {          // editar una ruta creada en el móvil
+    const P = D.movil.P;
+    C = { T: VenBPlan.trackDe(D), puntos: JSON.parse(JSON.stringify(P.puntos)), hoja: P.hoja || null, avisos: [], editId: id };
+    $("c-gpx-info").textContent = `${D.movil.nombre_gpx || D.nombre}: ${kmTxt(D.total_km)} km.`;
+    if (C.hoja) { $("c-hoja-info").textContent = `Hoja: ${C.hoja}`; $("c-quitar-hoja").hidden = false; }
+    ponerDatos(P);
+  }
+}
+function cerrarCarga() {
+  $("pantalla-carga").hidden = true; $("pantalla-lista").hidden = false; $("pie").hidden = false; C = null;
+}
+$("c-volver").onclick = () => { if (history.state && history.state.carga) history.back(); else cerrarCarga(); };
+async function cargarGPX(texto, nombreFichero) {
+  const info = $("c-gpx-info"), barra = $("c-barra");
+  info.textContent = "Leyendo el track…"; barra.hidden = true;
+  try {
+    const T = await VenBPlan.prepararTrack(texto, f => { barra.hidden = false; barra.value = f * 100; info.textContent = "El GPX no trae altitudes: consultándolas…"; });
+    barra.hidden = true;
+    C = { T, puntos: VenBPlan.puntosDeWaypoints(T), hoja: null, avisos: [], editId: C && C.editId };
+    const sube = VenBPlan.ascenso(T, 0, T.total_km);
+    info.innerHTML = `<b>${esc(T.nombre || nombreFichero)}</b>: ${kmTxt(T.total_km)} km · +${mTxt(sube)} m. <span class="suave">Altitud: ${esc(T.fuente)}.`
+      + (C.puntos.length ? ` ${C.puntos.length} waypoints del GPX como puntos.` : "")
+      + (C.puntos.lejos && C.puntos.lejos.length ? ` No se usa${C.puntos.lejos.length > 1 ? "n" : ""}, por estar a más de 1 km del track: ${esc(C.puntos.lejos.join(", "))}.` : "") + "</span>";
+    $("c-hoja-info").innerHTML = ""; $("c-quitar-hoja").hidden = true;
+    const nombre = (T.nombre || nombreFichero.replace(/\.[^.]*$/, "")).replace(/_WP$/i, "").replace(/_/g, " ").trim();
+    const m = nombre.match(/\b(?:BRM|SB)\s*(\d{3,4})\b/i), dist = m && VenBPlan.LIMITES_BRM[+m[1]] ? +m[1] : null;
+    // firme (4.10), de OpenStreetMap, mientras se rellenan los datos; sin conexión, la ruta queda sin firme
+    if (navigator.onLine) {
+      const fi = $("c-firme"); fi.textContent = "Consultando el firme (asfalto o tierra) en OpenStreetMap…";
+      VenBPlan.firme(T).then(f => {
+        if (!C || C.T !== T) return;
+        T.firme = f;
+        fi.textContent = f ? `Firme: asfalto ${Math.round(f.km.asfalto || 0)} km · tierra ${Math.round(f.km.tierra || 0)} km`
+          + (f.km["?"] >= 0.5 ? ` · sin dato ${Math.round(f.km["?"])} km` : "") + ". La información del firme sale de OpenStreetMap y puede estar incompleta."
+          : "No se ha podido consultar el firme en OpenStreetMap: la ruta se crea sin él.";
+        resumenCarga();
+      });
+    }
+    ponerDatos({ nombre, salida: "", modalidad: dist ? "brm" : "libre", distancia: dist || VenBPlan.distanciaNominal(T.total_km) || 200,
+      ritmo: "media", media: 20, objetivo_h: null, parada: 10 });
+  } catch (e) { barra.hidden = true; info.innerHTML = `<span class="mal">${esc(e.message || e)}</span>`; }
+}
+function ponerDatos(P) {
+  $("c-nombre").value = P.nombre || "";
+  $("c-modalidad").value = P.modalidad || "libre";
+  $("c-distancia").innerHTML = Object.keys(VenBPlan.LIMITES_BRM).map(d => `<option value="${d}">${d} km</option>`).join("");
+  $("c-distancia").value = String(P.distancia || 200);
+  ponerFecha(CF, P.salida || "");
+  $("c-ritmo").value = P.ritmo || "media";
+  $("c-media").value = P.media || 20;
+  const o = +P.objetivo_h || 0; $("c-obj-h").value = o ? Math.floor(o) : ""; $("c-obj-m").value = o ? Math.round((o % 1) * 60) : "";
+  $("c-parada").value = P.parada ?? 10;
+  $("c-datos").hidden = $("c-puntos-caja").hidden = false;
+  verModalidad(); pintarPuntosCarga(); resumenCarga();
+}
+function leerDatos() {
+  const oh = (+$("c-obj-h").value || 0) + (+$("c-obj-m").value || 0) / 60;
+  return { nombre: $("c-nombre").value.trim(), salida: leerFecha(CF), modalidad: $("c-modalidad").value, distancia: +$("c-distancia").value,
+    ritmo: $("c-ritmo").value, media: +String($("c-media").value).replace(",", ".") || 20, objetivo_h: oh || null,
+    parada: +$("c-parada").value || 0, hoja: C && C.hoja,
+    puntos: C.puntos.filter(p => isFinite(p.km) && p.km >= 0 && String(p.nombre || "").trim()).map(p => Object.assign({}, p, { nombre: String(p.nombre).trim() })) };
+}
+function verModalidad() {
+  $("c-dist-caja").hidden = $("c-modalidad").value !== "brm";
+  const obj = $("c-ritmo").value === "objetivo";
+  $("c-media-caja").hidden = obj; $("c-obj-caja").hidden = !obj;
+}
+["c-modalidad", "c-ritmo"].forEach(id => $(id).addEventListener("change", verModalidad));
+["c-nombre", "c-modalidad", "c-distancia", "c-ritmo", "c-media", "c-obj-h", "c-obj-m", "c-parada", ...CF].forEach(id => $(id).addEventListener("change", () => resumenCarga()));
+$("c-sin-salida").onclick = () => { ponerFecha(CF, ""); resumenCarga(); };
+
+// lista de puntos: km, nombre y quitar; tipo, control y parada debajo
+function pintarPuntosCarga() {
+  const ol = $("c-puntos"); ol.innerHTML = "";
+  C.puntos.sort((a, b) => (isFinite(a.km) ? a.km : 1e9) - (isFinite(b.km) ? b.km : 1e9));
+  const tipos = Object.entries(VenBPlan.TIPOS);
+  C.puntos.forEach((p, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<div class="fila-a"><label>km <input type="number" class="km" min="0" step="0.1" inputmode="decimal" value="${isFinite(p.km) ? +(+p.km).toFixed(2) : ""}"></label>`
+      + `<input type="text" class="nombre" placeholder="Nombre" value="${esc(p.nombre || "")}"><button type="button" class="quitar" aria-label="Quitar el punto">✕</button></div>`
+      + `<div class="fila-b"><select class="tipo" aria-label="Tipo">${tipos.map(([k, t]) => `<option value="${k}">${k && ICONOS[k] ? ICONOS[k] + " " : ""}${t}</option>`).join("")}</select>`
+      + `<label class="ctrl"><input type="checkbox" class="control"${p.control ? " checked" : ""}> Control${p.control && p.control !== "?" ? " " + esc(p.control) : ""}</label>`
+      + `<label>parada <input type="number" class="parada" min="0" max="600" step="5" inputmode="numeric" value="${p.parada ?? ""}" placeholder="${p.control ? $("c-parada").value : 0}"> min</label></div>`;
+    li.querySelector(".tipo").value = p.tipo || "";
+    const km = li.querySelector(".km");
+    km.onchange = () => { const v = parseFloat(km.value.replace(",", ".")); p.km = p.km_hoja = isFinite(v) ? Math.min(v, C.T.total_km) : NaN; p.gps = true; pintarPuntosCarga(); resumenCarga(); };
+    li.querySelector(".nombre").onchange = e => { p.nombre = e.target.value; resumenCarga(); };
+    li.querySelector(".tipo").onchange = e => { p.tipo = e.target.value; resumenCarga(); };
+    li.querySelector(".control").onchange = e => { p.control = e.target.checked ? "?" : ""; numerarControles(); pintarPuntosCarga(); resumenCarga(); };
+    li.querySelector(".parada").onchange = e => { const v = e.target.value; p.parada = v === "" ? null : Math.max(0, +v); resumenCarga(); };
+    li.querySelector(".quitar").onclick = () => { C.puntos.splice(i, 1); pintarPuntosCarga(); resumenCarga(); };
+    ol.appendChild(li);
+  });
+  pintarMapaCarga();
+}
+// mapa de la carga de rutas (con conexión): el track y los puntos; al tocar el track se añade un punto en ese km
+let cMapa = null, cBase = null, cCapa = null, cTrazo = null;
+function pintarMapaCarga() {
+  if (!C) return;
+  if (!cMapa) {
+    cMapa = L.map("c-mapa", { zoomSnap: 0.25, tap: true });
+    cCapa = L.layerGroup().addTo(cMapa);
+    cMapa.on("click", e => anadirEnMapa(e.latlng));
+  }
+  const base = CAPAS[VenBPlan.espana(C.T) ? "ign_mtn" : "topo"];
+  if (!cBase || cBase._url !== base.url) {
+    if (cBase) cMapa.removeLayer(cBase);
+    cBase = L.tileLayer(base.url, { tms: base.tms, maxZoom: 18, maxNativeZoom: base.max, attribution: base.atrib }).addTo(cMapa);
+  }
+  cCapa.clearLayers();
+  const linea = C.T.trazo.map(t => [t[0], t[1]]);
+  L.polyline(linea, { color: "#111", weight: 9, opacity: .35 }).addTo(cCapa);
+  L.polyline(linea, { color: "#d81b60", weight: 5 }).addTo(cCapa);
+  C.puntos.forEach((p, i) => {
+    if (!isFinite(p.km)) return;
+    const [lat, lon] = VenBPlan.enKm(C.T, p.km), ic = p.tipo && ICONOS[p.tipo];
+    const mk = ic ? L.marker([lat, lon], { icon: L.divIcon({ className: "wpt", html: ic, iconSize: [26, 26] }) })
+      : L.circleMarker([lat, lon], { radius: p.control ? 8 : 6, color: "#111", weight: 3, fillColor: "#fff", fillOpacity: 1 });
+    mk.bindTooltip(esc((p.control && p.control !== "?" ? p.control + " " : "") + (p.nombre || "(sin nombre)") + " · km " + kmTxt(p.km)), { direction: "top" })
+      .on("click", ev => { L.DomEvent.stopPropagation(ev); const li = $("c-puntos").children[i]; if (li) { li.scrollIntoView({ block: "center" }); li.querySelector(".nombre").focus(); } })
+      .addTo(cCapa);
+  });
+  if (cTrazo !== C.T.trazo) {        // track nuevo: encuadrarlo
+    cTrazo = C.T.trazo;
+    setTimeout(() => { cMapa.invalidateSize(); cMapa.fitBounds(L.latLngBounds(linea), { padding: [16, 16] }); }, 50);
+  }
+}
+// el punto del track más cercano al toque (a menos de 40 px en pantalla)
+function anadirEnMapa(ll) {
+  if (!C) return;
+  const q = cMapa.latLngToContainerPoint(ll);
+  // proyección del toque sobre cada tramo del track (en las rectas, los vértices del trazo quedan muy separados)
+  const pts = C.T.trazo.map(t => cMapa.latLngToContainerPoint([t[0], t[1]]));
+  let kmT = null, dmin = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+    const f = l2 ? Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2)) : 0;
+    const d = (a.x + f * dx - q.x) ** 2 + (a.y + f * dy - q.y) ** 2;
+    if (d < dmin) { dmin = d; kmT = C.T.trazo[i - 1][2] + f * (C.T.trazo[i][2] - C.T.trazo[i - 1][2]); }
+  }
+  if (kmT == null || dmin > 40 * 40) return;
+  const km = +kmT.toFixed(2);
+  C.puntos.push({ nombre: "", km, km_hoja: km, control: "", tipo: "", parada: null, cierre: null, gps: true });
+  pintarPuntosCarga(); resumenCarga();
+  const i = C.puntos.findIndex(p => p.km === km && !p.nombre), li = $("c-puntos").children[i];
+  if (li) { li.scrollIntoView({ block: "center" }); li.querySelector(".nombre").focus(); li.classList.add("nuevo"); }
+}
+// controles C1, C2… por orden de km (los de la hoja con otro nombre, como «CF», se conservan)
+function numerarControles() {
+  const c = C.puntos.filter(p => p.control);
+  if (c.every(p => /^(C\d+|\?)$/.test(p.control))) c.forEach((p, i) => { p.control = "C" + (i + 1); });
+  else { let n = 0; const usados = new Set(c.map(p => p.control)); c.forEach(p => { if (p.control === "?") { while (usados.has("C" + (++n))); p.control = "C" + n; } }); }
+}
+$("c-anadir").onclick = () => {
+  if (!C) return;
+  C.puntos.push({ nombre: "", km: NaN, km_hoja: NaN, control: "", tipo: "", parada: null, cierre: null, gps: true });
+  pintarPuntosCarga();
+  const li = $("c-puntos").lastElementChild; if (li) { li.scrollIntoView({ block: "center" }); li.querySelector(".km").focus(); }
+};
+$("c-gpx").onchange = async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = "";
+  if (f) cargarGPX(await f.text(), f.name);
+};
+$("c-hoja").onchange = async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  if (!C) { $("c-hoja-info").innerHTML = `<span class="mal">Elige primero el track.</span>`; return; }
+  try {
+    const pts = await VenBPlan.leerHoja(f);
+    const avisos = VenBPlan.ajustarKm(C.T, pts);
+    pts.forEach(p => { p.km = +p.km.toFixed(2); });
+    C.puntos = pts; C.hoja = f.name; C.avisos = avisos;
+    const nc = pts.filter(p => p.control).length;
+    $("c-hoja-info").innerHTML = `<b>${esc(f.name)}</b>: ${pts.length} puntos${nc ? `, ${nc} controles` : ""}.` + avisos.map(a => `<br><span class="suave">${esc(a)}</span>`).join("");
+    $("c-quitar-hoja").hidden = false;
+    if (pts.some(p => p.cierre) && $("c-modalidad").value === "libre") $("c-hoja-info").innerHTML += `<br><span class="suave">La hoja trae horas de cierre: se usan en la ruta libre.</span>`;
+    pintarPuntosCarga(); resumenCarga();
+  } catch (err) { $("c-hoja-info").innerHTML = `<span class="mal">No se ha podido leer la hoja: ${esc(err.message || err)}.</span>`; }
+};
+$("c-quitar-hoja").onclick = () => {
+  if (!C) return;
+  C.puntos = VenBPlan.puntosDeWaypoints(C.T); C.hoja = null; C.avisos = [];
+  $("c-hoja-info").innerHTML = ""; $("c-quitar-hoja").hidden = true; pintarPuntosCarga(); resumenCarga();
+};
+// resumen: tiempo en movimiento, paradas, llegada y avisos; habilita «Crear la ruta»
+function resumenCarga() {
+  if (!C) return null;
+  const el = $("c-resumen");
+  try {
+    const P = leerDatos(), r = VenBPlan.construir(C.T, P), D = r.D;
+    const fin = (r.mov + r.paradas) * 60;
+    let h = `<b>${kmTxt(D.total_km)} km · +${mTxt(D.total_asc)} m · ${D.puntos.length} puntos</b><br>`
+      + `Tiempo previsto: <b>${durHM(fin)}</b> (${durHM(r.mov * 60)} en movimiento a ${kmTxt(D.total_km / r.mov)} km/h${r.paradas ? ` + ${durHM(r.paradas * 60)} de paradas` : ""})`;
+    if (P.salida) h += `<br>Llegada prevista: <b>${fechaTxt(new Date(new Date(P.salida).getTime() + fin * 60e3))}</b>`;
+    if (P.modalidad === "brm") h += `<br>Tiempo límite del BRM ${P.distancia}: ${durHM(VenBPlan.limiteOficial(P.distancia) * 60)}`;
+    const descartados = C.puntos.length - P.puntos.length;
+    if (descartados) r.avisos.push(`${descartados === 1 ? "Un punto sin" : descartados + " puntos sin"} km o sin nombre: no se incluye${descartados === 1 ? "" : "n"}.`);
+    h += r.avisos.filter(a => !/ajustad|proporci/.test(a)).map(a => `<br><span class="mal">${esc(a)}</span>`).join("");
+    avisar(el, h, "bien"); $("c-crear").disabled = false;
+    return r;
+  } catch (e) { avisar(el, esc(e.message || e), "mal"); $("c-crear").disabled = true; return null; }
+}
+$("c-crear").onclick = () => {
+  const r = resumenCarga();
+  if (!r) return;
+  const D = r.D, id = C.editId || "m-" + slug(D.nombre) + "-" + hash(D.nombre + "|" + Date.now());
+  const clave = new URL("movil/" + id + ".json", location.href).href;
+  if (history.state && history.state.carga) history.back();
+  cerrarCarga();
+  proponerGuardar({ id, D, clave });
+};
+
+// ---------- exportar cualquier ruta: GPX con waypoints y el archivo de la ruta (.venb.json); editar las creadas aquí
+async function entregar(nombre, texto, tipo) {
+  const f = new File([texto], nombre, { type: tipo });
+  if (navigator.canShare && navigator.canShare({ files: [f] })) {
+    try { await navigator.share({ files: [f], title: nombre }); return; } catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = nombre;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+$("bajar-gpx").onclick = () => { if (!D) return; const g = VenBPlan.gpxConWaypoints(D); entregar(g.nombre, g.texto, "application/gpx+xml"); };
+$("compartir-ruta").onclick = () => {
+  if (!D) return;
+  const copia = Object.assign({}, D), rm = meta().rutas[rutaId];
+  if (rm && rm.salida) copia.salida = aLocal(new Date(rm.salida)) + ":00";      // con la hora de salida elegida aquí
+  entregar(slug(D.nombre) + ".venb.json", JSON.stringify(copia), "application/json");
+};
+$("editar-ruta").onclick = () => { if (!D || !D.movil) return; const d = D, id = rutaId; cerrarHoja(); setTimeout(() => { cerrarRuta(); abrirCarga(d, id); }, 50); };
+// contador anónimo (4.10): una instalación la primera vez y una apertura cada vez; sin datos del móvil, sin respuesta visible
+(function () {
+  if (!navigator.onLine || location.protocol !== "https:") return;
+  const url = RUTAS_URL + "contador/contador.php?e=";
+  const enviar = e => { try { fetch(url + e, { method: "POST", cache: "no-store", keepalive: true, credentials: "omit" }).catch(() => {}); } catch (x) {} };
+  try { if (!localStorage.getItem("venb-instalada")) { localStorage.setItem("venb-instalada", "1"); enviar("instalacion"); } } catch (x) {}
+  enviar("apertura");
 })();
 window.VENB_OK = true;      // index.html avisa si no se llega aquí
 
@@ -1014,7 +1388,11 @@ window.VENB_OK = true;      // index.html avisa si no se llega aquí
   } else if (q.get("compartido") && SEGURA) {
     try {
       const c = await caches.open("venb-compartido"), r = await c.match("compartido.json");
-      if (r) { const t = await r.text(); await c.delete("compartido.json"); desdeTexto(t, "El archivo compartido"); }
+      if (r) {
+        const t = await r.text(), nombre = decodeURIComponent(r.headers.get("X-Nombre") || "") || "El archivo compartido";
+        await c.delete("compartido.json");
+        if (/^\s*</.test(t)) { abrirCarga(); cargarGPX(t, nombre); } else desdeTexto(t, nombre);
+      }
     } catch (e) {}
   } else if (url) {
     let u = null;

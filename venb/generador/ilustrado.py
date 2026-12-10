@@ -1257,10 +1257,11 @@ def _mascara_bosque(lz):
     return lz._bosque
 
 
-def _servicios(lz, servicios, F, maximo=80):
+def _servicios(lz, servicios, F, maximo=80, escala=1.0):
     """Iconos de fuentes, bares, tiendas y gasolineras junto al track (disco de color, ver E.servicio), sin tapar
-    el track ni los rótulos; una línea fina lleva al sitio real si el icono ha tenido que apartarse."""
-    s = 22 * F ** 0.55                 # tamaño del icono (pt)
+    el track ni los rótulos; una línea fina lleva al sitio real si el icono ha tenido que apartarse.
+    escala < 1: iconos más pequeños (la ficha «versión club», 0,55)."""
+    s = 22 * F ** 0.55 * escala        # tamaño del icono (pt)
     lado = s * PT * 1.25               # diámetro en píxeles
     puestos = 0
     for sv in servicios or []:
@@ -2047,7 +2048,7 @@ def _generar_estilo(proyecto, plan, osm, estilo, ficha=None):
     inicio = lugares[0]
     x0, y0 = lz.px(inicio["lon"], inicio["lat"])
     marcas = {}
-    if personal:      # los números van primero: el rótulo se coloca a su lado
+    if personal and not ficha:      # los números van primero (en la ficha no: pone sus propios iconos, pequeños)
         for l in lugares:
             if l["control"]:
                 x, y = lz.px(l["lon"], l["lat"])
@@ -2101,7 +2102,7 @@ def _generar_estilo(proyecto, plan, osm, estilo, ficha=None):
         _aldeas(lz, osm.get("aldeas", []), lugares, cfg.get("aldeas_max", 20), F, rng)
     servicios = osm.get("servicios", []) if cfg.get("servicios", True) and not tronos else []
     if servicios:
-        _servicios(lz, servicios, F, cfg.get("servicios_max", 80))
+        _servicios(lz, servicios, F, cfg.get("servicios_max", 80), 0.55 if ficha else 1.0)
     if personal and cfg.get("puentes", True):
         _puentes(lz, TX, TY, cauces, F, cfg.get("grosor_track", 5) * F ** 0.5 * PT)
     if cfg.get("arboles", True):

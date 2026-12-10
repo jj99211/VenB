@@ -1,0 +1,8 @@
+# VenB móvil: la carpeta de datos del contador no se sirve
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^datos/ - [F,L]
+</IfModule>
+<FilesMatch "\.json$">
+  Require all denied
+</FilesMatch>

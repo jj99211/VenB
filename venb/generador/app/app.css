@@ -116,3 +116,69 @@ dialog.tiempo { max-width:min(760px, 98vw); padding:12px; }
 .marca-perfil { width:20px; height:20px; border-radius:50%; background:#ffd400; border:3px solid #333; box-shadow:0 0 0 2px #fff; }
 @keyframes parpadeo { 50% { opacity:.25; } }
 .parpadea { animation:parpadeo 1s ease-in-out infinite; }
+
+/* 4.1: fila de botones, eventos y propuestas, carga de rutas */
+#menu { display:flex; gap:8px; margin:6px 0 4px; flex-wrap:wrap; }
+#menu .boton { flex:1 1 30%; min-width:0; padding:10px 6px; font-size:15px; line-height:1.15; text-align:center; }
+ul.rutas li.propuesta { align-items:stretch; }
+ul.rutas li.propuesta .fecha { display:block; font-weight:650; font-size:15px; color:var(--acento); }
+ul.rutas li.propuesta .acciones-fila { display:flex; gap:8px; margin-top:6px; }
+ul.rutas li.propuesta .acciones-fila .boton { padding:7px 12px; font-size:15px; }
+ul.rutas li.propuesta video { width:112px; height:112px; flex:none; object-fit:cover; border-radius:8px; background:#000; align-self:center; }
+section#pantalla-carga { padding:8px 16px 40px; max-width:760px; margin:0 auto; }
+.paso { background:#fff; border:1px solid var(--linea); border-radius:12px; padding:4px 14px 10px; margin:10px 0; }
+.paso h3 { font-size:18px; margin:10px 0 6px; } .paso h3 small { font-weight:400; color:var(--gris); }
+.campo { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; margin:4px 10px 4px 0; font-size:16px; }
+.campo input[type=text] { width:min(26em, 70vw); }
+.campo input, .campo select, .puntos-carga input, .puntos-carga select { font:inherit; font-size:16px; padding:6px; border:1px solid #bbb; border-radius:6px; }
+.campo input[type=number] { width:5.5em; }
+#c-datos .fecha-salida select { font-size:16px; padding:4px 2px; }
+#c-barra { width:100%; height:14px; }
+ol.puntos-carga { list-style:none; padding:0; margin:0; }
+ol.puntos-carga li { border-top:1px solid var(--linea); padding:8px 0; }
+.puntos-carga .fila-a { display:flex; gap:6px; align-items:center; }
+.puntos-carga .fila-a label { display:flex; align-items:center; gap:4px; font-size:14px; color:var(--gris); }
+.puntos-carga .km { width:5em; }
+.puntos-carga .nombre { flex:1; min-width:0; }
+.puntos-carga .quitar { flex:none; width:38px; height:38px; border:1px solid #ccc; border-radius:50%; background:#fff; color:var(--gris); font-size:18px; }
+.puntos-carga .fila-b { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:6px; font-size:15px; }
+.puntos-carga .fila-b label { display:flex; align-items:center; gap:4px; }
+.puntos-carga .parada { width:4.2em; }
+.puntos-carga .ctrl input { width:22px; height:22px; margin:0; }
+.botones-ruta { display:flex; flex-wrap:wrap; gap:8px; }
+.botones-ruta .boton { padding:8px 12px; font-size:15px; }
+#c-mapa { height:300px; border-radius:10px; border:1px solid var(--linea); margin:6px 0 4px; }
+ol.puntos-carga li.nuevo { background:#fff8d6; }
+
+/* 4.10: flechas de sentido y del viento, tabla del tiempo plegada, cielos del resumen */
+.flecha-sentido, .flecha-viento { background:none; border:0; }
+.tiempo-cielos { font-size:22px; letter-spacing:2px; margin-right:6px; }
+.tiempo-detalle summary { cursor:pointer; font-weight:600; margin:6px 0; color:var(--acento); }
+#ruta-info { margin-top:8px; }
+
+/* 4.10: documentos imprimibles (PDF del tiempo e infografía): solo se ven al imprimir */
+#imprimir { display:none; }
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body.imprimiendo > *:not(#imprimir) { display:none !important; }
+  body.imprimiendo { background:#fff; color:#111; overflow:visible; height:auto; }
+  body.imprimiendo #imprimir { display:block; font: 11px/1.35 system-ui, sans-serif; }
+  #imprimir h1 { font-size:22px; margin:0 0 2px; }
+  #imprimir .sub { color:#555; margin:0 0 6px; font-size:13px; }
+  #imprimir .res { margin:4px 0 8px; font-size:12px; }
+  #imprimir .g { break-inside:avoid; margin:4px 0 6px; }
+  #imprimir .gt { color:#555; font-size:11px; margin-bottom:1px; }
+  #imprimir svg .ej { font-size:10px; fill:#666; }
+  #imprimir svg .hm { font-size:10px; font-weight:700; fill:#222; paint-order:stroke; stroke:#fff; stroke-width:3px; }
+  #imprimir svg .pn { font-size:10px; fill:#222; }
+  #imprimir .ley { font-size:10.5px; color:#444; margin:2px 0 6px; }
+  #imprimir .pie { font-size:9px; color:#777; margin-top:8px; }
+  #imprimir .cifras { display:flex; flex-wrap:wrap; gap:6px 18px; margin:8px 0; }
+  #imprimir .cifras div { display:flex; flex-direction:column; font-size:10px; color:#555; }
+  #imprimir .cifras b { font-size:16px; color:#111; }
+  #imprimir table { border-collapse:collapse; width:100%; font-size:10.5px; margin-top:6px; }
+  #imprimir th, #imprimir td { border-bottom:1px solid #ddd; padding:2px 4px; text-align:right; }
+  #imprimir th:first-child, #imprimir td:first-child { text-align:left; }
+  #imprimir tr { break-inside:avoid; }
+  #imprimir tr.ctrl td { font-weight:700; }
+}

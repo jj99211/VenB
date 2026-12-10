@@ -31,11 +31,11 @@ SALIDAS = {'tabla': 'Tabla de tiempos (Excel)', 'infografia': 'Infografía - Pla
            'tiempo': 'Tiempo previsto (A4, mapa de viento)',
            'alballut': 'Mapa ilustrado (estilo Al-Ballut)', 'personal': 'Mapa personal', 'tronos': 'Mapa «Juego de Tronos»',
            'web': 'Página interactiva', 'webzip': 'Ruta para una web (ZIP)', 'movil': 'Llevar en el móvil (archivo y QR)',
-           'video': 'Vídeo de la ruta (track animado)'}
+           'video': 'Track y perfil animado (vídeo)'}
 # grupos de la casilla Generar (4.02); los perfiles de puertos tienen su propio análisis: en Generar, un acceso visible
 GRUPOS_SALIDAS = [('Mapas básicos', ['tabla', 'infografia', 'tiempo']),          # + botón «Analizar puertos de la ruta»
-                  ('Mapas ilustrados', ['ficha', 'alballut', 'personal', 'tronos', 'video']),
-                  ('Web y móvil', ['web', 'webzip', 'movil'])]
+                  ('Mapas ilustrados', ['ficha', 'alballut', 'personal', 'tronos']),
+                  ('Web y móvil', ['web', 'webzip', 'movil'])]       # + «Track y perfil animado» (vídeo), aparte con sus opciones
 NECESITAN_WEB = ('webzip', 'movil')     # salen de la página interactiva
 MODALIDADES = {'brevet': 'Brevet (BRM)', 'sr': 'Super Randonnée', 'sb': 'Super Brevet (1.200 km o más)', 'libre': 'Recorrido libre'}
 DISTANCIAS_BREVET = [200, 300, 400, 600, 1000]
@@ -688,6 +688,9 @@ def exportar_web(pid, ficha=True):
         for f, _ in MAPAS_WEB:
             if f.endswith('.pdf') and os.path.isfile(os.path.join(d, 'salida', f)):
                 z.write(os.path.join(d, 'salida', f), f'{carpeta}/{f}')
+        # 4.1: el vídeo de la ruta en MP4 (el que se ve en Android y iPhone), para las listas de eventos y propuestas
+        if os.path.isfile(os.path.join(d, 'salida', 'video_ruta.mp4')):
+            z.write(os.path.join(d, 'salida', 'video_ruta.mp4'), f'{carpeta}/video_ruta.mp4')
         z.writestr(f'{carpeta}/cabecera.html', cabecera_web(pid))
         z.write(os.path.join(os.path.dirname(__file__), 'generador', SCRIPT_INSERTAR), SCRIPT_INSERTAR)
     return ruta
