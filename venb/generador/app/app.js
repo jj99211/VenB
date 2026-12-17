@@ -72,6 +72,7 @@ $("nueva-version").onclick = () => location.reload();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 $("dir-app").textContent = DIR_APP;
 $("version-app").textContent = (typeof VERSION_APP === "string" ? VERSION_APP.split("-")[0] : "");
+$("version-cab").textContent = $("version-app").textContent;
 $("version-pie").textContent = $("version-app").textContent ? "versión " + $("version-app").textContent : "";
 if (!ANDROID) $("anadir-android").hidden = true;
 

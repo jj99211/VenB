@@ -2,6 +2,10 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.16
+
+- **VenB móvil:** el número de versión sale en la cabecera, junto al nombre.
+
 ## 4.15
 
 - **Todas tus rutas en el mapa de VenB móvil:** con una ruta abierta, las demás de Mis rutas salen también en el mapa, en morado y más finas; al tocar una, su nombre y **Abrir**. Con hora de salida y previsión consultada, llevan sus rótulos de hora y tiempo. **🗺 Ver todas en el mapa** las enseña juntas, sin abrir ninguna.
