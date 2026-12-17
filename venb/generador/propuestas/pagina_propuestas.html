@@ -1,5 +1,6 @@
 <!-- VenB 4.10: eventos y propuestas de vivirenbici.es. Bloque para un módulo de código (Divi) o «HTML personalizado» (WordPress).
-     Lee /uploads/rutas/propuestas/listado.php: cada carpeta subida allí sale sola, sin tocar esta página.
+     Lee /uploads/rutas/propuestas/listado.php: cada carpeta subida allí sale sola, sin tocar esta página. Añade a las
+     propuestas las rutas de /uploads/rutas/rutas.json (las de «Ruta para una web» publicadas en /uploads/rutas/, 4.12).
      VenB © José A. Jiménez (https://www.vivirenbici.es). Licencia CC BY-NC-SA 4.0. -->
 <div id="venb-propuestas" class="venb-propuestas"><p>Cargando las rutas…</p></div>
 <style>
@@ -26,7 +27,7 @@
 </style>
 <script>
 (function () {
-  var BASE = "/uploads/rutas/propuestas/", caja = document.getElementById("venb-propuestas");
+  var BASE = "/uploads/rutas/propuestas/", RUTAS = "/uploads/rutas/", caja = document.getElementById("venb-propuestas");
   var esc = function (t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var num = function (n, d) { return (+n || 0).toLocaleString("es", { minimumFractionDigits: d, maximumFractionDigits: d }); };
   var z = function (n) { return String(n).padStart(2, "0"); };
@@ -34,7 +35,7 @@
   function tabla(lista, conFecha) {
     var h = "<table><thead><tr><th>Ruta</th>" + (conFecha ? "<th>Salida</th>" : "") + "<th class=\"num\">Distancia</th><th class=\"num\">Desnivel</th><th>Descargas</th><th></th></tr></thead><tbody>";
     lista.forEach(function (r) {
-      var b = BASE + encodeURIComponent(r.carpeta) + "/";
+      var b = r.base || BASE + encodeURIComponent(r.carpeta) + "/";
       h += "<tr><td class=\"ruta\"><b>" + esc(r.nombre) + "</b>" + (r.subtitulo || r.promotor ? "<small>" + esc([r.subtitulo, r.promotor].filter(Boolean).join(" · ")) + "</small>" : "") + "</td>"
         + (conFecha ? "<td class=\"num\">📅 " + fecha(r.salida) + "</td>" : "")
         + "<td class=\"num\">" + num(r.km, 1) + " km</td><td class=\"num\">+" + num(r.desnivel, 0) + " m</td><td class=\"enlaces\">"
@@ -45,12 +46,28 @@
     });
     return h + "</tbody></table>";
   }
-  fetch(BASE + "listado.php", { cache: "no-cache" }).then(function (r) { return r.json(); }).then(function (lista) {
-    var ayer = Date.now() - 864e5;
-    var eventos = lista.filter(function (r) { return r.salida && new Date(r.salida) >= ayer; });
-    var propuestas = lista.filter(function (r) { return !r.salida; });
-    var h = "<h3>Eventos</h3>" + (eventos.length ? tabla(eventos, true) : "<p class=\"vacio\">Ahora no hay eventos con fecha.</p>");
-    if (propuestas.length) h += "<h3>Propuestas</h3>" + tabla(propuestas, false);
+  // las rutas de /uploads/rutas/rutas.json, como propuestas (su GPX y su PDF, de cada ruta.json); si falta, ninguna
+  function recomendadas() {
+    return fetch(RUTAS + "rutas.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : []; }).then(function (l) {
+      return Promise.all((Array.isArray(l) ? l : []).map(function (x) {
+        var b = RUTAS + encodeURIComponent(x.carpeta) + "/";
+        return fetch(b + "ruta.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }).then(function (D) {
+          return { carpeta: x.carpeta, base: b, nombre: x.nombre, subtitulo: D.subtitulo || "", promotor: D.promotor && D.promotor.nombre || "",
+                   km: x.km, desnivel: x.desnivel, pagina: true, gpx: x.carpeta + ".gpx", pdf: D.infografia || null, video: null };
+        });
+      }));
+    }).then(function (l) { return l.sort(function (a, c) { return a.nombre.localeCompare(c.nombre, "es", { numeric: true }); }); }).catch(function () { return []; });
+  }
+  Promise.all([fetch(BASE + "listado.php", { cache: "no-cache" }).then(function (r) { return r.json(); }), recomendadas()]).then(function (dos) {
+    // 4.15: próximos eventos (salida futura o hace menos de 24 h, el más cercano primero), eventos pasados (el más
+    // reciente primero) y rutas genéricas propuestas (sin fecha)
+    var lista = Array.isArray(dos[0]) ? dos[0] : [], ayer = Date.now() - 864e5;
+    var proximos = lista.filter(function (r) { return r.salida && new Date(r.salida) >= ayer; });
+    var pasados = lista.filter(function (r) { return r.salida && new Date(r.salida) < ayer; }).reverse();
+    var propuestas = lista.filter(function (r) { return !r.salida; }).concat(dos[1]);
+    var h = "<h3>Próximos eventos</h3>" + (proximos.length ? tabla(proximos, true) : "<p class=\"vacio\">Ahora no hay eventos próximos.</p>");
+    if (pasados.length) h += "<h3>Eventos pasados</h3>" + tabla(pasados, true);
+    if (propuestas.length) h += "<h3>Rutas genéricas propuestas</h3>" + tabla(propuestas, false);
     caja.innerHTML = h;
   }).catch(function () { caja.innerHTML = "<p class=\"vacio\">No se ha podido cargar la lista de rutas.</p>"; });
 })();

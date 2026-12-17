@@ -122,6 +122,7 @@ dialog.tiempo { max-width:min(760px, 98vw); padding:12px; }
 #menu .boton { flex:1 1 30%; min-width:0; padding:10px 6px; font-size:15px; line-height:1.15; text-align:center; }
 ul.rutas li.propuesta { align-items:stretch; }
 ul.rutas li.propuesta .fecha { display:block; font-weight:650; font-size:15px; color:var(--acento); }
+ul.rutas li.propuesta.pasada .fecha { color:var(--suave, #777); }
 ul.rutas li.propuesta .acciones-fila { display:flex; gap:8px; margin-top:6px; }
 ul.rutas li.propuesta .acciones-fila .boton { padding:7px 12px; font-size:15px; }
 ul.rutas li.propuesta video { width:112px; height:112px; flex:none; object-fit:cover; border-radius:8px; background:#000; align-self:center; }
@@ -155,6 +156,11 @@ ol.puntos-carga li.nuevo { background:#fff8d6; }
 .tiempo-cielos { font-size:22px; letter-spacing:2px; margin-right:6px; }
 .tiempo-detalle summary { cursor:pointer; font-weight:600; margin:6px 0; color:var(--acento); }
 #ruta-info { margin-top:8px; }
+.nombres-garmin { margin:8px 0; }
+.nombre-garmin { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin:4px 0; font-size:14px; }
+.nombre-garmin span { flex:1 1 100%; color:var(--suave, #666); }
+.nombre-garmin input { flex:1 1 auto; font-size:16px; padding:4px 6px; }
+.ico-firme { vertical-align:middle; margin-right:6px; }
 
 /* 4.10: documentos imprimibles (PDF del tiempo e infografía): solo se ven al imprimir */
 #imprimir { display:none; }
@@ -182,3 +188,18 @@ ol.puntos-carga li.nuevo { background:#fff8d6; }
   #imprimir tr { break-inside:avoid; }
   #imprimir tr.ctrl td { font-weight:700; }
 }
+/* hoja del plan (4.15): los próximos controles */
+#hoja .proximos { margin-top:4px; }
+#hoja .proximo { border-top:1px solid var(--linea); padding:8px 2px; }
+#hoja .p-titulo { font-size:18px; line-height:1.2; padding-right:44px; }
+#hoja .p-datos { display:flex; flex-wrap:wrap; gap:2px 14px; margin-top:3px; font-size:16px; color:var(--tinta); }
+#hoja .p-hora { margin-left:auto; font-weight:700; font-size:18px; }
+#hoja .p-cierre { font-size:15px; color:var(--gris); margin-top:2px; }
+#hoja .p-cierre.mal { color:var(--mal); font-weight:650; }
+/* las demás rutas guardadas en el mapa (4.15) */
+#pantalla-ruta.todas #perfil-caja, #pantalla-ruta.todas #donde, #pantalla-ruta.todas #plan, #pantalla-ruta.todas #hoja { display:none; }
+.rotulo-tiempo.otra { border:2px solid #5b3fd1; }
+.ventana-otra .boton { margin-top:8px; }
+/* instalar en el iPhone (4.15) */
+.icono-muestra { width:28px; height:28px; border-radius:6px; vertical-align:middle; }
+.tecla { display:inline-block; border:1px solid #bbb; border-radius:5px; padding:0 5px; font-size:15px; background:#f3f4f6; }

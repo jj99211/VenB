@@ -35,24 +35,24 @@
   {% for p in puertos %}
   <article class="puerto-tramo" data-id="{{ p.id }}">
     <div class="puerto-cabecera">
-      <label class="casilla"><input type="checkbox" class="p-incluir" {% if p.incluir %}checked{% endif %}> Generar</label>
+      <label class="casilla"><input autocomplete="off" type="checkbox" class="p-incluir" {% if p.incluir %}checked{% endif %}> Generar</label>
       <span class="categoria cat-{{ p.cat or 'no' }}">{% if p.cat == 'E' %}Especial{% elif p.cat %}{{ p.cat }}.ª{% else %}Sin cat.{% endif %}</span>
-      <input type="text" class="p-nombre" value="{{ p.nombre }}" aria-label="Nombre del puerto" maxlength="80">
+      <input autocomplete="off" type="text" class="p-nombre" value="{{ p.nombre }}" aria-label="Nombre del puerto" maxlength="80">
     </div>
     <p class="cifras-puerto"><b>{{ p.longitud|n(1) }} km</b> al <b>{{ p.pendiente_media|n(1) }} %</b> · {{ p.alt_pie|n }} → {{ p.alt_cima|n }} m (+{{ p.desnivel|n }} m de subida acumulada{% if p.desnivel_neto is defined and p.desnivel_neto != p.desnivel %}, {{ p.desnivel_neto|n }} netos{% endif %}) · máxima {{ p.pendiente_max_km|n(1) }} % (1 km) y {{ p.pendiente_max_100|n(1) }} % (100 m) · <b>coeficiente {{ p.coef }}</b> ({{ p.coef_100 }}*){% if p.categoria %} · {{ p.categoria }}{% endif %}</p>
     <div class="linea-campos">
-      <label>Subtítulo<input type="text" class="p-subtitulo" value="{{ p.subtitulo }}" maxlength="120" placeholder="Desde…"></label>
-      <label>Pie (km del track)<span class="con-mapa"><input type="number" class="p-km0" value="{{ p.km0 }}" step="0.05" min="0"><button type="button" class="discreto ed-mapa" data-campo="km0" title="Elegir el pie en el mapa" aria-label="Elegir el pie en el mapa">📍</button></span></label>
-      <label>Cima (km del track)<span class="con-mapa"><input type="number" class="p-km1" value="{{ p.km1 }}" step="0.05" min="0"><button type="button" class="discreto ed-mapa" data-campo="km1" title="Elegir la cima en el mapa" aria-label="Elegir la cima en el mapa">📍</button></span></label>
+      <label>Subtítulo<input autocomplete="off" type="text" class="p-subtitulo" value="{{ p.subtitulo }}" maxlength="120" placeholder="Desde…"></label>
+      <label>Pie (km del track)<span class="con-mapa"><input autocomplete="off" type="number" class="p-km0" value="{{ p.km0 }}" step="0.05" min="0"><button type="button" class="discreto ed-mapa" data-campo="km0" title="Elegir el pie en el mapa" aria-label="Elegir el pie en el mapa">📍</button></span></label>
+      <label>Cima (km del track)<span class="con-mapa"><input autocomplete="off" type="number" class="p-km1" value="{{ p.km1 }}" step="0.05" min="0"><button type="button" class="discreto ed-mapa" data-campo="km1" title="Elegir la cima en el mapa" aria-label="Elegir la cima en el mapa">📍</button></span></label>
     </div>
     <details class="ver puntos-puerto"{% if p.incluir %} open{% endif %}><summary>Puntos de paso ({{ p.puntos|length }})</summary>
       <div class="tabla"><table class="tabla-puntos">
         <thead><tr><th>N.º</th><th>Nombre</th><th class="num">km del track</th><th>Tipo</th><th class="num">Altitud</th><th></th></tr></thead>
         <tbody>{% for x in p.puntos %}<tr>
           <td class="num">{{ loop.index }}</td>
-          <td><input type="text" class="w-nombre" value="{{ x.nombre }}" maxlength="60" aria-label="Nombre del punto"></td>
-          <td class="num"><span class="con-mapa"><input type="number" class="w-km" value="{{ x.km }}" step="0.05" aria-label="km"><button type="button" class="discreto ed-mapa" title="Elegir el punto en el mapa" aria-label="Elegir {{ x.nombre }} en el mapa">📍</button></span></td>
-          <td><select class="w-tipo" aria-label="Tipo">{% for k, v in tipos.items() %}<option value="{{ k }}"{% if k == x.tipo %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></td>
+          <td><input autocomplete="off" type="text" class="w-nombre" value="{{ x.nombre }}" maxlength="60" aria-label="Nombre del punto"></td>
+          <td class="num"><span class="con-mapa"><input autocomplete="off" type="number" class="w-km" value="{{ x.km }}" step="0.05" aria-label="km"><button type="button" class="discreto ed-mapa" title="Elegir el punto en el mapa" aria-label="Elegir {{ x.nombre }} en el mapa">📍</button></span></td>
+          <td><select autocomplete="off" class="w-tipo" aria-label="Tipo">{% for k, v in tipos.items() %}<option value="{{ k }}"{% if k == x.tipo %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></td>
           <td class="num">{{ x.alt|n }} m</td>
           <td><button type="button" class="discreto w-quitar">Quitar</button></td>
         </tr>{% endfor %}</tbody>
@@ -66,7 +66,7 @@
   <p><button type="button" id="guardar" class="boton-principal">Guardar cambios y recalcular</button> <span id="guardar-estado" class="suave" role="status"></span></p>
   <details class="ver"><summary>Añadir un tramo a mano</summary>
     <p class="suave">Una subida que no ha salido en la lista (por ejemplo, con coeficiente menor de 15) o solo una parte de un puerto. Mira los km en el perfil de arriba.</p>
-    <div class="linea-campos"><label>Pie (km)<input type="number" id="nuevo-km0" step="0.05" min="0"></label><label>Cima (km)<input type="number" id="nuevo-km1" step="0.05" min="0"></label>
+    <div class="linea-campos"><label>Pie (km)<input autocomplete="off" type="number" id="nuevo-km0" step="0.05" min="0"></label><label>Cima (km)<input autocomplete="off" type="number" id="nuevo-km1" step="0.05" min="0"></label>
       <button type="button" id="nuevo-tramo">Añadir tramo</button></div>
   </details>
   {% include '_coeficiente.html' %}

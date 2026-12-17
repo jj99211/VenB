@@ -566,13 +566,31 @@ const VenBPlan = (() => {
     if (VIAS_TIERRA.has(h)) return "tierra";
     return "?";
   }
+  // Trato a los servidores (4.15), como generador/osm.py: tras un 429, ese servidor descansa al menos 30 s; con otros
+  // fallos, una espera creciente; un veto («permanently banned», que llega con código 200) lo aparta del todo
+  const descanso = new Map(), vetados = new Set(), dormir = ms => new Promise(res => setTimeout(res, ms));
   async function overpass(q) {
-    for (let i = 0; i < 3; i++) {
+    let fallido = -1;
+    for (let i = 0; i < 4; i++) {
+      const orden = OVERPASS.map((u, j) => OVERPASS[(fallido + 1 + j) % OVERPASS.length]).filter(u => !vetados.has(u));
+      if (!orden.length) break;
+      const falta = u => Math.max(0, (descanso.get(u) || 0) - Date.now());
+      const url = orden.reduce((a, u) => Math.max(1500, falta(u)) < Math.max(1500, falta(a)) ? u : a);      // por la pausa normal no se cambia de servidor
+      if (falta(url)) await dormir(falta(url));
+      let seg = 5 * 2 ** i;
       try {
-        const r = await fetch(OVERPASS[i % OVERPASS.length], { method: "POST", body: new URLSearchParams({ data: q }) });
-        if (r.ok) return await r.json();
+        const r = await fetch(url, { method: "POST", body: new URLSearchParams({ data: q }) });
+        if (r.ok) {
+          const t = await r.text();
+          if (/permanently banned/i.test(t.slice(0, 2000))) vetados.add(url);
+          else {
+            const d = JSON.parse(t);
+            if (Array.isArray(d.elements) && !/error|timed out/i.test(d.remark || "")) { descanso.set(url, Date.now() + 1500); return d; }
+          }
+        } else if (r.status === 429) seg = Math.min(300, Math.max(30 * 2 ** i, +r.headers.get("Retry-After") || 0));
       } catch (e) {}
-      await new Promise(res => setTimeout(res, 2000 * (i + 1)));
+      descanso.set(url, Date.now() + seg * 1000); fallido = OVERPASS.indexOf(url);
+      if (i < 3) await dormir(2000 * (i + 1));
     }
     throw new Error("OpenStreetMap no responde");
   }
@@ -622,8 +640,36 @@ const VenBPlan = (() => {
     return { tramos: limpio.map(([a, b, ti]) => [+a.toFixed(3), +b.toFixed(3), ti]), km };
   }
 
+  // ---------------------------------------------------------------- nombres de 15 letras para Garmin (4.15)
+  // El mismo criterio que venb/nombre_corto.py: si se cambia uno, cambiar el otro.
+  const MAX_GARMIN = 15, VACIAS = new Set(["DE", "DEL", "LA", "LAS", "EL", "LOS", "Y", "A", "AL", "EN"]);
+  const ABREV = { PUERTO: "PTO", SANTA: "STA", SANTO: "STO", SAN: "S.", FUENTE: "FTE", CARRETERA: "CTRA", ESTACION: "EST",
+    "ESTACIÓN": "EST", GASOLINERA: "GASOL", AVITUALLAMIENTO: "AVITU", CONTROL: "CTRL", COLLADO: "COL", CASTILLO: "CAST",
+    MIRADOR: "MIR", EMBALSE: "EMB", NUESTRA: "NTRA", "SEÑORA": "SRA", ERMITA: "ERM", CAMINO: "CNO", AVENIDA: "AVDA",
+    PLAZA: "PZA", GENERAL: "GRAL", HOSTAL: "HTAL", RESTAURANTE: "REST", CRUCE: "CRUCE", PUEBLA: "PBLA", VILLANUEVA: "VVA",
+    INFORMACION: "INFO", "INFORMACIÓN": "INFO" };
+  function nombreCorto(texto, maximo = MAX_GARMIN) {
+    texto = String(texto || "").trim().replace(/\s+/g, " ");
+    if (texto.length <= maximo) return texto;
+    const m = texto.match(/^([A-Za-z]{1,3}\d+_)(.*)$/), pre = m ? m[1] : "", cabe = maximo - pre.length;
+    let pal = (m ? m[2] : texto).split(" ");
+    const largo = () => pal.join(" ").length, caso = (o, n) => o === o.toUpperCase() ? n : n[0] + n.slice(1).toLowerCase();
+    if (largo() > cabe) { const q = pal.filter((w, i) => i === 0 || !VACIAS.has(w.toUpperCase())); if (q.length) pal = q; }
+    for (let i = 0; i < pal.length && largo() > cabe; i++) { const a = ABREV[pal[i].toUpperCase()]; if (a) pal[i] = caso(pal[i], a); }
+    while (largo() > cabe) {
+      let i = -1;
+      pal.forEach((w, j) => { if (w.length > 4 && !w.endsWith(".") && (i < 0 || w.length > pal[i].length)) i = j; });
+      if (i < 0) break;
+      pal[i] = pal[i].slice(0, Math.max(3, pal[i].length - (largo() - cabe) - 1)) + ".";
+    }
+    return (pre + pal.join(" ")).slice(0, maximo).trimEnd();
+  }
+  // nombres de los waypoints tal como van en el GPX (para elegir los cortos antes de enviarlo a Garmin)
+  function nombresWaypoints(D) { return D.puntos.map(p => (p.control ? p.control + "_" : "") + mayus(p.nombre)); }
+
   // ---------------------------------------------------------------- GPX con waypoints (cualquier ruta de VenB)
-  function gpxConWaypoints(D) {
+  // nombres (4.15, opcional): {nombre del GPX: nombre que se usa en su lugar}, para Garmin
+  function gpxConWaypoints(D, nombres) {
     const pts = D.puntos, n = pts.length;
     // BRM: el de la ruta creada aquí o, en las de VenB, el que corresponde al cierre del final (su tiempo límite)
     const P = D.movil && D.movil.P, fin = pts[n - 1].cierre_h;
@@ -634,7 +680,8 @@ const VenBPlan = (() => {
     const kmT = D.track.map(t => t[3]), eleT = D.track.map(t => t[2]);
     const wpts = pts.map((p, i) => {
       const tipo = i === 0 ? "SEGMENT START" : i === n - 1 ? "SEGMENT END" : p.control ? "CHECKPOINT" : "GENERIC";
-      const texto = (p.control ? p.control + "_" : "") + mayus(p.nombre);
+      let texto = (p.control ? p.control + "_" : "") + mayus(p.nombre);
+      if (nombres && nombres[texto]) texto = nombres[texto];
       return `  <wpt lat="${(+p.lat).toFixed(6)}" lon="${(+p.lon).toFixed(6)}"><ele>${(+(p.alt ?? 0)).toFixed(1)}</ele><name>${xmlEsc(texto)}</name><type>${tipo}</type></wpt>`;
     });
     const trk = D.trazo.map(t => `      <trkpt lat="${t[0].toFixed(6)}" lon="${t[1].toFixed(6)}"><ele>${interp(kmT, eleT, t[2]).toFixed(1)}</ele></trkpt>`);
@@ -642,6 +689,6 @@ const VenBPlan = (() => {
     return { nombre, texto: `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="VenB" xmlns="http://www.topografix.com/GPX/1/1">\n  <metadata><name>${titulo}</name></metadata>\n${wpts.join("\n")}\n  <trk><name>${titulo}</name>\n    <trkseg>\n${trk.join("\n")}\n    </trkseg>\n  </trk>\n</gpx>\n` };
   }
 
-  return { prepararTrack, firme, leerHoja, puntosDeWaypoints, ajustarKm, construir, trackDe, gpxConWaypoints, distanciaNominal, limiteOficial,
+  return { prepararTrack, firme, leerHoja, puntosDeWaypoints, ajustarKm, construir, trackDe, gpxConWaypoints, nombreCorto, nombresWaypoints, MAX_GARMIN, distanciaNominal, limiteOficial,
     kmCercano, enKm, altEn, ascenso, espana, TIPOS, LIMITES_BRM, _test: { puntosDeFilas, filasCSV, ascenso, suavizar, simplificar, horasBRM } };
 })();

@@ -49,6 +49,34 @@ def _hora(v):
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 
+def _encadenar(ultima, salida, hh, mm):
+    """Hora de control sin fecha, a partir de la anterior: si retrocede, es del día siguiente.
+    Algunas hojas (impreso del ACP de Randonneurs Andalucía) siguen contando pasada la medianoche:
+    «24:12», «43:08»; esas horas se cuentan desde las 0:00 del día de salida."""
+    if hh >= 24:
+        return salida.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(hours=hh, minutes=mm)
+    t = ultima.replace(hour=hh, minute=mm)
+    return t + timedelta(days=1) if t < ultima else t
+
+
+def _completar_final(puntos, meta):
+    """Final sin horas en la hoja (600 Rincón de Ademuz, 2024): si la cabecera da una distancia de BRM y la hoja
+    llega a ella, el final es control y cierra en el tiempo límite oficial (600 km, 40 h)."""
+    from .datos import LIMITES_BRM, horas_brm
+    salida, dist, fin = meta.get("salida"), meta.get("distancia"), puntos[-1] if puntos else None
+    if not (salida and dist in LIMITES_BRM and fin) or fin.cierre_hoja or fin.km_hoja < dist * 0.98:
+        return
+    if not any(p.cierre_hoja for p in puntos[:-1]):
+        return                                  # hoja sin horas de control: no se inventan
+    ap, ci = horas_brm(fin.km_hoja, dist, final=True)
+    fin.apertura_hoja = fin.apertura_hoja or salida + timedelta(hours=ap)   # la de la hoja, si la trae
+    fin.cierre_hoja = salida + timedelta(hours=ci)
+    if not fin.control:
+        n = [int(p.control[1:]) for p in puntos if re.fullmatch(r"C\d+", p.control or "")]
+        fin.control = f"C{max(n) + 1}" if n else "CF"
+    fin.extra["cierre_deducido"] = True
+
+
 def _anio(a):
     a = int(a)
     return a + 2000 if a < 100 else a
@@ -182,11 +210,8 @@ def leer_tabla(filas, texto, ruta):
         # horas sin fecha: se encadenan a partir de la salida (cambio de día si la hora retrocede)
         for clave, hm in (("apertura", abre), ("cierre", cierra)):
             if hm and salida:
-                t = ultima[clave].replace(hour=hm[0], minute=hm[1])
-                if t < ultima[clave]:
-                    t += timedelta(days=1)
-                ultima[clave] = t
-                setattr(p, f"{clave}_hoja", t)
+                ultima[clave] = _encadenar(ultima[clave], salida, *hm)
+                setattr(p, f"{clave}_hoja", ultima[clave])
         puntos.append(p)
     if not puntos:
         raise ValueError(f"{ruta}: no se han podido leer puntos de la tabla")
@@ -197,6 +222,7 @@ def leer_tabla(filas, texto, ruta):
             if p.cierre_hoja:
                 n += 1
                 p.control = f"C{n}"
+    _completar_final(puntos, meta)
     if salida and puntos[-1].cierre_hoja:
         meta["limite_horas"] = round((puntos[-1].cierre_hoja - salida).total_seconds() / 3600, 2)
     return puntos, meta
@@ -213,6 +239,9 @@ RE_CONTROL_LINEA = re.compile(r"\bC\s*0*(\d+|[A-Z](?=\s))\s*[-–]\s*", re.I)
 RE_CARRETERA = re.compile(r"^[A-Z]{1,3}-?\s?\d[\w-]*(\s*/\s*[A-Z]{1,3}-?\s?\d[\w-]*)*$")
 RE_DOS_HORAS = re.compile(r"\b(\d{1,2}:\d{2})\s+(\d{1,2}:\d{2})\b")
 RE_PUERTO = re.compile(r"^(pto\.?|puerto|alto|collado|collada|port)\b", re.I)
+# carreteras y flechas de dirección al final de un nombre: «VILLAMANRIQUE DE TAJO M326», «Cobeña (centro) ↑»
+RE_COLA = re.compile(r"(?:[\s,]+(?:[A-Z]{1,3}-?\d{1,4}[A-Z]?|[←→↑↓]+))+$")
+RE_FLECHAS = re.compile(r"[\s,]*[←→↑↓]+\s*$")
 PALABRAS_INDICACION = {"STOP", "X", "ROT", "STOP!"}
 
 
@@ -242,15 +271,15 @@ def _nombre_linea(resto):
     m = RE_CONTROL_LINEA.match(resto)
     if m:
         resto = resto[m.end():]
-    nombre = _mayusculas_iniciales(resto)
+    nombre = RE_COLA.sub("", _mayusculas_iniciales(resto))
     if len(nombre.replace(" ", "")) >= 3:
-        return _titulo(nombre), True
+        return _titulo(nombre), not RE_CARRETERA.match(nombre)      # solo una carretera («M324»): un cruce, no un pueblo
     if RE_PUERTO.match(resto):                         # puertos y altos: útiles en los mapas
         n = re.split(r"\(|\d{3,4}\s*m\b", resto)[0].strip(" ,.")
-        return n, False
+        return RE_COLA.sub("", n), False
     # indicación de ruta: se conserva corta y no se rotula
     n = re.split(r"\s[A-Z]{1,3}-[A-Z0-9]", resto)[0]
-    return n.strip(" ,.")[:40], False
+    return RE_FLECHAS.sub("", n).strip(" ,.")[:40], False
 
 
 def leer_lineas(texto, ruta):
@@ -268,7 +297,7 @@ def leer_lineas(texto, ruta):
                 break
     salida = meta.get("salida")
 
-    puntos, pendiente = [], ""
+    puntos, pendiente, km_previo = [], "", 0.0
     ultima = {"apertura": salida, "cierre": salida}
     for l in lineas:
         m = RE_LINEA.match(l)
@@ -282,8 +311,13 @@ def leer_lineas(texto, ruta):
         km = float(m.group(1).replace(",", "."))
         resto = m.group(2)
         m2 = RE_KM.match(resto)
-        if m2 and float(m2.group(1).replace(",", ".")) >= km:   # «parcial total»: manda el total
-            km, resto = float(m2.group(1).replace(",", ".")), m2.group(2)
+        if m2:
+            otro = float(m2.group(1).replace(",", "."))
+            if otro >= km:                                      # «parcial total»: manda el total
+                km, resto = otro, m2.group(2)
+            elif abs(km_previo + otro - km) < 0.15:             # «total parcial» (CC Chamartín, 2025): fuera el parcial
+                resto = m2.group(2)
+        km_previo = km
         # el nombre de un control puede ir en la línea anterior: se une si esta no empieza por un nombre
         # o si trae las horas del control
         if pendiente and not RE_CONTROL_LINEA.match(resto) and (not re.match(r"^[A-Za-zÁÉÍÓÚÑ]", resto) or RE_DOS_HORAS.search(resto)):
@@ -301,17 +335,14 @@ def leer_lineas(texto, ruta):
         horas = RE_DOS_HORAS.search(resto)
         if horas and salida:
             for clave, hm in zip(("apertura", "cierre"), horas.groups()):
-                hh, mm = map(int, hm.split(":"))
-                t = ultima[clave].replace(hour=hh, minute=mm)
-                if t < ultima[clave]:
-                    t += timedelta(days=1)
-                ultima[clave] = t
-                setattr(p, f"{clave}_hoja", t)
+                ultima[clave] = _encadenar(ultima[clave], salida, *map(int, hm.split(":")))
+                setattr(p, f"{clave}_hoja", ultima[clave])
         if puntos and abs(km - puntos[-1].km_hoja) < 1e-6 and not p.control:
             continue
         puntos.append(p)
     if len(puntos) < 3:
         raise ValueError(f"{ruta}: VenB no reconoce el formato de esta hoja de ruta")
+    _completar_final(puntos, meta)
     if salida and meta.get("limite_horas") is None and puntos[-1].cierre_hoja:
         meta["limite_horas"] = round((puntos[-1].cierre_hoja - salida).total_seconds() / 3600, 2)
     return puntos, meta

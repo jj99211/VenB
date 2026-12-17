@@ -70,7 +70,7 @@ def empaquetar(version, carpeta=PROYECTO):
         d = zipfile.ZipInfo('contador/', date_time=ahora)
         d.create_system, d.external_attr = 3, (0o40755 << 16) | 0x10
         z.writestr(d, b'')
-        for nombre in ('contador.php', '.htaccess'):
+        for nombre in ('contador.php', 'descarga.php', '.htaccess'):   # descarga.php: descargas de VenB (15/12/2026)
             i = zipfile.ZipInfo(f'contador/{nombre}', date_time=ahora)
             i.create_system, i.external_attr, i.compress_type = 3, 0o100644 << 16, zipfile.ZIP_DEFLATED
             with open(os.path.join(RAIZ, 'venb', 'generador', 'contador', nombre), 'rb') as fh:

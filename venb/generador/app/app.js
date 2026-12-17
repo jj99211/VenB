@@ -27,7 +27,9 @@ const CAPAS = {
 // sw.js guarda las últimas teselas vistas (MAX_ORTO) para cortes breves y borra las más antiguas. PNOA: solo España.
 const ORTO = { url: "https://tms-pnoa-ma.idee.es/1.0.0/pnoa-ma/{z}/{x}/{y}.jpeg", tms: true, max: 19, atrib: "Ortofoto PNOA © IGN España (CC BY 4.0)" };
 const FONDO = "venb-fondo";            // "orto" o "mapa": lo último que eligió el usuario
-const ANDROID = /Android/i.test(navigator.userAgent), IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+// iPadOS se presenta como un Mac: se reconoce por la pantalla táctil
+const ANDROID = /Android/i.test(navigator.userAgent),
+  IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 // ---------- utilidades
 function meta() { try { return JSON.parse(localStorage.getItem(META)) || { rutas: {} }; } catch (e) { return { rutas: {} }; } }
@@ -90,8 +92,54 @@ async function estadoApp() {
 // ---------- instalar
 let aviso_instalar = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); aviso_instalar = e; $("instalar").hidden = false; });
-$("instalar").onclick = async () => { if (!aviso_instalar) return; aviso_instalar.prompt(); await aviso_instalar.userChoice; aviso_instalar = null; $("instalar").hidden = true; };
-if (IOS && !navigator.standalone) $("ios").hidden = false;
+$("instalar").onclick = async () => {
+  if (!aviso_instalar) { (IOS ? comoIOS : comoOtros)(); return; }
+  const a = aviso_instalar; aviso_instalar = null; a.prompt();
+  const r = await a.userChoice; if (r && r.outcome === "accepted") $("instalar").hidden = true;
+};
+window.addEventListener("appinstalled", () => { $("instalar").hidden = true; });
+// Android y otros (4.15): el botón se ve siempre que no esté instalada; si el navegador no
+// ofrece instalarla (Vivaldi, Firefox, Samsung, dentro de WhatsApp o Gmail…), explica los pasos. Como instalar.js de HeyOdin y DragonFly.
+function comoOtros() {
+  const ua = navigator.userAgent, dir = `<span class="dir">${esc(DIR_APP)}</span>`;
+  let h;
+  if (/FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|GSA\/|Twitter|LinkedInApp|; wv\)/.test(ua))
+    h = `<p>Estás viendo la página dentro de otra aplicación, y desde ahí no se puede instalar. Pulsa el menú <span class="tecla">⋮</span> y elige <b>Abrir en Chrome</b> (o «Abrir en el navegador»); después pulsa allí <b>Instalar</b>.</p><p class="suave">O abre esta dirección en Chrome: ${dir}</p>`;
+  else if (/SamsungBrowser/.test(ua))
+    h = `<ol class="pasos"><li>Pulsa el menú <span class="tecla">≡</span> (abajo a la derecha).</li><li>Elige <b>Añadir página a</b> → <b>Pantalla de inicio</b> (o <b>Instalar</b>, si aparece).</li><li>Confirma con <b>Añadir</b>.</li></ol>`;
+  else if (/Android/.test(ua))
+    h = `<ol class="pasos"><li>Pulsa el menú <span class="tecla">⋮</span> del navegador.</li><li>Elige <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b> (y después <b>Instalar</b>, si te lo pregunta).</li><li>Confirma. En la pantalla de inicio aparecerá el icono de VenB móvil <img src="icono-180.png" alt="" class="icono-muestra">.</li></ol>`
+      + `<p class="suave">En Chrome suele bastar con pulsar <b>Instalar</b>. En otros navegadores (Vivaldi, Firefox, Opera, Brave…) la opción tiene nombres parecidos; si no la encuentras, abre esta dirección en <b>Chrome</b>: ${dir}</p>`;
+  else
+    h = `<p>En el ordenador, con <b>Chrome</b> o <b>Edge</b>: pulsa el icono de instalar de la barra de direcciones, o el menú <span class="tecla">⋮</span> → <b>Instalar VenB móvil</b>. Firefox y Safari de escritorio no instalan este tipo de aplicaciones.</p><p class="suave">VenB móvil está pensada para el móvil: abre en él esta dirección: ${dir}</p>`;
+  $("and-pasos").innerHTML = h; $("and-dlg").showModal();
+}
+if (!IOS && !matchMedia("(display-mode: standalone)").matches && !navigator.standalone) $("instalar").hidden = false;
+// iPhone y iPad (4.15): sin «Instalar» del navegador; el botón explica cómo añadirla a la pantalla de inicio según el navegador
+function pasosIOS() {
+  const ua = navigator.userAgent, ipad = !/iPhone|iPod/.test(ua);
+  const ver = +((ua.match(/OS (\d+)_/) || ua.match(/Version\/(\d+)/) || [])[1] || 0);
+  const quien = ipad ? "el iPad" : "el iPhone";
+  if (/FBAN|FBAV|Instagram|WhatsApp|Line\/|GSA\//.test(ua))
+    return `<p>Estás viendo la página dentro de otra aplicación, y desde ahí no se puede instalar. Pulsa <b>···</b> o <b>Compartir</b> y elige <b>Abrir en Safari</b>; después sigue estos pasos allí.</p>`;
+  if (/CriOS|FxiOS|EdgiOS/.test(ua))
+    return `<ol class="pasos"><li>Pulsa el botón <b>Compartir</b> <span class="tecla">⬆︎</span> (junto a la dirección, arriba a la derecha${/FxiOS/.test(ua) ? "; en Firefox, en el menú ☰" : ""}).</li>`
+      + `<li>Desliza hacia abajo y elige <b>Añadir a pantalla de inicio</b> (si no está, pulsa <b>Más</b> o <b>Editar acciones</b>).</li>`
+      + `<li>Pulsa <b>Añadir</b>. En la pantalla de inicio de ${quien} aparecerá el icono de VenB móvil.</li></ol>`
+      + `<p class="suave">Si no aparece la opción, abre esta misma dirección en <b>Safari</b>: <span class="dir">${esc(DIR_APP)}</span></p>`;
+  const nuevo = ver >= 26 || ver === 0;
+  return `<ol class="pasos">`
+    + (nuevo ? `<li>En Safari, pulsa <b>···</b> (abajo a la derecha, junto a la dirección) y después <b>Compartir</b> <span class="tecla">⬆︎</span>.</li>`
+             : `<li>En Safari, pulsa el botón <b>Compartir</b> <span class="tecla">⬆︎</span> (el cuadrado con una flecha, abajo en el centro${ipad ? "; en el iPad, arriba a la derecha" : ""}).</li>`)
+    + `<li>Desliza hacia abajo y elige <b>Añadir a pantalla de inicio</b>${nuevo ? " (si no lo ves, pulsa <b>Ver más</b>)" : ""}.</li>`
+    + (nuevo ? `<li>Deja activado <b>Abrir como app web</b>: así se abre sola, a pantalla completa y sin la barra del navegador.</li>` : "")
+    + `<li>Pulsa <b>Añadir</b>. En la pantalla de inicio de ${quien} aparecerá el icono de VenB móvil <img src="icono-180.png" alt="" class="icono-muestra">.</li></ol>`;
+}
+function comoIOS() { $("ios-pasos").innerHTML = pasosIOS(); $("ios-dlg").showModal(); }
+if (IOS && !navigator.standalone && !matchMedia("(display-mode: standalone)").matches) {
+  $("ios").hidden = false; $("ios-como").onclick = comoIOS;
+  $("instalar").hidden = false; $("instalar").onclick = comoIOS;
+}
 $("ver-acerca").onclick = e => { e.preventDefault(); $("acerca").showModal(); };
 
 // ---------- lista de rutas
@@ -126,6 +174,7 @@ async function pintarLista() {
   }
   $("sin-rutas").hidden = ids.length > 0;
   $("borrar-todo").hidden = ids.length === 0;
+  $("ver-todas-caja").hidden = ids.length === 0;
   if (navigator.storage && navigator.storage.estimate) {
     try {
       const e = await navigator.storage.estimate();
@@ -433,6 +482,18 @@ function subidaHecha(km) {
 let capaFlechas = null;
 let D = null, rutaId = null, mapa = null, capa = null, capasRuta = null, yo = null, ultimoKm = null, ultimo = null;
 let vigilancia = null, quiereSeguir = false, ultimaPos = 0, libre = false;
+function crearMapa() {
+  if (mapa) return;
+  mapa = L.map("mapa", { zoomSnap: 0.25, attributionControl: true });
+  // las demás rutas (4.15), por debajo del track de la ruta abierta y de su firme
+  mapa.createPane("otras").style.zIndex = 398;
+  capaOtras = L.layerGroup().addTo(mapa);
+  capasRuta = L.layerGroup().addTo(mapa);
+  capaTiempo = L.layerGroup().addTo(mapa);
+  mapa.on("zoomend", aclararTiempo);
+  mapa.on("dragstart", () => { libre = true; });
+}
+// apilar: true añade una entrada al historial; "cambiar" sustituye la actual (de una ruta a otra desde el mapa); false, nada
 async function abrirRuta(id, apilar = true) {
   const rm = meta().rutas[id];
   let r = null;
@@ -444,22 +505,18 @@ async function abrirRuta(id, apilar = true) {
     else { alert("Los datos de esta ruta ya no están en el móvil. Vuelve a añadirla."); pintarLista(); }
     return;
   }
-  D = await r.json(); rutaId = id; ultimo = null; libre = false; vista = null; marcaKm = null; if (marca && mapa) mapa.removeLayer(marca);
+  D = await r.json(); rutaId = id; modoTodas(false);
+  const siguiendo = quiereSeguir && ultimo ? ultimo.pos : null;      // de otra ruta con «Seguirme»: la posición vale también aquí
+  ultimo = null; libre = false; vista = null; marcaKm = null; if (marca && mapa) mapa.removeLayer(marca);
   ultimoKm = rm && rm.ultimoKm != null && Date.now() - (rm.ultimoT || 0) < 12 * 3600e3 ? rm.ultimoKm : null;
   prepararPerfil();
   $("pantalla-lista").hidden = true; $("pie").hidden = true; $("pantalla-ruta").hidden = false; $("hoja").hidden = true;
-  if (apilar) history.pushState({ ruta: id }, "", "?ruta=" + encodeURIComponent(id));
+  if (apilar) history[apilar === "cambiar" ? "replaceState" : "pushState"]({ ruta: id }, "", "?ruta=" + encodeURIComponent(id));
   ponerSalida(rm && rm.salida ? aLocal(new Date(rm.salida)) : "");
   $("seg-nombre").textContent = D.nombre;
   const logo = D.promotor && D.promotor.logo;
   $("seg-logo").hidden = !logo; if (logo) $("seg-logo").src = logo;
-  if (!mapa) {
-    mapa = L.map("mapa", { zoomSnap: 0.25, attributionControl: true });
-    capasRuta = L.layerGroup().addTo(mapa);
-    capaTiempo = L.layerGroup().addTo(mapa);
-    mapa.on("zoomend", aclararTiempo);
-    mapa.on("dragstart", () => { libre = true; });
-  }
+  crearMapa();
   if (capa) mapa.removeLayer(capa);
   const c = CAPAS[D.base] ? CAPAS[D.base] : CAPAS.topo;
   // más allá del último nivel guardado, se amplía la imagen (sin cobertura no hay otra)
@@ -482,8 +539,102 @@ async function abrirRuta(id, apilar = true) {
   });
   $("editar-ruta").hidden = !D.movil;
   pintarSeguimiento(); pintarPlan(); pintarInfoRuta(); tiempoAlAbrir();
-  setTimeout(() => { mapa.invalidateSize(); mapa.fitBounds(L.latLngBounds(trazo), { padding: [24, 24] }); dibujarPerfil(); pintarTiempo(); }, 50);
+  setTimeout(() => { if (rutaId !== id) return; mapa.invalidateSize(); mapa.fitBounds(L.latLngBounds(trazo), { padding: [24, 24] }); dibujarPerfil(); pintarTiempo(); pintarOtras(); if (siguiendo && quiereSeguir) ubicar(siguiendo); }, 50);
 }
+
+// ---------- las demás rutas guardadas en el mapa (4.15): las de «Mis rutas», todas activas. Con una ruta abierta van
+// debajo de su track, más finas y en morado; «Ver todas en el mapa» las enseña sin abrir ninguna. Al tocarlas, su nombre
+// y «Abrir». Se leen de «Mis rutas» cada vez: una ruta borrada deja de dibujarse.
+let capaOtras = null, todas = false, rotulosOtras = [], vezOtras = 0;
+const ZOOM_OTRAS = 10;                  // rótulos de hora y tiempo de las demás rutas, solo desde este zoom
+const COL_OTRA = "#5b3fd1", COL_TODAS = ["#d81b60", "#5b3fd1", "#00796b", "#e65100", "#1565c0", "#6d4c41"];
+const datosOtras = new Map();           // id → lo justo para dibujarla (no se relee la ruta entera en cada apertura)
+async function datosDeOtra(id, r) {
+  const g = datosOtras.get(id);
+  if (g && g.guardada === r.guardada) return g;
+  try {
+    const X = await (await (await caches.open(CACHE_DATOS)).match(claveDatos(id, r))).json();
+    const v = { guardada: r.guardada, base: X.base, total_km: X.total_km, trazo: X.trazo, puntos: X.puntos.map(p => ({ km: p.km })) };
+    datosOtras.set(id, v); return v;
+  } catch (e) { return null; }           // sus datos ya no están: al abrirla desde la lista se explica
+}
+function modoTodas(si) {
+  todas = si; $("pantalla-ruta").classList.toggle("todas", si);
+  vezOtras++; rotulosOtras = []; if (capaOtras) capaOtras.clearLayers();
+  if (si && mapa && capaFlechas) {
+    if (capaFlechas._venbPintar) mapa.off("zoomend moveend", capaFlechas._venbPintar);
+    capaFlechas._venbPintar = null; capaFlechas.clearLayers();
+  }
+}
+// dibuja las rutas guardadas, salvo la abierta; devuelve sus datos
+async function pintarOtras() {
+  const vez = ++vezOtras, m = meta(), ids = Object.keys(m.rutas).filter(i => i !== rutaId);
+  for (const i of datosOtras.keys()) if (!m.rutas[i]) datosOtras.delete(i);
+  const lista = (await Promise.all(ids.map(async i => ({ id: i, r: m.rutas[i], X: await datosDeOtra(i, m.rutas[i]) })))).filter(o => o.X);
+  if (vez !== vezOtras) return null;      // entre tanto se ha abierto otra ruta o se ha vuelto a la lista
+  capaOtras.clearLayers(); rotulosOtras = [];
+  lista.forEach((o, n) => {
+    const ll = o.X.trazo.map(t => [t[0], t[1]]), col = todas ? COL_TODAS[n % COL_TODAS.length] : COL_OTRA;
+    const tocar = e => { L.DomEvent.stopPropagation(e); ventanaOtra(o, e.latlng); };
+    const linea = opc => L.polyline(ll, Object.assign({ pane: "otras", interactive: false }, opc)).addTo(capaOtras);
+    linea({ color: "#fff", weight: todas ? 7 : 6, opacity: .7 });
+    linea({ color: col, weight: todas ? 4 : 3, opacity: .9 });
+    linea({ weight: 24, opacity: 0, interactive: true }).on("click", tocar);      // ancha e invisible, para acertar con el dedo
+    L.circleMarker(ll[0], { pane: "otras", radius: 6, color: col, weight: 3, fillColor: "#fff", fillOpacity: 1 }).on("click", tocar).addTo(capaOtras);
+    // rótulos: solo con hora de salida y previsión guardada
+    const prev = o.r.salida && tiempos()[o.id];
+    if (prev) kmsTiempo(o.X).forEach(km => {
+      const html = VenBTiempo.rotulo(prev, km), p = VenBTiempo.enKm(prev, km);
+      if (!html || !p) return;
+      const t = enTrazo(km, o.X), mk = L.marker([t[0], t[1]], { zIndexOffset: 300 }).on("click", e => ventanaOtra(o, e.latlng, km));
+      mk.html = `<b>${hhmm(new Date(p.t))}</b> ` + html; mk.ancho = 146 + (html.includes("💧") ? 42 : 0); mk.clase = "rotulo-tiempo otra";
+      rotulosOtras.push(mk);
+    });
+  });
+  aclararTiempo();
+  return lista;
+}
+function ventanaOtra(o, donde, km) {
+  const el = document.createElement("div");
+  el.className = "caja-extra ventana-otra";
+  el.innerHTML = `<b>${esc(o.r.nombre)}</b><br>${kmTxt(o.r.km)} km · +${mTxt(o.r.desnivel || 0)} m`
+    + (o.r.salida ? `<br>salida: ${fechaTxt(new Date(o.r.salida))}` : "")
+    + (km != null ? `<br>km ${kmTxt(km)}<br>${VenBTiempo.corto(tiempos()[o.id], km)}` : "")
+    + `<br><button type="button" class="boton principal">Abrir</button>`;
+  el.querySelector("button").onclick = () => { mapa.closePopup(); cambiarDeRuta(o.id); };
+  L.popup({ maxWidth: 300 }).setLatLng(donde).setContent(el).openOn(mapa);
+}
+// de una ruta (o de «todas») a otra: ocupa su sitio en el historial, así que «✕ Mis rutas» y «atrás» vuelven a la lista
+function cambiarDeRuta(id) {
+  if (history.state && history.state.hoja) {        // con la hoja del plan abierta, primero se cierra
+    window.addEventListener("popstate", () => abrirRuta(id, "cambiar"), { once: true });
+    history.back();
+  } else abrirRuta(id, "cambiar");
+}
+async function abrirTodas(apilar = true) {
+  const m = meta(), ids = Object.keys(m.rutas);
+  if (!ids.length) { if (!apilar) cerrarRuta(); return; }
+  pararSeguir(); quiereSeguir = false; $("seguirme").checked = false;
+  D = null; rutaId = null; ultimo = null; ultimoKm = null; vista = null; yo = null; libre = true;
+  $("pantalla-lista").hidden = true; $("pie").hidden = true; $("pantalla-ruta").hidden = false; $("hoja").hidden = true;
+  if (apilar) history.pushState({ todas: true }, "", location.pathname);
+  crearMapa(); mapa.closePopup(); quitarMarca(); modoTodas(true);
+  capasRuta.clearLayers(); capaTiempo.clearLayers(); rotulosTiempo = [];
+  $("seg-logo").hidden = true; $("seg-siguiendo").hidden = true;
+  $("seg-nombre").textContent = ids.length === 1 ? "Tu ruta" : `Tus ${ids.length} rutas`;
+  $("seg-datos").innerHTML = "<span><small>Toca una ruta para ver su nombre y abrirla</small></span>";
+  const lista = await pintarOtras();
+  if (!lista) return;
+  // fondo: el de la mayoría; sin cobertura, hasta el nivel que tengan guardado todas (más allá se amplía la imagen)
+  const ign = lista.filter(o => o.X.base === "ign_mtn").length, c = ign * 2 >= lista.length && ign ? CAPAS.ign_mtn : CAPAS.topo;
+  const zmax = navigator.onLine ? c.max : Math.min(c.max, ...ids.map(i => m.rutas[i].zmax || c.max));
+  if (capa) mapa.removeLayer(capa);
+  capa = L.tileLayer(c.url, { tms: c.tms, maxZoom: 18, maxNativeZoom: zmax, attribution: c.atrib }).addTo(mapa);
+  ponerFondo(localStorage.getItem(FONDO) === "orto" && navigator.onLine, true);
+  const puntos = lista.flatMap(o => o.X.trazo.map(t => [t[0], t[1]]));
+  setTimeout(() => { if (!todas) return; mapa.invalidateSize(); if (puntos.length) mapa.fitBounds(L.latLngBounds(puntos), { padding: [24, 24] }); aclararTiempo(); }, 50);
+}
+$("ver-todas").onclick = () => abrirTodas();
 // ---------- fondo: mapa guardado (sin cobertura) u ortofoto (con cobertura)
 let capaOrto = null, botonFondo = null;
 function ponerFondo(orto, callado) {
@@ -511,20 +662,21 @@ function ponerFondo(orto, callado) {
   botonFondo.title = orto ? "Volver al mapa (funciona sin cobertura)" : "Ver la ortofoto (solo con cobertura)";
 }
 window.addEventListener("offline", () => { if (capaOrto && mapa && mapa.hasLayer(capaOrto)) { ponerFondo(false, true); avisar($("aviso-mapa"), "Sin cobertura: vuelve el mapa guardado.", ""); } });
-window.addEventListener("online", () => { if (D && localStorage.getItem(FONDO) === "orto") ponerFondo(true, true); });
+window.addEventListener("online", () => { if ((D || todas) && localStorage.getItem(FONDO) === "orto") ponerFondo(true, true); });
 
 function cerrarRuta() {
-  pararSeguir(); quiereSeguir = false;
+  pararSeguir(); quiereSeguir = false; $("seguirme").checked = false;
+  modoTodas(false); if (mapa) mapa.closePopup();
   $("pantalla-ruta").hidden = true; $("pantalla-lista").hidden = false; $("pie").hidden = false;
   D = null; rutaId = null; pintarLista();
 }
-$("volver").onclick = () => { if (history.state && history.state.ruta) history.go(history.state.hoja ? -2 : -1); else cerrarRuta(); };
+$("volver").onclick = () => { if (history.state && (history.state.ruta || history.state.todas)) history.go(history.state.hoja ? -2 : -1); else cerrarRuta(); };
 window.addEventListener("popstate", e => {
   const s = e.state || {};
   if (s.ruta && s.ruta === rutaId) { $("hoja").hidden = !s.hoja; if (s.hoja) pintarPlan(); return; }
   if (s.carga) return;
   if (!$("pantalla-carga").hidden) cerrarCarga();
-  if (s.ruta) abrirRuta(s.ruta, false); else if (D) cerrarRuta();
+  if (s.ruta) abrirRuta(s.ruta, false); else if (s.todas) abrirTodas(false); else if (D || todas) cerrarRuta();
 });
 // hora de salida en desplegables DD/MM/AAAA HH:MM (el campo de fecha del móvil usa el formato de su idioma)
 const SAL = ["s-dia", "s-mes", "s-anio", "s-h", "s-m"];
@@ -559,20 +711,33 @@ $("salida").onchange = () => {
   dibujarPerfil(); pintarInfoRuta();
 };
 // en la hoja del plan: el firme y los tramos de noche (4.10)
+// iconos del firme: track rojo con discontinua blanca (asfalto), con bordes marrones (tierra), solo (sin dato)
+const ICO_FIRME = (() => {
+  const svg = (bajo, sobre) => `<svg class="ico-firme" viewBox="0 0 28 14" width="28" height="14" aria-hidden="true">${bajo}`
+    + `<line x1="1" y1="7" x2="27" y2="7" stroke="#d81b60" stroke-width="6"/>${sobre}</svg>`;
+  return {
+    asfalto: svg("", `<line x1="2" y1="7" x2="27" y2="7" stroke="#fff" stroke-width="1.6" stroke-dasharray="4 3"/>`),
+    tierra: svg(`<line x1="0" y1="7" x2="28" y2="7" stroke="#b5793a" stroke-width="13"/>`, ""),
+    sin: svg("", "")
+  };
+})();
 function pintarInfoRuta() {
   if (!D) return;
   const out = [], pp = pasoPrevisto();
   if (pp) {
     const ns = nochesRuta(pp);
-    if (ns.length) out.push("🌙 De noche (sombreado en el perfil): " + ns.map(([a, b]) => `km ${kmTxt(a)}–${kmTxt(b)} (${hhmm(pp.hora(a))}–${hhmm(pp.hora(b))})`).join(", ") + ".");
-    else out.push("☀️ Toda la ruta de día.");
+    if (ns.length) out.push(esc("🌙 De noche (sombreado en el perfil): " + ns.map(([a, b]) => `km ${kmTxt(a)}–${kmTxt(b)} (${hhmm(pp.hora(a))}–${hhmm(pp.hora(b))})`).join(", ") + "."));
+    else out.push(esc("☀️ Toda la ruta de día."));
   }
+  // firme (4.15): una fila por tipo, con un trozo de track como el del mapa
   if (D.firme && D.firme.km) {
     const k = D.firme.km, n = v => Math.round(v || 0);
-    out.push(`Firme: asfalto ${n(k.asfalto)} km · tierra ${n(k.tierra)} km (en el mapa, la tierra con bordes marrones y el asfalto con línea discontinua blanca)` + (k["?"] >= 0.5 ? ` · sin dato ${n(k["?"])} km` : "")
-      + ". La información del firme sale de OpenStreetMap y puede estar incompleta.");
+    out.push(`<span class="firme-fila">${ICO_FIRME.asfalto}${n(k.asfalto)} km asfalto</span>`);
+    out.push(`<span class="firme-fila">${ICO_FIRME.tierra}${n(k.tierra)} km pistas/senderos</span>`);
+    if (k["?"] >= 0.5) out.push(`<span class="firme-fila">${ICO_FIRME.sin}${n(k["?"])} km sin dato</span>`);
+    out.push("Información de OpenStreetMap - Puede ser incompleta");
   }
-  $("ruta-info").innerHTML = out.map(t => esc(t)).join("<br>");
+  $("ruta-info").innerHTML = out.join("<br>");
 }
 window.addEventListener("resize", () => { if (D) dibujarPerfil(); });
 
@@ -741,13 +906,13 @@ function ubicar(pos, recalcular) {
   const { salida } = horario();
   const { min, candidatos } = enTrack(lat, lon);
   const res = calcular(D, salida || ahora);
-  const { c, dudosa } = elegirPasada(candidatos, salida, res, ahora);
+  const { c, dudosa } = elegirPasada(candidatos, salida, res, ahora), kmAntes = ultimoKm;
   ultimoKm = c.km; ultimo = { pos, ahora, min, km: c.km, res, pasos: candidatos.map(x => x.km) };
   const m = meta(); if (m.rutas[rutaId]) { m.rutas[rutaId].ultimoKm = c.km; m.rutas[rutaId].ultimoT = Date.now(); guardarMeta(m); }
   if (yo) capasRuta.removeLayer(yo);
   yo = L.marker([lat, lon], { icon: L.divIcon({ className: "yo" + (marcaKm != null ? " parpadea" : ""), iconSize: [22, 22] }), zIndexOffset: 2000 }).addTo(capasRuta);
   if (!libre) mapa.setView([lat, lon], Math.max(mapa.getZoom(), 14));
-  dibujarPerfil(); pintarSeguimiento(); pintarPlan();
+  comprobarFinal(kmAntes); dibujarPerfil(); pintarSeguimiento(); pintarPlan();
   if (dudosa && min <= 500) preguntarPasada();
 }
 
@@ -798,23 +963,70 @@ function preguntarPasada() {
   if (!$("pasada-dlg").open) $("pasada-dlg").showModal();
 }
 
-// botón y hoja del plan: retraso, próximo punto, cierre y margen, final, hora de salida
+// botón y hoja del plan (4.15): adelanto o retraso, los tres próximos controles (título, km, distancia, tiempo y hora
+// prevista) y el final. Al llegar al final, la ruta se da por terminada: se ven la hora de llegada y el tiempo real desde
+// la salida, sin estimaciones. Se guarda (rutas[id].terminada) hasta que se pone una salida posterior o «No he terminado».
+const N_PROXIMOS = 3, FIN_KM = 0.25;        // km del final a partir de los que la ruta cuenta como terminada
+function terminada() {
+  const r = meta().rutas[rutaId] || {}, t = r.terminada, { salida } = horario();
+  if (!t) return null;
+  if (salida && salida.getTime() > t.t) {       // salida nueva, posterior a la llegada: otra vez la ruta
+    const m = meta(); delete m.rutas[rutaId].terminada; guardarMeta(m); return null;
+  }
+  return t;
+}
+function comprobarFinal(kmAntes) {
+  if (!ultimo || ultimo.min > 150 || ultimo.km < D.total_km - FIN_KM || terminada()) return;
+  const { salida } = horario(), { ahora, res } = ultimo;
+  // ruta circular: junto a la salida se está también «al final»; solo cuenta pasada la mitad del tiempo del plan
+  if (salida && ahora - salida < 0.5 * (res[res.length - 1].llegada - salida)) return;
+  // sin hora de salida, en una ruta circular hace falta haber pasado antes por la segunda mitad
+  if (!salida && ultimo.pasos.some(k => k < 1) && !(kmAntes > D.total_km / 2)) return;
+  const m = meta(); if (!m.rutas[rutaId]) return;
+  m.rutas[rutaId].terminada = { t: ahora.getTime() }; guardarMeta(m);
+}
+const diaHora = (d, ref) => (d.toDateString() !== (ref || new Date()).toDateString() ? `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ` : "") + hhmm(d);
+function tiempoEn(km) {        // icono del cielo y temperatura de la última previsión guardada ("" si no hay)
+  const p = VenBTiempo.enKm(tiempos()[rutaId], km);
+  if (!p) return "";
+  const [ico, txt] = VenBTiempo.cielo(p.cod, p.dia);
+  return `<span title="${txt}">${ico}</span> ${String(Math.round(p.T))}°`;
+}
 function pintarPlan() {
   const b = $("plan");
   const { salida, conLimite } = horario();
   $("lbl-salida").hidden = false;
+  const fin = terminada();
+  if (fin) {
+    const llegada = new Date(fin.t), total = salida ? (llegada - salida) / 60e3 : null;
+    let h = `<p class="grande bien">🏁 Ruta terminada</p><table>`
+      + `<tr><td>Llegada al final</td><td>${diaHora(llegada)}</td></tr>`;
+    if (total != null) {
+      const plan = calcular(D, salida), previsto = (plan[plan.length - 1].llegada - salida) / 60e3, dif = total - previsto;
+      h += `<tr><td>Salida</td><td>${diaHora(salida, llegada)}</td></tr>`
+        + `<tr><td><b>Tiempo total</b></td><td><b>${durHM(total)}</b></td></tr>`
+        + `<tr><td>Según el plan</td><td>${durHM(previsto)}</td></tr>`
+        + `<tr><td></td><td class="${dif > TOLERANCIA ? "mal" : "bien"}">${Math.abs(dif) < 2 ? "justo como el plan" : durHM(Math.abs(dif)) + (dif < 0 ? " menos" : " más")}</td></tr>`;
+      b.textContent = "🏁 " + durHM(total);
+    } else {
+      h += `<tr><td colspan="2" class="suave">Pon la <b>hora de salida</b> (abajo) para ver el tiempo total.</td></tr>`;
+      b.textContent = "🏁 Terminada";
+    }
+    h += `</table><p class="suave">${kmTxt(D.total_km)} km · +${mTxt(D.total_asc)} m. <button type="button" class="boton discreto" id="no-terminada">No he terminado</button></p>`;
+    b.className = "bien";
+    $("hoja-texto").innerHTML = h;
+    $("no-terminada").onclick = () => { const m = meta(); if (m.rutas[rutaId]) { delete m.rutas[rutaId].terminada; guardarMeta(m); } pintarPlan(); };
+    return;
+  }
   if (!ultimo) {
     b.className = "neutro"; b.textContent = "⏱ Plan";
     $("hoja-texto").innerHTML = `<p class="grande">Plan</p><p>Pulsa <b>📍 Dónde estoy</b> para ver en qué punto del plan vas.</p>`
       + (salida ? `<p class="suave">Salida: ${fechaTxt(salida)}</p>` : `<p class="suave">Pon la <b>hora de salida</b> (abajo) para saber si vas adelantado o retrasado.</p>`);
     return;
   }
-  const { ahora, min, km, res, pos } = ultimo;
+  const { ahora, min, km, res } = ultimo;
   const previsto = horaEnKm(res, km), delta = (ahora - previsto) / 60e3;      // >0: retraso
   const llegaA = p => new Date(ahora.getTime() + (p.llegada - previsto));       // al ritmo del plan desde aquí
-  const sig = res.find(p => p.km > km + 0.05), fin = res[res.length - 1];
-  const ctrl = conLimite && salida ? res.find(p => p.control && p.km > km + 0.05) : null;
-  const margen = ctrl ? (ctrl.cierre - llegaA(ctrl)) / 60e3 : null;
   let h = "";
   if (min > 60) h += `<p class="${min > 500 ? "mal" : "suave"}">Estás a ${min < 1000 ? Math.round(min) + " m" : kmTxt(min / 1000) + " km"} del track.</p>`;
   if (salida && Math.abs(ahora - salida) > 2 * 864e5)
@@ -829,21 +1041,38 @@ function pintarPlan() {
     return;
   }
   if (salida) {
-    const txt = Math.abs(delta) < 2 ? "Vas justo como el plan" : delta < 0 ? `${dur(-delta)} de adelanto` : `${dur(delta)} de retraso`;
+    const txt = Math.abs(delta) < 2 ? "Vas justo como el plan" : delta < 0 ? `${durHM(-delta)} de adelanto` : `${durHM(delta)} de retraso`;
+    const ctrl = conLimite ? res.find(p => p.control && p.km > km + 0.05) : null;
+    const margen = ctrl ? (ctrl.cierre - llegaA(ctrl)) / 60e3 : null;
     const malo = margen != null ? margen < -TOLERANCIA : delta > TOLERANCIA;
     h += `<p class="grande ${malo ? "mal" : "bien"}">${txt}</p>`;
     b.className = malo ? "mal" : "bien";
-    b.textContent = "⏱ " + (Math.abs(delta) < 2 ? "En plan" : (delta < 0 ? "−" : "+") + dur(Math.abs(delta)));
+    b.textContent = "⏱ " + (Math.abs(delta) < 2 ? "En plan" : (delta < 0 ? "−" : "+") + durHM(Math.abs(delta)));
   } else {
-    h += `<p class="grande">km ${kmTxt(km)}</p><p class="suave">Pon la <b>hora de salida</b> (abajo) para saber si vas adelantado o retrasado.</p>`;
+    h += `<p class="suave">Pon la <b>hora de salida</b> (abajo) para ver la hora prevista en cada control.</p>`;
     b.className = "neutro"; b.textContent = "⏱ Plan";
   }
-  h += "<table>";
-  if (sig) h += `<tr><td>Próximo: ${sig.tipo && ICONOS[sig.tipo] ? ICONOS[sig.tipo] + " " : ""}${esc((sig.control ? sig.control + " " : "") + sig.nombre)}<br><span class="suave">en ${kmTxt(sig.km - km)} km</span></td>`
-    + (salida ? `<td>${hhmm(llegaA(sig))}<br><span class="suave">(en ${dur((llegaA(sig) - ahora) / 60e3)} h)</span></td></tr>` : `<td>${dur((sig.llegada - previsto) / 60e3)} h</td></tr>`);
-  if (ctrl) h += `<tr><td>Cierre de ${esc(ctrl.control + " " + ctrl.nombre)}: ${hhmm(ctrl.cierre)}</td><td class="${margen < -TOLERANCIA ? "mal" : "bien"}">margen ${dur(margen, true)} h</td></tr>`;
-  if (sig !== fin) h += `<tr><td>Final (${kmTxt(Math.max(0, D.total_km - km))} km)</td><td>${salida ? hhmm(llegaA(fin)) : dur((fin.llegada - previsto) / 60e3) + " h"}</td></tr>`;
-  h += `</table><p class="suave">Posición: ±${Math.round(pos.coords.accuracy)} m · ${hhmm(ahora)}</p>`;
+  // los próximos controles (en rutas sin controles, los próximos puntos); el final siempre cuenta como uno
+  const resto = res.filter((p, i) => p.km > km + 0.05 && i > 0);
+  const hayControles = res.some((p, i) => i > 0 && p.control);
+  let prox = resto.filter((p, i) => !hayControles || p.control || p === res[res.length - 1]).slice(0, N_PROXIMOS);
+  h += `<div class="proximos">`;
+  for (const p of prox) {
+    const esFinal = p === res[res.length - 1], llega = salida ? llegaA(p) : null;
+    const titulo = esc((p.control ? p.control + " " : "") + p.nombre) || (esFinal ? "Final" : "Punto");
+    const ico = p.tipo && ICONOS[p.tipo] ? ICONOS[p.tipo] + " " : esFinal ? "🏁 " : "";
+    const cierre = conLimite && salida && p.control && llega ? (p.cierre - llega) / 60e3 : null;
+    h += `<div class="proximo"><div class="p-titulo">${ico}<b>${titulo}</b></div>`
+      + `<div class="p-datos"><span>km ${kmTxt(p.km)}</span><span>a <b>${kmTxt(p.km - km)}</b> km</span>`
+      + (tiempoEn(p.km) ? `<span>${tiempoEn(p.km)}</span>` : "")
+      + `<span class="p-hora">${llega ? "🕑 " + diaHora(llega) : "en " + durHM((p.llegada - previsto) / 60e3)}</span></div>`
+      + (cierre != null && cierre < 60 ? `<div class="p-cierre ${cierre < -TOLERANCIA ? "mal" : ""}">Cierre ${hhmm(p.cierre)}: margen ${dur(cierre, true)} h</div>` : "")
+      + `</div>`;
+  }
+  h += `</div>`;
+  const ultimoP = res[res.length - 1];
+  if (!prox.includes(ultimoP))
+    h += `<p class="suave">🏁 Final a ${kmTxt(Math.max(0, D.total_km - km))} km${salida ? " · llegada prevista " + diaHora(llegaA(ultimoP)) : ""}</p>`;
   $("hoja-texto").innerHTML = h;
   $("hoja-texto").querySelectorAll("[data-pasada]").forEach(x => { x.onclick = () => cambiarPasada(+x.dataset.pasada); });
 }
@@ -978,10 +1207,10 @@ function ventanaEn(t) {      // t: [lat, lon, km] de D.trazo
 // puntos quedan lejos (más de UMBRAL_TIEMPO km), entre medias. Al alejar el mapa se dejan solo los que caben sin pisarse
 let capaTiempo = null, rotulosTiempo = [];
 let UMBRAL_TIEMPO = 25;      // km: entre dos puntos más separados que esto se añaden rótulos, a no más de esa distancia
-function enTrazo(km) { const t = D.trazo; let i = 0; while (i < t.length - 1 && t[i + 1][2] <= km) i++; return t[i]; }
-function kmsTiempo() {
-  const pts = [...new Set(D.puntos.map(p => +p.km).filter(k => k >= 0 && k <= D.total_km))].sort((a, b) => a - b);
-  const anclas = [...new Set([0, ...pts, D.total_km])].sort((a, b) => a - b), kms = [...pts];
+function enTrazo(km, R = D) { const t = R.trazo; let i = 0; while (i < t.length - 1 && t[i + 1][2] <= km) i++; return t[i]; }
+function kmsTiempo(R = D) {
+  const pts = [...new Set(R.puntos.map(p => +p.km).filter(k => k >= 0 && k <= R.total_km))].sort((a, b) => a - b);
+  const anclas = [...new Set([0, ...pts, R.total_km])].sort((a, b) => a - b), kms = [...pts];
   for (let i = 1; i < anclas.length; i++) {
     const hueco = anclas[i] - anclas[i - 1], n = Math.ceil(hueco / UMBRAL_TIEMPO - 0.05) - 1;
     for (let j = 1; j <= n; j++) kms.push(anclas[i - 1] + hueco * j / (n + 1));
@@ -1005,16 +1234,19 @@ function pintarTiempo() {
 // cada rótulo prueba cuatro sitios alrededor de su punto (arriba a la derecha, arriba a la izquierda, abajo…) y se queda en
 // el primero que no pise un punto de la ruta ni otro rótulo; si no cabe en ninguno, no se pone (al acercar el mapa, sí)
 function aclararTiempo() {
-  if (!capaTiempo || !rotulosTiempo.length) return;
+  if (!capaTiempo || !mapa._loaded) return;
   capaTiempo.clearLayers();
+  // los de la ruta abierta primero; los de las demás (4.15), solo con el mapa algo acercado y si queda sitio
+  const rotulos = rotulosTiempo.concat(mapa.getZoom() >= ZOOM_OTRAS ? rotulosOtras : []);
+  if (!rotulos.length) return;
   const choca = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-  const ocupado = D.puntos.map(p => { const q = mapa.latLngToLayerPoint([p.lat, p.lon]); return [q.x - 15, q.y - 15, q.x + 15, q.y + 15]; });
-  rotulosTiempo.forEach(m => {
+  const ocupado = (D ? D.puntos : []).map(p => { const q = mapa.latLngToLayerPoint([p.lat, p.lon]); return [q.x - 15, q.y - 15, q.x + 15, q.y + 15]; });
+  rotulos.forEach(m => {
     const p = mapa.latLngToLayerPoint(m.getLatLng()), w = m.ancho, h = 26;
     for (const [ax, ay] of [[-8, h + 16], [w + 8, h + 16], [-8, -18], [w + 8, -18]]) {
       const caja = [p.x - ax, p.y - ay, p.x - ax + w, p.y - ay + h];
       if (ocupado.some(o => choca(caja, o))) continue;
-      m.setIcon(L.divIcon({ className: "rotulo-tiempo", html: m.html, iconSize: null, iconAnchor: [ax, ay] }));
+      m.setIcon(L.divIcon({ className: m.clase || "rotulo-tiempo", html: m.html, iconSize: null, iconAnchor: [ax, ay] }));
       capaTiempo.addLayer(m); ocupado.push(caja);
       return;
     }
@@ -1101,36 +1333,46 @@ const durHM = min => { min = Math.max(0, Math.round(min)); return `${Math.floor(
 const irA = id => { const el = $(id); if (el && !el.hidden) el.scrollIntoView({ behavior: "smooth", block: "start" }); };
 $("ir-mis").onclick = () => irA("mis-rutas-titulo");
 $("ir-propuestas").onclick = () => {
-  if (!$("titulo-propuestas").hidden) irA("titulo-propuestas");
-  else if (!$("titulo-publicadas").hidden) irA("titulo-publicadas");
+  const t = ["titulo-proximos", "titulo-pasados", "titulo-propuestas", "titulo-publicadas"].find(id => !$(id).hidden);
+  if (t) irA(t);
   else avisar($("aviso"), navigator.onLine ? "Ahora no hay rutas propuestas." : "Sin conexión no se pueden ver las rutas propuestas.", "");
 };
 $("ir-cargar").onclick = () => abrirCarga();
 
-// Eventos y propuestas: las carpetas de rutas/propuestas/ del blog, que lista propuestas/listado.php (los eventos por
-// fecha, después las rutas sin fecha). Cada fila: nombre y datos, «Ver» (su página), «Guardar» y su vídeo si lo trae.
+// Eventos y propuestas: las carpetas de rutas/propuestas/ del blog, que lista propuestas/listado.php. 4.15: en tres grupos,
+// como la página del blog: próximos eventos (salida futura o hace menos de 24 h, el más cercano primero), eventos pasados
+// (el más reciente primero) y rutas genéricas propuestas (sin fecha). Las ya guardadas no se repiten aquí: están arriba,
+// en «Mis rutas», que son las activas. Cada fila: nombre y datos, «Ver» (su página), «Guardar» y su vídeo si lo trae.
 const PROPUESTAS = RUTAS_URL + "propuestas/";
 async function pintarPropuestas(m) {
   let lista = [];
   try { const r = await fetch(PROPUESTAS + "listado.php", { cache: "no-cache" }); if (r.ok) lista = await r.json(); } catch (e) { return; }
   const ayer = Date.now() - 864e5;
-  lista = (Array.isArray(lista) ? lista : []).filter(r => r && r.carpeta && r.nombre && !(r.salida && new Date(r.salida) < ayer));
-  lista.sort((a, b) => (a.salida ? 0 : 1) - (b.salida ? 0 : 1) || (a.salida ? new Date(a.salida) - new Date(b.salida) : a.nombre.localeCompare(b.nombre, "es")));
-  $("titulo-propuestas").hidden = !lista.length;
-  const ul = $("propuestas"); ul.innerHTML = "";
-  for (const r of lista) {
-    // el mismo id que «Llevar en el móvil» de su página (?ruta=carpeta): una sola entrada en Mis rutas (4.10; antes, "p-"…)
-    const base = PROPUESTAS + encodeURIComponent(r.carpeta) + "/", id = m.rutas["p-" + r.carpeta] ? "p-" + r.carpeta : r.carpeta, ya = !!m.rutas[id];
-    const li = document.createElement("li");
-    li.className = "propuesta";
-    li.innerHTML = (r.logo ? `<img class="promotor" src="${esc(r.logo)}" alt="${esc(r.promotor || "")}">` : "") + `<div class="info"><b>${esc(r.nombre)}</b>`
-      + (r.salida ? `<span class="fecha">📅 ${fechaTxt(new Date(r.salida))}</span>` : "")
-      + `<span class="suave">${kmTxt(+r.km || 0)} km · +${mTxt(+r.desnivel || 0)} m</span>`
-      + `<span class="acciones-fila">${r.pagina ? `<a class="boton discreto" href="${base}" target="_blank" rel="noopener">Ver</a>` : ""}`
-      + `<button type="button" class="boton${ya ? "" : " principal"}">${ya ? "Abrir" : "Guardar"}</button></span></div>`
-      + (r.video ? `<video src="${base + encodeURIComponent(r.video)}" autoplay muted loop playsinline preload="metadata"></video>` : "");
-    li.querySelector("button").onclick = () => ya ? abrirRuta(id) : proponerGuardar({ id, url: base + "ruta.json" });
-    ul.appendChild(li);
+  // el mismo id que «Llevar en el móvil» de su página (?ruta=carpeta): una sola entrada en Mis rutas (4.10; antes, "p-"…)
+  const idDe = r => m.rutas["p-" + r.carpeta] ? "p-" + r.carpeta : r.carpeta;
+  lista = (Array.isArray(lista) ? lista : []).filter(r => r && r.carpeta && r.nombre && !m.rutas[idDe(r)]);
+  const t = r => new Date(r.salida).getTime();
+  const grupos = {
+    proximos: lista.filter(r => r.salida && t(r) >= ayer).sort((a, b) => t(a) - t(b)),
+    pasados: lista.filter(r => r.salida && t(r) < ayer).sort((a, b) => t(b) - t(a)),
+    propuestas: lista.filter(r => !r.salida).sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
+  };
+  for (const [g, filas] of Object.entries(grupos)) {
+    $("titulo-" + g).hidden = !filas.length;
+    const ul = $(g); ul.innerHTML = "";
+    for (const r of filas) {
+      const base = PROPUESTAS + encodeURIComponent(r.carpeta) + "/", id = idDe(r);
+      const li = document.createElement("li");
+      li.className = "propuesta" + (g === "pasados" ? " pasada" : "");
+      li.innerHTML = (r.logo ? `<img class="promotor" src="${esc(r.logo)}" alt="${esc(r.promotor || "")}">` : "") + `<div class="info"><b>${esc(r.nombre)}</b>`
+        + (r.salida ? `<span class="fecha">📅 ${fechaTxt(new Date(r.salida))}</span>` : "")
+        + `<span class="suave">${kmTxt(+r.km || 0)} km · +${mTxt(+r.desnivel || 0)} m</span>`
+        + `<span class="acciones-fila">${r.pagina ? `<a class="boton discreto" href="${base}" target="_blank" rel="noopener">Ver</a>` : ""}`
+        + `<button type="button" class="boton${g === "pasados" ? "" : " principal"}">Guardar</button></span></div>`
+        + (r.video ? `<video src="${base + encodeURIComponent(r.video)}" autoplay muted loop playsinline preload="metadata"></video>` : "");
+      li.querySelector("button").onclick = () => proponerGuardar({ id, url: base + "ruta.json" });
+      ul.appendChild(li);
+    }
   }
 }
 
@@ -1382,6 +1624,36 @@ async function entregar(nombre, texto, tipo) {
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
 }
 $("bajar-gpx").onclick = () => { if (!D) return; const g = VenBPlan.gpxConWaypoints(D); entregar(g.nombre, g.texto, "application/gpx+xml"); };
+// 4.15: el mismo GPX, para abrirlo con Garmin Connect (no hay forma de enviarlo directamente desde una app web).
+// Garmin corta los nombres de waypoint a 15 letras: antes, los largos se acortan (propuesta editable).
+function enviarGarmin(nombres) {
+  const g = VenBPlan.gpxConWaypoints(D, nombres), f = new File([g.texto], g.nombre, { type: "application/gpx+xml" });
+  const ay = $("ayuda-garmin");
+  ay.textContent = navigator.canShare && navigator.canShare({ files: [f] })
+    ? "En el menú de compartir, elige Garmin Connect: la importa como recorrido, con los waypoints. Después, en Garmin Connect, «Enviar al dispositivo» (y «Sincronizar» para que llegue ya)."
+    : "Se descarga el GPX: ábrelo con Garmin Connect (o impórtalo en connect.garmin.com, Entrenamiento › Recorridos › Importar) y envíalo a tu dispositivo.";
+  ay.hidden = false;
+  entregar(g.nombre, g.texto, "application/gpx+xml");
+}
+$("enviar-garmin").onclick = () => {
+  if (!D) return;
+  const largos = [...new Set(VenBPlan.nombresWaypoints(D).filter(t => t.length > VenBPlan.MAX_GARMIN))];
+  $("ayuda-garmin").hidden = true;
+  if (!largos.length) { $("nombres-garmin").hidden = true; enviarGarmin(); return; }
+  $("lista-nombres-garmin").innerHTML = largos.map(t => `<label class="nombre-garmin"><span>${esc(t)}</span>`
+    + `<input type="text" maxlength="${VenBPlan.MAX_GARMIN}" data-original="${esc(t)}" value="${esc(VenBPlan.nombreCorto(t))}"></label>`).join("");
+  $("nombres-garmin").hidden = false;
+  $("nombres-garmin").scrollIntoView({ block: "nearest", behavior: "smooth" });
+};
+$("compartir-garmin").onclick = () => {
+  const nombres = {};
+  $("lista-nombres-garmin").querySelectorAll("input").forEach(c => {
+    const o = c.dataset.original;
+    nombres[o] = c.value.trim().slice(0, VenBPlan.MAX_GARMIN) || VenBPlan.nombreCorto(o);
+  });
+  $("nombres-garmin").hidden = true;
+  enviarGarmin(nombres);
+};
 $("compartir-ruta").onclick = () => {
   if (!D) return;
   const copia = Object.assign({}, D), rm = meta().rutas[rutaId];

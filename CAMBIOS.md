@@ -2,6 +2,21 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.15
+
+- **Todas tus rutas en el mapa de VenB móvil:** con una ruta abierta, las demás de Mis rutas salen también en el mapa, en morado y más finas; al tocar una, su nombre y **Abrir**. Con hora de salida y previsión consultada, llevan sus rótulos de hora y tiempo. **🗺 Ver todas en el mapa** las enseña juntas, sin abrir ninguna.
+- **Enviar la ruta a Garmin (experimental):** en VenB, **⌚ Enviar a Garmin Connect** guarda la ruta con sus waypoints como recorrido en tu cuenta y la manda a los dispositivos que elijas de los que tengas en ella. En VenB móvil, el mismo botón comparte el GPX con la aplicación de Garmin Connect. Los nombres de más de 15 letras, que Garmin no admite, salen con uno más corto propuesto que puedes cambiar.
+- **⏱ Plan de VenB móvil:** los tres próximos controles, con su km, la distancia que falta, el tiempo previsto y la hora de llegada (y el cierre, si queda menos de una hora de margen). Al llegar al final, la ruta queda terminada, con el tiempo total real y la diferencia con el plan. Los km de asfalto y de pistas o senderos van en filas, con el mismo dibujo que en el mapa.
+- **Instalar VenB móvil:** el botón **Instalar** se ve siempre que no esté instalada; si el navegador no la instala solo (iPhone, iPad, Firefox, Vivaldi, dentro de WhatsApp…), explica los pasos. En el iPhone, icono propio a su tamaño y pantalla completa.
+- **Próximos eventos, eventos pasados y rutas genéricas:** VenB móvil y la página de propuestas separan las rutas publicadas en esos tres grupos.
+- **Ruta para una web:** eliges el nombre de la carpeta, y VenB avisa si lleva espacios, tildes u otros caracteres con los que la ruta no aparecería en la página de eventos ni en VenB móvil.
+- **Track y perfil animado sobre el mapa:** dos fondos nuevos para el vídeo, el mapa de la zona y la ortofoto.
+- **Servidor de OpenStreetMap propio (Ajustes > Planificador):** opcional, para usuarios avanzados con su propio servidor de Overpass. Vacío, los públicos, como siempre.
+- **Mejor trato a los servidores de OpenStreetMap:** si uno responde que hay demasiadas consultas, VenB y VenB móvil lo dejan descansar al menos 30 segundos; entre consultas hay una pausa, y no se insiste con un servidor que ha vetado la conexión. Una respuesta con error ya no se guarda como si la zona estuviera vacía.
+- **Hojas de ruta en PDF:** se leen las que cuentan las horas de control pasada la medianoche («24:12», «43:08»), las que llevan km total y parcial, y las que no dan las horas del final (se usa el cierre del reglamento). Los nombres ya no arrastran la carretera ni las flechas («Villamanrique de Tajo M326»).
+- **Corregido:** en Perfiles de puertos, tras «Guardar cambios y recalcular», en Firefox los puntos podían salir descolocados hasta guardar otra vez.
+- **VenB móvil:** al volver a Mis rutas, «Seguirme» queda desmarcado.
+
 ## 4.12
 
 - **Ficha de club con hora de salida:** una ruta exportada como ficha de club con «Salida» marcada sale con su fecha y hora en Eventos y propuestas de VenB móvil, y la app la toma como hora de salida (antes, las fichas de club iban siempre sin hora). No hace falta volver a generar las rutas ya publicadas.

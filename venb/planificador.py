@@ -25,6 +25,15 @@ import rutas as R  # noqa: E402
 PLANES = os.path.join(R.PERSISTE, 'planificador')
 CACHE = os.path.join(R.INTERNO, 'mapas', 'cache')
 os.environ.setdefault('GENERADOR_CACHE', CACHE)
+
+
+def aplicar_overpass():
+    """Servidor de OpenStreetMap (Overpass) propio, si el usuario lo ha puesto en Ajustes: generador/osm.py lo usa primero
+    (los públicos quedan de reserva). Va en el entorno, así que lo heredan los procesos de generación."""
+    os.environ['GENERADOR_OVERPASS'] = (R.ajustes().get('overpass_servidor') or '').strip()
+
+
+aplicar_overpass()
 EXT_GPX = ('.gpx',)
 EXT_HOJA = ('.pdf', '.odt', '.ods', '.xlsx', '.xlsm', '.csv')
 SALIDAS = {'tabla': 'Tabla de tiempos (Excel)', 'infografia': 'Infografía - Plan de Ruta', 'ficha': 'Ficha «versión club»',
@@ -524,12 +533,43 @@ def _qr_svg(texto):
 
 
 
+CARPETA_WEB = 'carpeta_web.json'    # nombre de carpeta elegido a mano para «Ruta para una web» (4.15)
+# lo que acepta propuestas/listado.php del blog: letras sin tilde, números, «.», «_» y «-», sin espacios ni punto inicial
+CARPETA_VALIDA = re.compile(r'[A-Za-z0-9_-][A-Za-z0-9._-]{0,59}')
+
+
 def carpeta_web(pid):
-    """Nombre limpio de la carpeta para publicar la ruta en una web: «castillo-collados-de-frailes»."""
+    """Nombre de la carpeta para publicar la ruta en una web: el elegido en «Ruta para una web» o, si no, el nombre
+    del plan limpio: «castillo-collados-de-frailes»."""
+    d = _carpeta(pid)
+    propia = (_leer(d, CARPETA_WEB) or {}).get('carpeta')
+    if isinstance(propia, str) and CARPETA_VALIDA.fullmatch(propia):
+        return propia
+    return carpeta_web_automatica(pid)
+
+
+def carpeta_web_automatica(pid):
     d = _carpeta(pid)
     nombre = (_leer(d, 'parametros.json') or {}).get('nombre') or _leer(d, 'estado.json', {}).get('nombre') or 'ruta'
     base = unicodedata.normalize('NFKD', nombre).encode('ascii', 'ignore').decode().lower()
     return re.sub(r'[^a-z0-9]+', '-', base).strip('-')[:60] or 'ruta'
+
+
+def poner_carpeta_web(pid, nombre):
+    """Guarda el nombre de carpeta elegido para «Ruta para una web». Sin espacios ni caracteres que la web no acepte:
+    con ellos, la ruta no aparecería en la página de eventos y propuestas ni en VenB móvil."""
+    d = _carpeta(pid)
+    nombre = (nombre or '').strip()
+    if not CARPETA_VALIDA.fullmatch(nombre):
+        raise ErrorPlan(f'El nombre de la carpeta «{nombre}» no vale: usa solo letras sin tilde ni «ñ», números, guiones (-), '
+                        'guiones bajos (_) y puntos, sin espacios, sin empezar por punto y con 60 caracteres como máximo. '
+                        'Si no, la ruta no aparecerá en la página de eventos ni en VenB móvil.')
+    if nombre == carpeta_web_automatica(pid):
+        try: os.remove(os.path.join(d, CARPETA_WEB))
+        except OSError: pass
+    else:
+        _escribir(d, CARPETA_WEB, {'carpeta': nombre})
+    return nombre
 
 
 SCRIPT_INSERTAR = 'venb-insertar.js'     # en generador/; va en la raíz del ZIP de «Ruta para una web»
@@ -757,7 +797,7 @@ def archivos_app(version=None):
     from PIL import Image
     import io
     icono = Image.open(os.path.join(AQUI, 'generador', 'recursos', 'icono_movil.png')).convert('RGB')
-    for lado in (192, 512):
+    for lado in (180, 192, 512):      # 180: el icono de la pantalla de inicio del iPhone (apple-touch-icon)
         buf = io.BytesIO()
         icono.resize((lado, lado), Image.LANCZOS).save(buf, 'PNG', optimize=True)
         sale[f'icono-{lado}.png'] = buf.getvalue()

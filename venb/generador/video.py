@@ -1,7 +1,8 @@
 """Vídeo de la ruta (desde la 4.06): el track se dibuja solo, con el perfil creciendo debajo, los km y el desnivel
 acumulado, y los controles con su nombre completo en vertical (tenues hasta que el punto llega). Para montarlo en
 la esquina de un vídeo: fondo transparente (WebM VP9 con alfa y MOV ProRes 4444) o MP4 sobre un color (verde croma,
-negro para la fusión «Pantalla», u otro).
+negro para la fusión «Pantalla», u otro) o, desde la 4.15, sobre el mapa real de la zona (IGN Base o la ortofoto
+del IGN; fuera de España, OpenTopoMap), oscurecido para que se lean el track y los textos.
 
 El dibujo es el de VideoRuta (la aplicación de escritorio de José), con Pillow en vez de Qt: lo recorrido se pinta
 poco a poco sobre capas que se conservan entre fotogramas (no se redibuja todo cada vez), a doble resolución y
@@ -22,7 +23,10 @@ PAUSA = 3                         # s con la ruta completa al final
 LADO = 720                        # px (cuadrado)
 SS = 2                            # supermuestreo
 FONDOS = {'transparente': 'Transparente (WebM y MOV)', 'croma': 'Verde croma (MP4)', 'negro': 'Negro, fusión «Pantalla» (MP4)',
-          'color': 'Otro color (MP4)'}
+          'color': 'Otro color (MP4)', 'mapa': 'Mapa de la zona (MP4)', 'orto': 'Ortofoto de la zona (MP4)'}
+# fondo de mapa (4.15): teselas del IGN (solo España); fuera de España, el topográfico de OpenStreetMap
+MAPAS = {'mapa': 'ign_base', 'orto': 'ign_orto'}
+OSCURECER = (.28, .62)            # velo negro sobre el mapa: en la zona del track y bajo los nombres y el perfil
 COLORES = {'croma': (0, 255, 0), 'negro': (0, 0, 0)}
 BLANCO = (255, 255, 255)
 
@@ -120,13 +124,17 @@ class Escena:
         self.r_mapa = (S * .06, S * .10, S * .94, S * (.45 if hay else .64))
         self.r_nombres = (S * .06, S * .465, S * .94, S * .69) if hay else None
         self.r_perfil = (S * .06, S * (.70 if hay else .68), S * .94, S * (.87 if hay else .88))
-        # mapa (con el norte arriba)
-        x, y = lon * math.cos(math.radians(float(lat.mean()))), -lat
+        # mapa (con el norte arriba), en Web Mercator como las teselas del fondo de mapa
+        from .teselas import a_mercator
+        mx, my = a_mercator(lon, lat)
+        x, y = mx, -my
         x0, x1, y0, y1 = x.min(), x.max(), y.min(), y.max()
         rx0, ry0, rx1, ry1 = self.r_mapa
         e = min((rx1 - rx0) / max(x1 - x0, 1e-9), (ry1 - ry0) / max(y1 - y0, 1e-9))
         cx, cy = (rx0 + rx1) / 2 - (x0 + x1) / 2 * e, (ry0 + ry1) / 2 - (y0 + y1) / 2 * e
         self.pm = list(zip(cx + x * e, cy + y * e))
+        self.geo = (cx, cy, e, mx, my)        # píxel = (cx + X·e, cy − Y·e), en metros Mercator
+        self.base = None                      # fondo de mapa (RGBA opaco), si se pide
         # perfil
         emin, emax = float(self.ele.min()), float(self.ele.max())
         rango = max(emax - emin, 1.0)
@@ -177,13 +185,46 @@ class Escena:
         da.polygon([(self.pp[a][0], fondo)] + self.pp[a:i + 1] + [(self.pp[i][0], fondo)], fill=(255, 255, 255, 46))
         self.hasta = i
 
+    def poner_mapa(self, clase, aviso=print):
+        """Fondo de mapa ('mapa' u 'orto'): las teselas que cubren todo el fotograma, con un velo oscuro para que el
+        track y los textos blancos se lean; más oscuro bajo los nombres y el perfil. Devuelve la atribución."""
+        from . import teselas as TS
+        S = self.S
+        cx, cy, e, mx, my = self.geo
+        xmin, xmax = (0 - cx) / e, (S - cx) / e
+        ymax, ymin = cy / e, (cy - S) / e
+        estilo = MAPAS.get(clase, 'ign_base')
+        z = TS.zoom_para(xmin, xmax, S * .75, estilo)        # algo más de detalle que el vídeo final (S/2 px)
+        if not TS.cubre(estilo, max(z - 3, 1), mx, my):
+            estilo = 'topo'
+            z = TS.zoom_para(xmin, xmax, S * .75, estilo)
+        aviso(f'  vídeo: mapa de fondo ({estilo}, zoom {z})')
+        mapa = TS.mapa_base(xmin, ymin, xmax, ymax, z, estilo).resize((S, S), Image.LANCZOS).convert('RGBA')
+        velo = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+        dv = ImageDraw.Draw(velo)
+        arriba, abajo = int(OSCURECER[0] * 255), int(OSCURECER[1] * 255)
+        y0 = int(self.r_mapa[3] + S * .01)
+        dv.rectangle((0, 0, S, y0), fill=(0, 0, 0, arriba))
+        trans = int(S * .04)
+        for j in range(trans):               # paso suave al velo de abajo
+            dv.line((0, y0 + j, S, y0 + j), fill=(0, 0, 0, int(arriba + (abajo - arriba) * j / trans)))
+        dv.rectangle((0, y0 + trans, S, S), fill=(0, 0, 0, abajo))
+        mapa.alpha_composite(velo)
+        # la ruta completa, algo más visible que sobre negro
+        _linea(ImageDraw.Draw(mapa), self.pm, S * .0028, (255, 255, 255, 110))
+        atrib = TS.ESTILOS[estilo][3]
+        f = _fuente(round(S * .014))
+        ImageDraw.Draw(mapa).text((S * .5, S * .992), atrib, font=f, anchor='ms', fill=(255, 255, 255, 170))
+        self.base = mapa
+        return atrib
+
     def fotograma(self, t, fondo, final=False):
         """Imagen RGBA del fotograma de avance t (0–1), ya reducida al tamaño final."""
         S = self.S
         k = t * self.total
         i = int(np.searchsorted(self.km, k).clip(0, len(self.km) - 1))
         self._avanzar(i)
-        img = Image.new('RGBA', (S, S), fondo)
+        img = self.base.copy() if self.base is not None else Image.new('RGBA', (S, S), fondo)
         for capa in (self.fija, self.area, self.sombra, self.trazo):
             img.alpha_composite(capa)
         d = ImageDraw.Draw(img)
@@ -217,6 +258,8 @@ def generar(proyecto, plan, fondo='transparente', color=None, segundos=10, lado=
     segundos = segundos if segundos in DURACIONES else 10
     if fondo == 'transparente':
         rgba = (0, 0, 0, 0)
+    elif fondo in MAPAS:
+        rgba = (0, 0, 0, 255)
     else:
         c = COLORES.get(fondo) or _hex(color) or COLORES['croma']
         rgba = c + (255,)
@@ -235,6 +278,8 @@ def generar(proyecto, plan, fondo='transparente', color=None, segundos=10, lado=
         cod = ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-movflags', '+faststart', str(salidas[0])]
     controles = [(p.nombre, p.km) for p in plan.controles] if plan.controles else []
     esc = Escena(plan, plan.nombre or '', controles, lado * SS)
+    if fondo in MAPAS:
+        esc.poner_mapa(fondo, aviso)
     n, npausa = FPS * segundos, FPS * PAUSA
     ff = subprocess.Popen([exe, '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', f'{lado}x{lado}',
                            '-r', str(FPS), '-i', '-'] + cod, stdin=subprocess.PIPE, stderr=subprocess.PIPE)

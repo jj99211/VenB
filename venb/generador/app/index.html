@@ -7,7 +7,12 @@
 <title>__NOMBRE_APP__</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icono-192.png">
-<link rel="apple-touch-icon" href="icono-192.png">
+<!-- iPhone y iPad (4.15): icono de 180 px (el que usa iOS en la pantalla de inicio) y la aplicación a pantalla completa -->
+<link rel="apple-touch-icon" sizes="180x180" href="icono-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="__NOMBRE_CORTO__">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="leaflet.css">
 <link rel="stylesheet" href="app.css">
 <script>
@@ -59,14 +64,19 @@
   </nav>
   <div id="estado-app" class="aviso" hidden></div>
   <div id="aviso" class="aviso" hidden></div>
-  <div id="ios" class="aviso" hidden>Para tenerla como una aplicación: en Safari, pulsa <b>Compartir</b> y después <b>Añadir a pantalla de inicio</b>.</div>
+  <div id="ios" class="aviso" hidden>Para tenerla en el iPhone como una aplicación, con su icono: <button type="button" class="boton" id="ios-como">Cómo instalarla</button></div>
   <h2 id="mis-rutas-titulo">Mis rutas</h2>
   <ul id="mis-rutas" class="rutas"></ul>
+  <p class="centrado" id="ver-todas-caja" hidden><button type="button" class="boton" id="ver-todas">🗺 Ver todas en el mapa</button></p>
   <p id="sin-rutas" class="vacio" hidden>Todavía no tienes ninguna ruta en el móvil.</p>
   <p class="centrado"><button type="button" class="boton principal grande" id="anadir">＋ Añadir una ruta</button></p>
   <p class="suave centrado" id="espacio"></p>
   <p class="centrado"><button type="button" class="boton discreto" id="borrar-todo" hidden>Borrar todas las rutas</button></p>
-  <h2 id="titulo-propuestas" hidden>Eventos y propuestas</h2>
+  <h2 id="titulo-proximos" hidden>Próximos eventos</h2>
+  <ul id="proximos" class="rutas"></ul>
+  <h2 id="titulo-pasados" hidden>Eventos pasados</h2>
+  <ul id="pasados" class="rutas"></ul>
+  <h2 id="titulo-propuestas" hidden>Rutas genéricas propuestas</h2>
   <ul id="propuestas" class="rutas"></ul>
   <h2 id="titulo-publicadas" hidden>Rutas recomendadas de vivirenbici.es en el Sur de Jaén</h2>
   <ul id="publicadas" class="rutas"></ul>
@@ -154,7 +164,14 @@
       <p class="botones-ruta"><button type="button" class="boton discreto" id="editar-ruta" hidden>✎ Editar la ruta</button>
         <button type="button" class="boton discreto" id="bajar-gpx">⬇ GPX con waypoints</button>
         <button type="button" class="boton discreto" id="compartir-ruta">↗ Compartir la ruta</button>
-        <button type="button" class="boton discreto" id="infografia-pdf">🖨 Infografía (PDF)</button></p>
+        <button type="button" class="boton discreto" id="infografia-pdf">🖨 Infografía (PDF)</button>
+        <button type="button" class="boton discreto" id="enviar-garmin">⌚ Enviar a Garmin Connect</button></p>
+      <div id="nombres-garmin" class="nombres-garmin" hidden>
+        <p class="suave">Garmin solo admite nombres de waypoint de 15 letras. Estos son más largos: escribe uno más corto o deja el propuesto.</p>
+        <div id="lista-nombres-garmin"></div>
+        <p><button type="button" class="boton" id="compartir-garmin">⌚ Enviar a Garmin Connect</button></p>
+      </div>
+      <p id="ayuda-garmin" class="suave" hidden></p>
     </div>
   </div>
 </section>
@@ -199,6 +216,23 @@
   <h2>¿Por dónde vas?</h2>
   <div id="pasada-texto"></div>
   <p class="botones" id="pasada-botones"></p>
+</dialog>
+
+<!-- Instalar en el iPhone o el iPad (4.15): iOS no tiene botón «Instalar»; se añade a la pantalla de inicio a mano -->
+<dialog id="ios-dlg">
+  <h2>Instalar en el iPhone o el iPad</h2>
+  <div id="ios-pasos"></div>
+  <p class="suave">Hazlo <b>desde esta página</b> (la de VenB móvil), no desde la página de una ruta ni desde el blog: si no, el icono que aparece es otro y no se abre esta aplicación.</p>
+  <p class="suave">Si ya habías añadido un icono que no es este <img src="icono-180.png" alt="" class="icono-muestra">, bórralo (mantenlo pulsado → <b>Eliminar marcador</b>) y añádelo otra vez.</p>
+  <p class="suave"><b>Ojo:</b> en el iPhone, la aplicación instalada guarda sus rutas aparte de Safari. Instálala primero y guarda después las rutas desde el icono nuevo. El botón «Llevar en el móvil» de una web abre Safari, no la aplicación: en su lugar, descarga allí el archivo de la ruta y añádelo aquí con <b>＋ Añadir una ruta</b>.</p>
+  <p class="botones"><button type="button" class="boton principal" onclick="this.closest('dialog').close()">Cerrar</button></p>
+</dialog>
+
+<!-- Instalar en Android y otros (4.15): si el navegador no ofrece «Instalar» (Vivaldi, Firefox, dentro de otra aplicación…), los pasos -->
+<dialog id="and-dlg">
+  <h2>Instalar VenB móvil</h2>
+  <div id="and-pasos"></div>
+  <p class="botones"><button type="button" class="boton principal" onclick="this.closest('dialog').close()">Entendido</button></p>
 </dialog>
 
 <dialog id="acerca">

@@ -850,3 +850,41 @@
   if (X.fase === 'generando') esperar();
 })();
 
+
+// ---------- 4.15 (experimental): enviar el GPX con waypoints a Garmin Connect y a los dispositivos
+(() => {
+  const caja = document.getElementById('envio-garmin');
+  if (!caja) return;
+  const boton = document.getElementById('garmin-elegir'), lista = document.getElementById('garmin-lista'),
+    res = document.getElementById('garmin-resultado');
+  const escH = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let elegir = true;
+  boton.onclick = async () => {
+    boton.disabled = true;
+    try {
+      if (elegir) {
+        res.textContent = 'Consultando tus dispositivos en Garmin Connect…';
+        const r = await (await fetch(caja.dataset.dispositivos)).json();
+        if (r.error) { res.textContent = r.error; return; }
+        lista.innerHTML = (r.dispositivos.length ? r.dispositivos.map(d =>
+          `<label class="casilla"><input type="checkbox" value="${escH(d.id)}"> ${escH(d.nombre)}</label>`).join('<br>')
+          : 'No hay dispositivos que admitan recorridos: la ruta solo se guardará en Garmin Connect.');
+        if (r.largos && r.largos.length) lista.innerHTML += `<p class="suave">Garmin solo admite nombres de waypoint de ${r.maximo} letras. `
+          + 'Estos son más largos: escribe uno más corto o deja el propuesto.</p>' + r.largos.map(x =>
+          `<label class="nombre-garmin"><span>${escH(x.nombre)}</span> <input type="text" maxlength="${r.maximo}" data-original="${escH(x.nombre)}" value="${escH(x.propuesto)}"></label>`).join('<br>');
+        lista.hidden = false; res.textContent = 'Marca los dispositivos y vuelve a pulsar el botón.';
+        boton.textContent = '⌚ Enviar ahora'; elegir = false;
+      } else {
+        const ids = [...lista.querySelectorAll('input[type=checkbox]:checked')].map(c => c.value), nombres = {};
+        lista.querySelectorAll('input[data-original]').forEach(c => { nombres[c.dataset.original] = c.value.trim(); });
+        res.textContent = 'Enviando la ruta a Garmin Connect…';
+        const r = await (await fetch(caja.dataset.enviar, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids, nombres }) })).json();
+        if (r.error) { res.textContent = r.error; return; }
+        res.textContent = 'Guardada en Garmin Connect como recorrido' + (r.enviados && r.enviados.length
+          ? ` y enviada a ${r.enviados.join(', ')}. Para recibirla ya, abre Garmin Connect en el móvil y pulsa «Sincronizar».` : '.');
+      }
+    } catch (e) { res.textContent = 'No se ha podido contactar con VenB.'; }
+    finally { boton.disabled = false; }
+  };
+})();

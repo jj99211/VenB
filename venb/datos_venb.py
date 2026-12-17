@@ -529,6 +529,30 @@ def _enviar_garmin(*args, salida=False, manual=True):
     return (error, texto) if salida else error
 
 
+def garmin_conectada():
+    """Hay cuenta de Garmin guardada y garmindb instalado (para enviar recorridos, 4.15)."""
+    return bool(usuario_garmin() and _python_garmindb())
+
+
+def dispositivos_garmin():
+    """(error, [{id, nombre}]) de los dispositivos de Garmin Connect que admiten recorridos."""
+    error, texto = _enviar_garmin('dispositivos', salida=True)
+    try:
+        return error, ([] if error else json.loads(texto or '[]'))
+    except ValueError:
+        return 'Respuesta de Garmin Connect no válida.', []
+
+
+def enviar_recorrido_garmin(gpx, nombre, ids):
+    """Guarda el GPX como recorrido en Garmin Connect y lo envía a los dispositivos ids. (error, {curso, enviados})."""
+    args = ['recorrido', gpx, nombre] + ([','.join(str(int(i)) for i in ids)] if ids else [])
+    error, texto = _enviar_garmin(*args, salida=True)
+    try:
+        return error, ({} if error else json.loads(texto or '{}'))
+    except ValueError:
+        return 'Respuesta de Garmin Connect no válida.', {}
+
+
 # ---------- Cuenta de Garmin (garmindb) ----------
 _descarga = {}
 

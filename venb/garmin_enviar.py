@@ -5,6 +5,9 @@ Uso: python garmin_enviar.py probar
      python garmin_enviar.py peso AAAA-MM-DDTHH:MM:SS KILOS
      python garmin_enviar.py equipo     (bicis de Garmin Connect y sus actividades, en JSON por la salida estándar)
      python garmin_enviar.py nombres N  (nombre de las N últimas actividades, en JSON {id: nombre} por la salida estándar)
+     python garmin_enviar.py dispositivos   (los que admiten recorridos, en JSON [{id, nombre}])
+     python garmin_enviar.py recorrido RUTA.gpx "Nombre" [ID,ID…]   (lo guarda en Garmin Connect y lo envía a esos dispositivos;
+                                        JSON {curso, enviados}). Experimental (4.15): vías no oficiales de Garmin Connect
 Sale con 0 si Garmin lo acepta; si no, escribe el motivo en la salida de errores."""
 import json
 import re
@@ -42,12 +45,73 @@ def _equipo(c):
     return salida
 
 
+def _dispositivos(c):
+    return [{'id': d['deviceId'], 'nombre': d.get('displayName') or d.get('productDisplayName') or str(d['deviceId'])}
+            for d in (c.get_devices() or []) if d.get('courseCapable') and d.get('deviceStatus', 'active') == 'active']
+
+
+def _recorrido(c, gpx, nombre, ids):
+    """Importa el GPX como recorrido (Garmin convierte los waypoints en puntos del recorrido), lo guarda como privado
+    y lo envía a los dispositivos. La importación no conserva la altitud: se pone la del GPX."""
+    import math
+    import xml.etree.ElementTree as ET
+    with open(gpx, 'rb') as f:
+        r = c.client.request('POST', 'connectapi', '/course-service/course/import', api=True,
+                             files={'file': (os.path.basename(gpx), f, 'application/gpx+xml')})
+    curso = r.json()
+    geo = curso.get('geoPoints') or []
+    if len(geo) < 2:
+        raise RuntimeError('Garmin Connect no ha podido leer el track.')
+    alt = {}
+    for e in ET.parse(gpx).getroot().iter():
+        if e.tag.endswith('trkpt'):
+            z = next((x.text for x in e if x.tag.endswith('ele')), None)
+            if z:
+                alt[(round(float(e.get('lat')), 5), round(float(e.get('lon')), 5))] = float(z)
+    ultima = None
+    for g in geo:
+        g['elevation'] = alt.get((round(g['latitude'], 5), round(g['longitude'], 5)), ultima)
+        ultima = g['elevation']
+    zs = [g['elevation'] for g in geo if g['elevation'] is not None]
+    sube = sum(max(0, b - a) for a, b in zip(zs, zs[1:]))
+    baja = sum(max(0, a - b) for a, b in zip(zs, zs[1:]))
+    lat = [g['latitude'] for g in geo]
+    lon = [g['longitude'] for g in geo]
+    curso.update({
+        'courseName': nombre[:80], 'rulePK': 2, 'activityTypePk': 2, 'coordinateSystem': 'WGS84', 'sourceTypeId': 3,
+        'distanceMeter': geo[-1].get('distance') or 0, 'elevationGainMeter': round(sube, 1), 'elevationLossMeter': round(baja, 1),
+        'startPoint': dict(geo[0]),
+        'boundingBox': {'lowerLeft': {'latitude': min(lat), 'longitude': min(lon)},
+                        'upperRight': {'latitude': max(lat), 'longitude': max(lon)},
+                        'lowerLeftLatIsSet': True, 'lowerLeftLongIsSet': True, 'upperRightLatIsSet': True, 'upperRightLongIsSet': True},
+    })
+    for cp in curso.get('coursePoints') or []:
+        if cp.get('elevation') is None:
+            cp['elevation'] = alt.get((round(cp['lat'], 5), round(cp['lon'], 5)))
+    guardado = c.client.request('POST', 'connectapi', '/course-service/course', api=True, json=curso).json()
+    cid = guardado.get('courseId')
+    if not cid:
+        raise RuntimeError('Garmin Connect no ha guardado el recorrido.')
+    enviados = []
+    disp = {d['id']: d['nombre'] for d in _dispositivos(c)}
+    msgs = [{'deviceId': int(i), 'messageUrl': f'course-service/course/fit/{cid}/{int(i)}?elevation=true',
+             'messageType': 'courses', 'messageName': nombre[:80], 'groupName': None, 'priority': 1,
+             'fileType': 'FIT', 'metaDataId': cid} for i in ids if int(i) in disp]
+    if msgs:
+        c.client.request('POST', 'connectapi', '/device-service/devicemessage/messages', api=True, json=msgs)
+        enviados = [disp[m['deviceId']] for m in msgs]
+    return {'curso': cid, 'enviados': enviados}
+
+
 def _argumentos():
     a = sys.argv[1:]
-    if a in (['probar'], ['equipo']):
+    if a in (['probar'], ['equipo'], ['dispositivos']):
         return a[0], None, None
     if len(a) == 2 and a[0] == 'nombres' and a[1].isdigit() and 1 <= int(a[1]) <= 200:
         return a[0], int(a[1]), None
+    if len(a) in (3, 4) and a[0] == 'recorrido' and os.path.isfile(a[1]) and a[2].strip():
+        ids = [i for i in (a[3].split(',') if len(a) == 4 else []) if i.isdigit()]
+        return a[0], a[1], (a[2].strip(), ids)
     if len(a) == 3 and a[0] == 'nombre' and a[1].isdigit() and a[2].strip():
         return a
     if len(a) == 3 and a[0] == 'peso':
@@ -73,6 +137,10 @@ def main():
             print(perfil.get('fullName') or perfil.get('displayName') or '')
         elif orden == 'nombre':
             g.client.set_activity_name(x, y.strip())
+        elif orden == 'dispositivos':
+            print(json.dumps(_dispositivos(g.client), ensure_ascii=False))
+        elif orden == 'recorrido':
+            print(json.dumps(_recorrido(g.client, x, *y), ensure_ascii=False))
         elif orden == 'equipo':
             print(json.dumps(_equipo(g.client)))
         elif orden == 'nombres':

@@ -1,6 +1,7 @@
 """Elementos geográficos de OpenStreetMap (vía Overpass) alrededor del track, con caché."""
 import hashlib
 import json
+import os
 import re
 import sys
 import time
@@ -18,7 +19,76 @@ CACHE = _CACHE / "overpass"
 SERVIDORES = ["https://overpass-api.de/api/interpreter",
               "https://overpass.kumi.systems/api/interpreter",
               "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
+
+
+def servidores():
+    """Servidores de Overpass, por orden. Si el usuario ha puesto el suyo en Ajustes («Servidor de OpenStreetMap»,
+    que VenB pasa en GENERADOR_OVERPASS), va primero y los públicos quedan de reserva. Se quitan los que han
+    respondido con un veto en esta generación."""
+    propio = os.environ.get("GENERADOR_OVERPASS", "").strip()
+    lista = ([propio] if propio else []) + [u for u in SERVIDORES if u != propio]
+    return [u for u in lista if u not in _vetados] or lista
+
+
+# servidores que han vetado esta conexión (p. ej. overpass-api.de: «Your queries are permanently banned»)
+_vetados = set()
+
+
+def _error_overpass(datos):
+    """Texto del error si la respuesta no es válida (veto, tiempo o memoria agotados), o None. Overpass puede responder
+    con código 200 y un error: si se guardara en la caché, la zona quedaría vacía para siempre sin avisar."""
+    if not isinstance(datos, dict):
+        return "respuesta no válida"
+    if datos.get("error"):
+        return str(datos["error"]).strip()[:160]
+    aviso = str(datos.get("remark", ""))
+    if "error" in aviso.lower() or "timed out" in aviso.lower():
+        return f"respuesta incompleta ({aviso.strip()[:80]})"
+    if not isinstance(datos.get("elements"), list):
+        return "respuesta sin datos"
+    return None
 AGENTE = {"User-Agent": "generador-mapas-bici/0.1 (uso personal)"}
+
+
+# Trato a los servidores públicos (4.15): tras un 429 («demasiadas consultas»), ese servidor descansa al menos 30 s; con
+# otros fallos, una espera que se dobla; y entre dos consultas al mismo servidor pasa al menos PAUSA. No respetar los 429
+# acaba en un veto automático de la conexión.
+DESCANSO_429 = 30
+PAUSA = 1.5
+_descanso = {}      # url: momento (time.monotonic) a partir del cual se le puede volver a preguntar
+
+
+def _anotar_fallo(url, intento, codigo=None, retry_after=None):
+    """Aparta un servidor un rato tras un fallo."""
+    if codigo == 429:
+        pedido = int(retry_after) if str(retry_after or "").strip().isdigit() else 0
+        seg = min(300, max(DESCANSO_429 * 2 ** intento, pedido))
+    else:
+        seg = min(60, 5 * 2 ** intento)
+    _descanso[url] = time.monotonic() + seg
+
+
+def _elegir_servidor(ultimo=None):
+    """Servidor para la consulta siguiente, esperando si hace falta: el primero que no esté descansando (tras un fallo,
+    mejor otro que el que ha fallado); si descansan todos, el que antes acabe. None si todos han vetado la conexión."""
+    lista = [u for u in servidores() if u not in _vetados]
+    if not lista:
+        return None
+    if ultimo in lista and len(lista) > 1:
+        i = lista.index(ultimo)
+        lista = lista[i + 1:] + lista[:i + 1]
+    ahora = time.monotonic()
+    # a igual espera, el primero; por la simple pausa entre consultas no se cambia de servidor
+    url = min(lista, key=lambda u: max(PAUSA, _descanso.get(u, 0) - ahora))
+    espera = _descanso.get(url, 0) - ahora
+    if espera > 0:
+        time.sleep(espera)
+    return url
+
+
+def _es_local(url):
+    """Servidor propio en este ordenador o en la red de casa: sin pausa entre consultas."""
+    return url not in SERVIDORES
 
 
 def _fichero(q):
@@ -36,25 +106,36 @@ def _consulta(q, guardar=True, intentos=6):
     if q in _sin_red:
         raise RuntimeError(_sin_red[q])
     CACHE.mkdir(parents=True, exist_ok=True)
-    ultimo = None
+    ultimo, fallido = None, None
     for intento in range(intentos):
-        url = SERVIDORES[intento % len(SERVIDORES)]
+        url = _elegir_servidor(fallido)
+        if url is None:
+            break                        # todos han vetado la conexión: no se insiste
+        codigo = espera = None
         try:
             r = requests.post(url, data={"data": q}, headers=AGENTE, timeout=240)
-            if r.status_code == 200:
+            codigo, espera = r.status_code, r.headers.get("Retry-After")
+            if codigo == 200:
                 datos = r.json()
-                aviso = str(datos.get("remark", ""))
-                if "error" in aviso.lower() or "timed out" in aviso.lower():
-                    # el servidor cortó la consulta (tiempo o memoria): la respuesta está incompleta, no se guarda
-                    raise ValueError(f"respuesta incompleta ({aviso.strip()[:80]})")
+                error = _error_overpass(datos)
+                if error:
+                    # veto, o el servidor cortó la consulta (tiempo o memoria): no se guarda
+                    if "banned" in error.lower():
+                        _vetados.add(url)
+                        error = f"{url.split('/')[2]} ha vetado esta conexión ({error[:80]})"
+                    raise ValueError(error)
                 if guardar:
                     _guardar(fichero, json.dumps(datos))
+                if not _es_local(url):
+                    _descanso[url] = time.monotonic() + PAUSA
                 return datos
-            ultimo = f"HTTP {r.status_code}"
+            ultimo = f"HTTP {codigo}"
         except (requests.RequestException, ValueError) as e:
             ultimo = e
+        _anotar_fallo(url, intento, codigo, espera)
+        fallido = url
         if intento < intentos - 1:
-            time.sleep(min(60, 5 * 2 ** intento))     # el servidor pide doblar la espera en cada reintento
+            time.sleep(min(20, 2 * 2 ** intento))     # ni siquiera a otro servidor se le pregunta al momento
     raise RuntimeError(f"Overpass no responde: {ultimo}")
 
 
@@ -63,12 +144,29 @@ def probar_servidor(tiempo_max=45):
     Devuelve {"estado": "bien"|"lento"|"saturado", "segundos": s, "texto": explicación}."""
     q = '[out:json][timeout:25];node["place"="city"]["name"="Madrid"](40.3,-3.8,40.5,-3.6);out ids;'
     t0 = time.time()
+    url = servidores()[0]
+    falta = _descanso.get(url, 0) - time.monotonic()
+    if falta > PAUSA:             # ha pedido hace un momento que esperemos: no se le pregunta otra vez
+        return {"estado": "saturado", "segundos": 0.0,
+                "texto": f"El servidor de OpenStreetMap ha pedido una pausa. Vuelve a probar dentro de {round(falta) + 1} s."}
     try:
-        r = requests.post(SERVIDORES[0], data={"data": q}, headers=AGENTE, timeout=tiempo_max)
+        r = requests.post(url, data={"data": q}, headers=AGENTE, timeout=tiempo_max)
         seg = time.time() - t0
         if r.status_code != 200:
+            if r.status_code == 429:
+                _anotar_fallo(url, 0, 429, r.headers.get("Retry-After"))
             return {"estado": "saturado", "segundos": round(seg, 1),
                     "texto": f"El servidor de OpenStreetMap no atiende ahora (HTTP {r.status_code}). Mejor genera en otro momento."}
+        try:
+            error = _error_overpass(r.json())
+        except ValueError:
+            error = "respuesta no válida"
+        if error:
+            veto = "banned" in error.lower()
+            return {"estado": "saturado", "segundos": round(seg, 1),
+                    "texto": (f"El servidor de OpenStreetMap ({url.split('/')[2]}) ha vetado tu conexión. Prueba desde otra red (p. ej. los "
+                              "datos del móvil), cambia de IP o pon en Ajustes otro servidor de OpenStreetMap." if veto else
+                              f"El servidor de OpenStreetMap ha respondido con un error ({error[:80]}). Mejor genera en otro momento.")}
     except requests.RequestException:
         return {"estado": "saturado", "segundos": round(time.time() - t0, 1),
                 "texto": f"El servidor de OpenStreetMap no respondió en {tiempo_max} s (o no hay conexión). Mejor genera en otro momento."}

@@ -21,6 +21,7 @@ from generador import ficha_opciones as FC
 import copia as CO
 import datos_venb as D
 import diario as DI
+import nombre_corto as NC
 import importar as IM
 import planificador as PL
 from generador import video as VI
@@ -893,12 +894,13 @@ AJUSTES_NUM = (('mes_inicio_temporada', 1, 12), ('cierre_dia_inicio', 15, 28), (
                ('plan_parada_min', 0, 600))
 # Lo que «Valores por defecto» devuelve a predeterminados.json (no el calendario, el peso, Garmin ni las bicis)
 AJUSTES_DEFECTO = [k for k, _, _ in AJUSTES_NUM if k != 'mes_inicio_temporada'] + ['sueno_referencia_h', 'sensores_vigilar', 'plan_mapa_base', 'plan_web_base',
-                                                                                'plan_salidas', 'calendario_defecto_ver', 'comprimir_pdf']
+                                                                                'plan_salidas', 'calendario_defecto_ver', 'comprimir_pdf', 'overpass_servidor']
 
 
 @app.post('/ajustes/defecto')
 def ajustes_defecto():
-    R.quitar_ajustes(['plan_parada_min', 'plan_mapa_base', 'plan_salidas', 'plan_web_base', 'comprimir_pdf'] if RUTAS else AJUSTES_DEFECTO)
+    R.quitar_ajustes(['plan_parada_min', 'plan_mapa_base', 'plan_salidas', 'plan_web_base', 'comprimir_pdf', 'overpass_servidor'] if RUTAS else AJUSTES_DEFECTO)
+    PL.aplicar_overpass()
     return redirect(url_for('ajustes'))
 
 
@@ -972,6 +974,11 @@ def ajustes():
             if web and not re.match(r'https?://[^\s"<>]+$', web):
                 abort(400, 'La dirección de publicación debe empezar por https:// (o http://).')
             cambios['plan_web_base'] = web
+        if 'overpass_servidor' in request.form:
+            srv = request.form['overpass_servidor'].strip()
+            if srv and not re.match(r'https?://[^\s"<>]+$', srv):
+                abort(400, 'La dirección del servidor de OpenStreetMap debe empezar por http:// o https://')
+            cambios['overpass_servidor'] = srv
         if not RUTAS:     # VenB Rutas solo tiene los apartados del Planificador (los ajustes se comparten con VenB)
             cambios['sensores_vigilar'] = [k for k in request.form.getlist('sensores_vigilar') if k in D.SENSORES]
             rod = request.form.get('bici_rodillo', '')
@@ -981,6 +988,7 @@ def ajustes():
             cambios['rodillo_manda'] = bool(request.form.get('rodillo_manda'))
             cambios['calendario_defecto_ver'] = bool(request.form.get('calendario_defecto_ver'))
         R.guardar_ajustes(cambios)
+        PL.aplicar_overpass()
         url = request.form.get('calendario_url', '').strip()
         if url and not url.startswith('https://'):
             abort(400, 'La dirección del calendario debe empezar por https://')
@@ -1334,7 +1342,67 @@ def plan_ver(pid):
     return render_template('plan.html', e=e, qr_app=PL._qr_svg(PL.APP_EN_RUTA), nombre_archivo_ruta=PL.carpeta_web(pid) + '.venb.json', app_en_ruta=PL.APP_EN_RUTA, a=PL.analisis(pid), p=PL.parametros(pid), ficheros=PL.ficheros(pid), documentos=PL.documentos(pid), reciente=PL.velocidad_reciente(),
                            iframe=PL.codigo_iframe(pid), carpeta_web=PL.carpeta_web(pid), reglas=PL.reglas_rm(), modalidades=PL.MODALIDADES, salidas=PL.SALIDAS, grupos_salidas=PL.GRUPOS_SALIDAS, tipos=PL.TIPOS_PARADA, paletas=PL.PALETAS, estilos=PL.ESTILOS_INFOGRAFIA, aj=R.ajustes(),
                            clubes=CL.lista(), banderas=PL.banderas(), mapas_ficha=FC.MAPAS, tipos_ruta=FC.TIPOS_RUTA, max_texto_ficha=PL.MAX_TEXTO_FICHA,
-                           fondos_video=VI.FONDOS, duraciones_video=VI.DURACIONES)
+                           fondos_video=VI.FONDOS, duraciones_video=VI.DURACIONES, garmin_listo=not RUTAS and D.garmin_conectada(), con_garmin=not RUTAS)
+
+
+# 4.15 (experimental): el GPX con waypoints, como recorrido de Garmin Connect y a los dispositivos elegidos
+def _nombres_wpt(gpx):
+    import html
+    with open(gpx, encoding='utf-8') as f:
+        return [html.unescape(m) for m in re.findall(r'<wpt\b[^>]*>.*?<name>(.*?)</name>', f.read(), re.S)]
+
+
+def _gpx_nombres_cortos(gpx, nombres):
+    """Copia temporal del GPX con los waypoints de más de 15 letras renombrados (los elegidos o los propuestos)."""
+    import html
+    import tempfile
+
+    def cambiar(m):
+        n = html.unescape(m.group(2))
+        if len(n) > NC.MAX_GARMIN:
+            n = (str(nombres.get(n) or '').strip() or NC.nombre_corto(n))[:NC.MAX_GARMIN]
+        return m.group(1) + html.escape(n, quote=False) + m.group(3)
+    with open(gpx, encoding='utf-8') as f:
+        texto = re.sub(r'(<wpt\b[^>]*>.*?<name>)(.*?)(</name>)', cambiar, f.read(), flags=re.S)
+    fd, ruta = tempfile.mkstemp(suffix='_' + os.path.basename(gpx))
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        f.write(texto)
+    return ruta
+
+
+def _gpx_plan(pid):
+    _plan(pid)
+    if RUTAS:
+        abort(404)
+    PL.asegurar_gpx(pid)
+    d = next((d for d in PL.documentos(pid) if d['gpx']), None)
+    if not d:
+        abort(404)
+    return PL.fichero(pid, d['ficheros'][0][1])
+
+
+@app.get('/planificador/<pid>/garmin/dispositivos')
+def plan_garmin_dispositivos(pid):
+    gpx = _gpx_plan(pid)
+    error, lista = D.dispositivos_garmin()
+    largos = [{'nombre': n, 'propuesto': NC.nombre_corto(n)} for n in dict.fromkeys(_nombres_wpt(gpx)) if len(n) > NC.MAX_GARMIN]
+    return jsonify(error=error, dispositivos=lista, largos=largos, maximo=NC.MAX_GARMIN)
+
+
+@app.post('/planificador/<pid>/garmin/enviar')
+def plan_garmin_enviar(pid):
+    gpx = _gpx_plan(pid)
+    datos = request.get_json(silent=True) or {}
+    ids = [i for i in datos.get('ids', []) if str(i).isdigit()]
+    p, a, e = PL.parametros(pid), PL.analisis(pid), _plan(pid)
+    nombre = ((p or {}).get('nombre') or (a or {}).get('nombre') or e.get('nombre') or 'Ruta VenB').strip()
+    nombres = datos.get('nombres') if isinstance(datos.get('nombres'), dict) else {}
+    corto = _gpx_nombres_cortos(gpx, nombres)
+    try:
+        error, r = D.enviar_recorrido_garmin(corto, nombre, ids)
+    finally:
+        os.remove(corto)
+    return jsonify(error=error, **(r or {}))
 
 
 @app.post('/planificador/bandera')
@@ -1451,6 +1519,8 @@ def plan_zip(pid):
 def plan_web(pid):
     _plan(pid)
     try:
+        if request.args.get('carpeta') is not None:     # 4.15: nombre de la carpeta elegido (se valida y se recuerda)
+            PL.poner_carpeta_web(pid, request.args['carpeta'])
         ruta = PL.exportar_web(pid, ficha=request.args.get('modo') != 'horario')
     except PL.ErrorPlan as e:
         return redirect(url_for('plan_ver', pid=pid, error=str(e), _anchor='documentos'))

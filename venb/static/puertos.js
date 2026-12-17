@@ -32,6 +32,16 @@
   }));
   if (!D.a) return;
 
+  // Al recargar la página tras «Guardar cambios y recalcular», Firefox vuelve a poner en los campos lo que había escrito,
+  // por su posición en la página, no lo que ha guardado VenB. Como VenB ordena los puntos por km (y los puertos por el
+  // pie), cada valor caía en otra fila: nombres, km e iconos descolocados hasta guardar otra vez (aviso de un usuario,
+  // 14/12/2026). Los campos toman siempre lo que trae la página (además de autocomplete="off" en la plantilla).
+  document.querySelectorAll('#lista-puertos input, #lista-puertos select, #documentos input, #documentos select').forEach(el => {
+    if (el.type === 'checkbox' || el.type === 'radio') el.checked = el.defaultChecked;
+    else if (el.tagName === 'SELECT') { if ([...el.options].some(o => o.defaultSelected)) [...el.options].forEach(o => { o.selected = o.defaultSelected; }); else el.selectedIndex = 0; }
+    else el.value = el.defaultValue;
+  });
+
   // ---- perfil de la ruta con los puertos
   const svg = document.getElementById('perfil-ruta');
   if (svg && D.a.perfil && D.a.perfil.length > 1) {
@@ -73,7 +83,7 @@
   const tipos = Object.entries(D.tipos);
   function filaPunto(nombre, km, tipo) {
     const tr = document.createElement('tr');
-    tr.innerHTML = '<td class="num">·</td><td><input type="text" class="w-nombre" maxlength="60" aria-label="Nombre del punto"></td>' +
+    tr.innerHTML = '<td class="num">·</td><td><input type="text" autocomplete="off" class="w-nombre" maxlength="60" aria-label="Nombre del punto"></td>' +
       '<td class="num"><span class="con-mapa"><input type="number" class="w-km" step="0.05" aria-label="km"><button type="button" class="discreto ed-mapa" title="Elegir el punto en el mapa" aria-label="Elegir el punto en el mapa">📍</button></span></td><td><select class="w-tipo" aria-label="Tipo"></select></td>' +
       '<td class="num suave">al guardar</td><td><button type="button" class="discreto w-quitar">Quitar</button></td>';
     tr.querySelector('.w-nombre').value = nombre;

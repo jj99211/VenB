@@ -37,5 +37,6 @@
  "calendario_defecto_nombre": "Brevets Randonneurs en España",
  "calendario_defecto_ver": true,
  "planificador_marca": {"texto": "Vivir en bici - https://www.vivirenbici.es", "logo": "logo_marca.png"},
- "comprimir_pdf": true
+ "comprimir_pdf": true,
+ "overpass_servidor": ""
 }
