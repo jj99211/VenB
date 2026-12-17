@@ -28,6 +28,7 @@ LADO_LOGO = 1024        # lado mayor de los logotipos guardados (los menores no 
 FORMATO = 2             # 2 (4.00): logotipos estándar y versión blanca; los perfiles anteriores se adaptan al abrir Ajustes
 COLOR = '#d7322b'       # colores por defecto de la ficha «versión club»: fondo y acento (degradados y relleno del perfil)
 ACENTO = '#f5c400'
+MACIZO = 0.85           # versión blanca que llena más de esto de su silueta (un disco blanco): la ficha usa el color
 CATEGORIAS_PUNTOS = ('E', '1', '2', '3')    # puertos que puntúan en la ficha: Especial y de 1.ª a 3.ª
 
 
@@ -53,7 +54,47 @@ def club(cid):
     c.setdefault('acento', ACENTO)
     c.setdefault('puntos', {})
     c.setdefault('invertidos', [])
+    # logotipos cuya versión blanca pierde el dibujo: en la ficha van en color (no se guarda: se mide al abrir)
+    c['en_color'] = [n for n in c['logos'] if blanca_maciza(os.path.join(_carpeta(cid), blanco(n)))]
     return c
+
+
+_macizas = {}
+
+
+def blanca_maciza(ruta):
+    """¿La versión blanca es una mancha sin dibujo? Mide qué parte de su silueta (envolvente convexa) es blanca: un
+    escudo de colores en un disco queda como un disco blanco con apenas unas letras (0,94), mientras que las letras, las
+    ruedas o una llave inglesa dejan huecos (0,46–0,70 en los clubes probados). Con caché por fecha del fichero."""
+    try:
+        clave = (ruta, os.path.getmtime(ruta))
+    except OSError:
+        return False
+    if clave not in _macizas:
+        import numpy as np
+        from PIL import Image, ImageDraw
+        from scipy.spatial import ConvexHull
+        try:
+            im = Image.open(ruta).convert('RGBA')
+            m = np.asarray(im)[..., 3] > 127
+            ys, xs = np.nonzero(m)
+            lleno = 0.0
+            if len(xs) >= 50:
+                h = ConvexHull(np.c_[xs, ys])
+                env = Image.new('L', im.size, 0)
+                ImageDraw.Draw(env).polygon([(float(xs[i]), float(ys[i])) for i in h.vertices], fill=1)
+                lleno = float(m.sum() / max(1, np.asarray(env).sum()))
+        except Exception:
+            lleno = 0.0
+        _macizas[clave] = lleno > MACIZO
+    return _macizas[clave]
+
+
+def logo_ficha(cid, n):
+    """Logotipo n del club para la cabecera de la ficha «versión club»: la versión blanca o, si en blanco se pierde
+    el dibujo (`blanca_maciza`), el logotipo en color."""
+    ruta = ruta_blanco(cid, n)
+    return os.path.join(_carpeta(cid), n) if blanca_maciza(ruta) else ruta
 
 
 def blanco(n):

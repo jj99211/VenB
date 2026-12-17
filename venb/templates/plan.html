@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block titulo %}VenB: {{ e.nombre or 'Planificador' }}{% endblock %}
 {% block cuerpo %}
-<div class="titulo-pagina"><h1>{{ (p.nombre if p else (a.nombre if a else e.nombre)) or 'Ruta' }}</h1>
+<div class="titulo-pagina"><h1>{{ (e.nombre if e.nombre_propio else (p.nombre if p else (a.nombre if a else e.nombre))) or 'Ruta' }}</h1>
   <div class="botones-nav">{% if a %}<a class="boton-nav" href="{{ url_for('plan_puertos', pid=e.id) }}" title="Los puertos de la ruta con su coeficiente y categoría, y una ficha por puerto">⛰ Perfiles de puertos de esta ruta</a>{% endif %}<a class="boton-nav" href="{{ url_for('planificador') }}">← Volver al listado de rutas</a></div></div>
 {% if e.evento %}{% set ev = evento_de_plan(e.evento) %}{% if ev %}<p class="suave">Prueba del calendario: <a href="{{ url_for('evento_editar', eid=ev.id) }}">{{ ev.nombre }}</a> ({{ ev.fecha|iso_fecha }}).</p>{% endif %}{% endif %}
 
@@ -23,7 +23,7 @@
 </section>
 {% else %}
 
-<script type="application/json" id="datos-plan">{{ {'a': a, 'p': p, 'reciente': reciente, 'reglas': reglas, 'fase': e.fase, 'urlGenerar': url_for('plan_generar', pid=e.id), 'urlPuntos': url_for('plan_puntos', pid=e.id), 'urlEstado': url_for('plan_estado', pid=e.id), 'urlTrazado': url_for('plan_trazado', pid=e.id)}|tojson }}</script>
+<script type="application/json" id="datos-plan">{{ {'a': a, 'p': p, 'nombre': e.nombre if e.nombre_propio else None, 'reciente': reciente, 'reglas': reglas, 'fase': e.fase, 'urlGenerar': url_for('plan_generar', pid=e.id), 'urlPuntos': url_for('plan_puntos', pid=e.id), 'urlEstado': url_for('plan_estado', pid=e.id), 'urlTrazado': url_for('plan_trazado', pid=e.id)}|tojson }}</script>
 
 {% if request.args.error %}<div class="aviso alto">{{ request.args.error }}</div>{% endif %}
 {% if a.avisos %}<div class="aviso medio"><b>Avisos:</b><ul class="lista">{% for x in a.avisos %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
@@ -31,7 +31,7 @@
 <section class="panel">
   <h2>Datos de la ruta</h2>
   <div class="linea-campos">
-    <label>Nombre<input id="nombre" maxlength="80" size="28"></label>
+    <label>Nombre<input id="nombre" maxlength="80" size="28" data-guardar="{{ url_for('plan_nombre', pid=e.id) }}" aria-describedby="nombre-aviso"> <span id="nombre-aviso" class="suave" aria-live="polite"></span></label>
     <label>Subtítulo <span class="suave">(opcional)</span><input id="subtitulo" maxlength="120" size="28" placeholder="Madrid · Gijón · Madrid"></label>
   </div>
   <p class="suave" id="origen-hoja">{{ a.puntos|length }} puntos de la hoja, {{ a.puntos|selectattr('control')|list|length }} controles.

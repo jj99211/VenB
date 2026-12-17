@@ -144,10 +144,12 @@
       {% for l in c.logos %}<span class="logo-ficha"><img class="logo-club cuadros" src="{{ url_for('club_logo', cid=c.id, nombre=l) }}?v={{ range(100000)|random }}" alt="Logotipo {{ loop.index }}">
         {% if l in (c.originales or {}) %}<button class="discreto" name="fondo_restaurar" value="{{ l }}">Recuperar el original</button>
         {% else %}<button class="discreto" name="fondo_quitar" value="{{ l }}">Quitar el fondo</button>{% endif %}
-        <img class="logo-club logo-blanco" style="background:{{ c.color }}" src="{{ url_for('club_logo', cid=c.id, nombre=l[:-4] ~ '_blanco.png') }}?v={{ range(100000)|random }}" alt="Versión blanca del logotipo {{ loop.index }}">
+        {% if l in c.en_color %}<img class="logo-club logo-blanco" style="background:{{ c.color }}" src="{{ url_for('club_logo', cid=c.id, nombre=l) }}?v={{ range(100000)|random }}" alt="Logotipo {{ loop.index }} sobre el color de la ficha">
+        <span class="ayuda">En blanco se perdería el dibujo: la ficha lo lleva en color.</span>
+        {% else %}<img class="logo-club logo-blanco" style="background:{{ c.color }}" src="{{ url_for('club_logo', cid=c.id, nombre=l[:-4] ~ '_blanco.png') }}?v={{ range(100000)|random }}" alt="Versión blanca del logotipo {{ loop.index }}">{% endif %}
         <button class="discreto" name="invertir" value="{{ l }}" title="Cambia qué partes del logotipo quedan en blanco y cuáles transparentes">Invertir la versión blanca</button>
         <label class="casilla"><input type="checkbox" name="quitar_logo" value="{{ l }}"> Borrar</label></span>{% endfor %}
-      </span><span class="ayuda">El fondo a cuadros indica las zonas transparentes. Debajo, la versión blanca sobre el color de fondo de la ficha: si las letras desaparecen, prueba «Invertir la versión blanca».</span></div>{% endif %}
+      </span><span class="ayuda">El fondo a cuadros indica las zonas transparentes. Debajo, como irá en la ficha: la versión blanca sobre el color de fondo (si las letras desaparecen, prueba «Invertir la versión blanca»), o el logotipo en color si en blanco quedaría como una mancha.</span></div>{% endif %}
     <p class="botones"><button>Guardar cambios</button> <a href="{{ url_for('ajustes', _anchor='club-nuevo') }}">Cancelar</a></p>
   </form>
   </div>

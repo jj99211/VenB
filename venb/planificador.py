@@ -1000,8 +1000,26 @@ def generar(pid, datos):
         raise ErrorPlan('El plan todavía no está analizado.')
     p = validar(datos, a)
     _escribir(d, 'parametros.json', p)
-    _estado(d, fase='generando', nombre=p['nombre'], error=None, aviso_mapas=None, detenido=None, inicio_generar=datetime.now().isoformat(timespec='seconds'))
+    propio = {'nombre_propio': True} if p['nombre'] != a.get('nombre') else {}
+    _estado(d, fase='generando', nombre=p['nombre'], error=None, aviso_mapas=None, detenido=None, inicio_generar=datetime.now().isoformat(timespec='seconds'),
+            **propio)
     _lanzar(d, 'generar')
+
+
+def poner_nombre(pid, nombre):
+    """Guarda el nombre del plan en cuanto se escribe en la página (sin esperar a «Generar»): en el estado (lista de
+    planes), con la marca de nombre propio para que volver a analizar la ruta no lo cambie por el del GPX, y en los
+    parámetros, si los hay. Lo que ya está generado lleva el nombre anterior hasta que se vuelva a generar."""
+    d = _carpeta(pid)
+    nombre = ' '.join(str(nombre or '').split())[:80]
+    if not nombre:
+        raise ErrorPlan('El nombre no puede quedar vacío.')
+    _estado(d, nombre=nombre, nombre_propio=True)
+    p = _leer(d, 'parametros.json')
+    if p:
+        p['nombre'] = nombre
+        _escribir(d, 'parametros.json', p)
+    return nombre
 
 
 def validar(datos, a, borrador=False):
@@ -1244,6 +1262,13 @@ def _analizar(d):
     nombre = ' '.join(str(meta.get('nombre') or track.nombre or e.get('nombre') or 'Ruta').split())
     if re.fullmatch(r'(?i)(track|ruta|course)?[\s_0-9-]*', nombre):
         nombre = e.get('nombre') or 'Ruta'
+    # el que ha puesto el usuario, no el del GPX (4.18); en los planes anteriores, el de los parámetros si se cambió
+    previo_p, previo_a = (_leer(d, 'parametros.json') or {}).get('nombre'), (_leer(d, 'analisis.json') or {}).get('nombre')
+    if e.get('nombre_propio') and e.get('nombre'):
+        nombre = e['nombre']
+    elif previo_p and previo_a and previo_p != previo_a:
+        nombre = previo_p
+        _estado(d, nombre=nombre, nombre_propio=True)
     a = {'nombre': nombre[:80], 'salida': salida.isoformat(timespec='minutes') if salida else None, 'limite_h': limite,
          'modalidad': ('sb' if distancia >= 1200 else 'brevet') if distancia else 'libre',
          'distancia_brm': distancia or (max([x for x in DISTANCIAS_SB if x <= plan.total_km * 1.05] or [1200]) if plan.total_km >= 1140
@@ -1370,12 +1395,15 @@ def _generar(d):
             clubes.migrar()
             ficha['club'] = {'nombre': c['nombre'], 'web': c['web'], 'color': c['color'], 'acento': c['acento'],
                              'puntos': c.get('puntos') or {},
-                             'logo_blanco': clubes.ruta_blanco(c['id'], c['logos'][0]) if c['logos'] else None}
+                             'logo_blanco': clubes.logo_ficha(c['id'], c['logos'][0]) if c['logos'] else None}
         elif marca.get('logo'):   # sin club: la marca de Ajustes, en blanco
             from PIL import Image
             tmp = os.path.join(d, 'logo_blanco_marca.png')
             try:
-                clubes.version_blanca(clubes._estandar(Image.open(marca['logo']).convert('RGBA'))).save(tmp)
+                estandar = clubes._estandar(Image.open(marca['logo']).convert('RGBA'))
+                clubes.version_blanca(estandar).save(tmp)
+                if clubes.blanca_maciza(tmp):       # en blanco se perdería el dibujo: en color
+                    estandar.save(tmp)
                 ficha['club'] = {'logo_blanco': tmp}
             except Exception:
                 pass

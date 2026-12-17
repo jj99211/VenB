@@ -1527,6 +1527,16 @@ def plan_web(pid):
     return send_file(ruta, as_attachment=True, download_name=os.path.basename(ruta)[4:], mimetype='application/zip')
 
 
+@app.post('/planificador/<pid>/nombre')
+def plan_nombre(pid):
+    """Guarda el nombre del plan al escribirlo en la página."""
+    _plan(pid)
+    try:
+        return jsonify(ok=True, nombre=PL.poner_nombre(pid, (request.get_json(silent=True) or {}).get('nombre')))
+    except PL.ErrorPlan as e:
+        return jsonify(ok=False, error=str(e)), 400
+
+
 @app.post('/planificador/<pid>/ficha/sugerida')
 def plan_ficha_sugerida(pid):
     """Contenido sugerido de la ficha «versión club» para lo que hay en la página (club, salida, nombre)."""

@@ -2,6 +2,11 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.18
+
+- **El nombre del plan se guarda al escribirlo**, sin esperar a «Generar». Volver a analizar la ruta o cambiar los puntos ya no lo cambia por el del GPX, ni en la página ni en la lista de planes. Los documentos ya generados conservan el nombre anterior hasta que se vuelvan a generar.
+- **Ficha «versión club» con logotipos de colores:** si en blanco el logotipo quedaría como una mancha sin dibujo (un escudo de colores dentro de un disco), la ficha lo lleva en color. En Ajustes, debajo de cada logotipo se ve tal como irá en la ficha.
+
 ## 4.17
 
 - **VenB y VenB Rutas:** el número de versión sale en la cabecera, junto al nombre.

@@ -230,7 +230,7 @@
       : cs ? 'Sin límite de tiempo: los documentos llevan la hora de paso prevista por cada punto, sin cierres ni márgenes.'
       : 'Sin hora de salida ni límite: los mapas y la infografía no llevan información de tiempo; la tabla de tiempos y la página interactiva cuentan el tiempo desde la salida.';
   }
-  $('nombre').value = P ? P.nombre : A.nombre;
+  $('nombre').value = X.nombre || (P ? P.nombre : A.nombre);   // el guardado al escribirlo manda
   $('subtitulo').value = P ? P.subtitulo : '';
   salida.value = (P ? P.salida : A.salida) || '';
   sinSalida.checked = !!(P && P.sin_salida);
@@ -329,6 +329,18 @@
   $('fc-sugerido').addEventListener('click', () => sugerir(true));
   if ($('club')) $('club').addEventListener('change', () => sugerir());
   $('nombre').addEventListener('input', () => sugerir());
+  // el nombre se guarda al escribirlo, sin esperar a «Generar» (keepalive: aunque se salga de la página)
+  let nombrePedido = null;
+  const guardarNombre = () => {
+    clearTimeout(nombrePedido);
+    const n = $('nombre').value.trim(), aviso = $('nombre-aviso');
+    if (!n) { aviso.textContent = 'El nombre no puede quedar vacío.'; return; }
+    fetch($('nombre').dataset.guardar, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nombre: n }) })
+      .then(r => r.json()).then(j => { aviso.textContent = j.ok ? 'Guardado' : j.error; }).catch(() => { aviso.textContent = 'No se ha podido guardar.'; });
+  };
+  $('nombre').addEventListener('input', () => { $('nombre-aviso').textContent = ''; clearTimeout(nombrePedido); nombrePedido = setTimeout(guardarNombre, 700); });
+  $('nombre').addEventListener('change', guardarNombre);
   ['input', 'change'].forEach(ev => $('salida').addEventListener(ev, () => sugerir()));
   sinSalida.addEventListener('change', () => sugerir());
   cuentaTexto(); vistaBandera();
