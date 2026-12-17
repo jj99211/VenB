@@ -71,12 +71,30 @@ def _encuadre(X, Y, cfg, proporcion, margen=None):
     return xmin, xmax, ymin, ymax
 
 
-def _probar(fig, plan, cfg, panel, km0, km1, X, Y, W, esc, prop):
-    """Coloca las cajas de un mapa con un tamaño de caja y una proporción; devuelve la disposición."""
+def _agrupar(panel, radio_m=300):
+    """Pasos de la ruta por el mismo lugar (a menos de `radio_m`), juntos, en el orden de su primer paso. Es el
+    plan B de `_mejor` cuando las cajas de ida y vuelta, cada una a un lado del track, no caben: entonces cada sitio
+    lleva una sola caja con todos sus pasos."""
+    from .datos import _haversine
+    grupos = []
+    for p in panel:
+        for g in grupos:
+            if _haversine(g[0].lat, g[0].lon, p.lat, p.lon) < radio_m:
+                g.append(p)
+                break
+        else:
+            grupos.append([p])
+    return grupos
+
+
+def _probar(fig, plan, cfg, panel, km0, km1, X, Y, W, esc, prop, agrupar=False):
+    """Coloca las cajas de un mapa con un tamaño de caja y una proporción; devuelve la disposición. Con `agrupar`,
+    los pasos por un mismo sitio comparten caja (`_agrupar`); si no, cada paso repetido lleva la suya y las de ida y
+    vuelta van a lados opuestos del track (`_lados_ida_vuelta`)."""
     tr = plan.track
     sel = (tr.km >= km0) & (tr.km <= km1)
     Hm = int(round(W / prop))
-    cajas = [Caja(fig, p, plan, cfg, esc) for p in panel]
+    cajas = [Caja(fig, g, plan, cfg, esc) for g in (_agrupar(panel) if agrupar else panel)]
     # sentido de la ruta: si es circular (encierra un área apreciable), las cajas la rodean por el borde del
     # mapa en el orden de la ruta (horario o antihorario), y el mapa deja alrededor del track sitio para ellas
     sx, sy = X[sel], Y[sel]
@@ -103,8 +121,11 @@ def _probar(fig, plan, cfg, panel, km0, km1, X, Y, W, esc, prop):
     sx, sy = TX[sel], TY[sel]
     for c in cajas:
         c.objetivo = None
-    if circular and len(cajas) > 2:
-        _objetivos_borde(cajas, W, Hm, (float(sx.mean()), float(sy.mean())), area > 0, _escala(cfg) * esc)
+        c.normal = None
+    repetidas = _lados_ida_vuelta(cajas, tr, TX, TY, area > 0)
+    resto = [c for c in cajas if id(c) not in repetidas]
+    if circular and len(resto) > 2:     # las de ida y vuelta no van al borde: se quedan a su lado del track
+        _objetivos_borde(resto, W, Hm, (float(sx.mean()), float(sy.mean())), area > 0, _escala(cfg) * esc)
     res = (0, 0, 0.0)
     if cajas:
         res = _colocar(cajas, TX, TY, W, Hm, _escala(cfg) * esc, marcas,
@@ -115,19 +136,49 @@ def _probar(fig, plan, cfg, panel, km0, km1, X, Y, W, esc, prop):
             "nota": (forzadas, pisan, lejos)}
 
 
+def _lados_ida_vuelta(cajas, tr, TX, TY, antihorario, radio_m=300):
+    """Pasos repetidos por un mismo sitio (ida y vuelta, salida y final): cada caja, a un lado del track. Con la ruta
+    en el sentido de las agujas del reloj, la ida va a la izquierda del sentido de la marcha (por fuera de la vuelta)
+    y la vuelta al otro lado; en el sentido contrario, al revés. El lado se mide respecto al track de la ida en ese
+    punto. Deja en cada caja `normal` (vector unitario hacia su lado, px) y devuelve los id de las cajas afectadas."""
+    from .datos import _haversine
+    km = np.asarray(tr.km, float)
+    afectadas = set()
+    for i, c in enumerate(cajas):
+        ida = next((o for o in cajas[:i] if _haversine(o.p.lat, o.p.lon, c.p.lat, c.p.lon) < radio_m), None)
+        if ida is None:
+            continue
+        if ida.normal is None:      # sentido de la marcha de la ida (1 km antes y después: no el de una curva)
+            a, b = np.searchsorted(km, [ida.p.km - 1.0, ida.p.km + 1.0])
+            a, b = int(np.clip(a, 0, len(km) - 1)), int(np.clip(b, 0, len(km) - 1))
+            dx, dy = TX[b] - TX[a], TY[b] - TY[a]
+            n = float(np.hypot(dx, dy))
+            if n < 1e-6:
+                continue
+            izq = np.array([-dy, dx]) / n              # izquierda de la marcha (y hacia arriba)
+            ida.normal = izq if not antihorario else -izq
+            afectadas.add(id(ida))
+        c.normal = -ida.normal
+        afectadas.add(id(c))
+    return afectadas
+
+
 def _mejor(fig, plan, cfg, panel, km0, km1, X, Y, W):
     """Primera disposición en la que caben las cajas (INTENTOS); si no cabe ninguna, la menos mala. Con la hoja en
-    A4 (`_prop_fija`), la proporción del mapa está dada y solo se prueba a reducir las cajas."""
+    A4 (`_prop_fija`), la proporción del mapa está dada y solo se prueba a reducir las cajas. Primero, cada paso con
+    su caja (ida y vuelta a cada lado del track); si así no caben, los pasos por un mismo sitio en una sola caja."""
     prop0 = cfg.get("proporcion_mapa", 4 / 3)
     fija = cfg.get("_prop_fija")
     intentos = [(e, fija) for e in dict.fromkeys(e for e, _ in INTENTOS)] if fija else \
         [(esc, min(prop or prop0, prop0)) for esc, prop in INTENTOS]
+    hay_repetidos = len(_agrupar(panel)) < len(panel)
     probadas = []
-    for esc, prop in intentos:
-        d = _probar(fig, plan, cfg, panel, km0, km1, X, Y, W, esc, prop)
-        if d["cabe"]:
-            return d
-        probadas.append(d)
+    for agrupar in ((False, True) if hay_repetidos else (False,)):
+        for esc, prop in intentos:
+            d = _probar(fig, plan, cfg, panel, km0, km1, X, Y, W, esc, prop, agrupar)
+            if d["cabe"]:
+                return d
+            probadas.append(d)
     return min(probadas, key=lambda d: (d["nota"][0], d["nota"][1], d["nota"][2]))
 
 
@@ -204,45 +255,73 @@ def _medir(fig, texto, tam, peso):
 
 class Caja:
     def __init__(self, fig, p, plan, cfg, esc=1.0):
-        """esc: tamaño de la caja respecto al normal (se reduce para que quepan más cajas en un mapa)."""
-        self.p = p
+        """esc: tamaño de la caja respecto al normal (se reduce para que quepan más cajas en un mapa).
+        p: un punto o la lista de los pasos de la ruta por el mismo lugar (`_agrupar`), que comparten una caja."""
+        pasos = list(p) if isinstance(p, (list, tuple)) else [p]
+        p = pasos[0]
+        self.p, self.pasos = p, pasos
         F = _escala(cfg) * esc
         self.F = F
-        margen = p.margen
         tit, txt = cfg.get("tam_titulo", 17 * _escala(cfg)) * esc, cfg.get("tam_texto", 15 * _escala(cfg)) * esc
-        self.lineas = [
-            (_etiqueta_control(p), tit, "bold"),
-            (f"km {p.km:.0f}  (+{p.asc_total:.0f} m)", txt, "medium"),
-        ]
-        # tiempos: hora (o tiempo desde la salida) de paso y, con límite, cierre y margen; sin salida ni límite, nada
         cl = con_limite(plan)
-        if con_tiempos(plan):
-            self.lineas.append((f"{fmt_momento(plan, p.llegada)} h{_txt_parada(p.parada_min)}"
-                                + (f" < {fmt_momento(plan, p.cierre)} h" if cl else ""), txt, "medium"))
-        if cl and p.antes_de_apertura:
-            self.lineas.append((f"¡abre a las {fmt_momento(plan, p.apertura_hoja)} h!" if con_salida(plan)
-                                else f"¡abre a {fmt_momento(plan, p.apertura_hoja)} h!", txt * 0.87, "bold"))
-        # llegar tarde: en las pruebas oficiales, fuera de cierre; en la ruta libre, después del objetivo (esa frase
-        # sustituye a la del margen, para que la caja no se ensanche). Solo con más de 5 min de retraso.
-        tarde = retraso_min(margen) if cl and p.km > 0 else 0
-        self.i_margen = len(self.lineas)
-        if tarde and es_objetivo(plan):
-            self.lineas.append((f"{fmt_retraso(tarde)} después del objetivo", txt * 0.87, "regular"))
-        elif cl and p.km > 0:
-            aviso = "  ¡FUERA DE CIERRE!" if tarde else ""
-            self.lineas.append((f"margen {fmt_dur(margen, signo=True)} h{aviso}",
-                                txt * 0.87, "regular"))
+        self.i_margen = set()           # líneas de retraso (en amarillo)
+        tarde_alguno = False
+
+        def linea_margen(q):
+            # llegar tarde: en las pruebas oficiales, fuera de cierre; en la ruta libre, después del objetivo (esa frase
+            # sustituye a la del margen, para que la caja no se ensanche). Solo con más de 5 min de retraso.
+            nonlocal tarde_alguno
+            tarde = retraso_min(q.margen) if cl and q.km > 0 else 0
+            if tarde:
+                tarde_alguno = True
+                self.i_margen.add(len(self.lineas))
+            if tarde and es_objetivo(plan):
+                self.lineas.append((f"{fmt_retraso(tarde)} después del objetivo", txt * 0.87, "regular"))
+            elif cl and q.km > 0:
+                aviso = "  ¡FUERA DE CIERRE!" if tarde else ""
+                self.lineas.append((f"margen {fmt_dur(q.margen, signo=True)} h{aviso}", txt * 0.87, "regular"))
+
+        def linea_apertura(q):
+            if cl and q.antes_de_apertura:
+                self.lineas.append((f"¡abre a las {fmt_momento(plan, q.apertura_hoja)} h!" if con_salida(plan)
+                                    else f"¡abre a {fmt_momento(plan, q.apertura_hoja)} h!", txt * 0.87, "bold"))
+
+        def hora(q):
+            return (f"{fmt_momento(plan, q.llegada)} h{_txt_parada(q.parada_min)}"
+                    + (f" < {fmt_momento(plan, q.cierre)} h" if cl else ""))
+
+        if len(pasos) == 1:
+            self.lineas = [
+                (_etiqueta_control(p), tit, "bold"),
+                (f"km {p.km:.0f}  (+{p.asc_total:.0f} m)", txt, "medium"),
+            ]
+            # tiempos: hora (o tiempo desde la salida) de paso y, con límite, cierre y margen; sin salida ni límite, nada
+            if con_tiempos(plan):
+                self.lineas.append((hora(p), txt, "medium"))
+            linea_apertura(p)
+            linea_margen(p)
+        else:
+            # varios pasos por el mismo sitio (ida y vuelta, salida y final): un título y una línea por paso
+            controles = [q.control for q in pasos if q.control]
+            titulo = (f"{' · '.join(controles)} - {p.nombre.upper()}" if controles else p.nombre.upper())
+            self.lineas = [(titulo, tit, "bold")]
+            for q in pasos:
+                self.lineas.append((f"km {q.km:.0f}" + (f"  ·  {hora(q)}" if con_tiempos(plan)
+                                                        else f"  (+{q.asc_total:.0f} m)"), txt, "medium"))
+                linea_apertura(q)
+                linea_margen(q)
         medidas = [_medir(fig, t, s, w) for t, s, w in self.lineas]
         self.pad = 9 * F
         self.alto_linea = [s * PT * 1.22 for _, s, _ in self.lineas]
-        self.icono = E.ICONOS.get(p.tipo_parada, "")
+        iconos = list(dict.fromkeys(E.ICONOS.get(q.tipo_parada, "") for q in pasos if E.ICONOS.get(q.tipo_parada)))
+        self.icono = "".join(iconos)
         # el icono del tipo de parada va dentro de la caja, arriba a la derecha (a la altura de las dos primeras líneas)
         self.tam_icono = (self.alto_linea[0] + self.alto_linea[1]) / PT * 0.62 if self.icono else 0
-        hueco = self.tam_icono * PT * 1.25 + 6 * F if self.icono else 0
+        hueco = self.tam_icono * PT * 1.25 * max(1, len(iconos)) + 6 * F if self.icono else 0
         self.w = max([m[0] + (hueco if i < 2 else 0) for i, m in enumerate(medidas)]) + 2 * self.pad
         self.h = sum(self.alto_linea) + 2 * self.pad - 4 * F
         self.color = E.color_dia(_dia(plan, p.llegada))
-        self.fuera = bool(tarde)
+        self.fuera = tarde_alguno
         self.x = self.y = 0.0     # esquina superior izquierda
         self.lado = "izq"
 
@@ -252,7 +331,7 @@ class Caja:
                                     lw=2.5 * self.F ** 0.5, zorder=20))
         y = self.y - self.pad + 2
         for i, ((texto, tam, peso), alto) in enumerate(zip(self.lineas, self.alto_linea)):
-            color = "#ffe14d" if self.fuera and i == self.i_margen else "white"
+            color = "#ffe14d" if i in self.i_margen else "white"
             ax.text(self.x + self.pad, y, texto, fontsize=tam, family=E.SANS, weight=peso,
                     color=color, va="top", ha="left", zorder=21)
             y -= alto
@@ -341,6 +420,10 @@ def _colocar(cajas, TX, TY, W, Hm, F, marcas, centro=None):
         n = np.hypot(ux, uy)
         if n > 1 and getattr(c, "objetivo", None) is None:
             coste += 0.5 * np.abs(ux / n * by - uy / n * bx)
+        if getattr(c, "normal", None) is not None:     # paso repetido: la caja, a su lado del track (_lados_ida_vuelta)
+            lado = bx * c.normal[0] + by * c.normal[1]
+            # claramente a ese lado: el centro de la caja, a menos de 60° de la perpendicular al track
+            coste += np.where(lado < 0.5 * np.hypot(bx, by), 3000.0 + 2.0 * np.abs(lado), 0.0)
         if getattr(c, "objetivo", None) is not None:   # ruta circular: cerca de su sitio en el borde (_objetivos_borde)
             coste += 2.0 * np.hypot(X + c.w / 2 - c.objetivo[0], Y - c.h / 2 - c.objetivo[1])
         # la línea de la caja a su punto no debe cruzar el track: la caja, del mismo lado que su punto
@@ -531,6 +614,10 @@ def _descruzar(cajas, W, Hm, sep, borde, track_en):
     def valida(c):
         if c.x < borde or c.x + c.w > W - borde or c.y - c.h < borde or c.y > Hm - borde:
             return False
+        if getattr(c, "normal", None) is not None and \
+                (c.x + c.w / 2 - c.ax_) * c.normal[0] + (c.y - c.h / 2 - c.ay) * c.normal[1] < \
+                0.5 * np.hypot(c.x + c.w / 2 - c.ax_, c.y - c.h / 2 - c.ay):
+            return False            # paso repetido: no cambia de lado del track
         return all(o is c or (c.x + c.w + sep < o.x) or (c.x - sep > o.x + o.w) or (c.y + sep < o.y - o.h)
                    or (c.y - c.h - sep > o.y) for o in cajas)
 

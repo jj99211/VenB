@@ -2,6 +2,11 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.17
+
+- **VenB y VenB Rutas:** el número de versión sale en la cabecera, junto al nombre.
+- **Infografía de rutas que pasan dos veces por el mismo sitio** (ida y vuelta por el mismo tramo, o salida y final en el mismo punto): cada paso lleva su caja, una a cada lado del track. Si la ruta va en el sentido de las agujas del reloj, la ida queda a la izquierda de la marcha y la vuelta al otro lado; en el sentido contrario, al revés. Si así no caben en una hoja, los pasos por el mismo sitio comparten una caja antes de partir el mapa en dos.
+
 ## 4.16
 
 - **VenB móvil:** el número de versión sale en la cabecera, junto al nombre.

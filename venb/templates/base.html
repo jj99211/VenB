@@ -10,7 +10,7 @@
 </head>
 <body>
 <header><div class="cab">
-  <a class="marca" href="/"><img src="{{ url_for('static', filename='logo.png') }}" alt="">{{ nombre_app }}</a>
+  <a class="marca" href="/"><img src="{{ url_for('static', filename='logo.png') }}" alt="">{{ nombre_app }}{% if version and version != 'desconocida' %} <small class="version-cab">{{ version }}</small>{% endif %}</a>
   <button type="button" class="plegar-menu" aria-expanded="false" aria-controls="menu-principal"><span aria-hidden="true">☰</span> Menú</button>
   <nav id="menu-principal" aria-label="Menú principal"><ul class="menu">
   {% for ruta, texto, sub in menu %}

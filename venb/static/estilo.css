@@ -8,6 +8,7 @@ a { color:var(--enlace); }
 header { position:sticky; top:0; z-index:30; background:var(--cab); color:var(--cabtexto); border-bottom:4px solid var(--rojo); box-shadow:0 2px 10px rgba(0,0,0,.25); }
 .cab { max-width:1200px; margin:auto; padding:8px 16px; display:flex; flex-wrap:wrap; align-items:center; gap:8px 24px; }
 .marca { display:flex; align-items:center; gap:10px; color:#fff; text-decoration:none; font-weight:700; font-size:1.3rem; }
+.marca .version-cab { font-size:.75rem; font-weight:600; color:#bbb; align-self:flex-end; margin:0 0 4px -4px; }
 .marca img { width:42px; height:42px; background:#fff; border-radius:4px; padding:2px; }
 header nav ul { list-style:none; margin:0; padding:0; }
 .menu { display:flex; flex-wrap:wrap; gap:4px 18px; }
