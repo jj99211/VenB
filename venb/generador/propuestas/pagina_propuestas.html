@@ -41,7 +41,8 @@
         + "<td class=\"num\">" + num(r.km, 1) + " km</td><td class=\"num\">+" + num(r.desnivel, 0) + " m</td><td class=\"enlaces\">"
         + (r.pagina ? "<a href=\"" + b + "\" target=\"_blank\" rel=\"noopener\">🗺 Ver la ruta</a>" : "")
         + (r.gpx ? "<a href=\"" + b + encodeURIComponent(r.gpx) + "\" download>⬇ GPX</a>" : "")
-        + (r.pdf ? "<a href=\"" + b + encodeURIComponent(r.pdf) + "\" target=\"_blank\" rel=\"noopener\">📄 PDF</a>" : "")
+        + (r.pdf ? "<a href=\"" + b + encodeURIComponent(r.pdf) + "\" target=\"_blank\" rel=\"noopener\">📄 Infografía</a>" : "")
+        + (r.ficha ? "<a href=\"" + b + encodeURIComponent(r.ficha) + "\" target=\"_blank\" rel=\"noopener\">📄 Ficha</a>" : "")
         + "</td><td class=\"video\">" + (r.video ? "<video src=\"" + b + encodeURIComponent(r.video) + "\" autoplay muted loop playsinline preload=\"metadata\"></video>" : "") + "</td></tr>";
     });
     return h + "</tbody></table>";
@@ -53,7 +54,7 @@
         var b = RUTAS + encodeURIComponent(x.carpeta) + "/";
         return fetch(b + "ruta.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }).then(function (D) {
           return { carpeta: x.carpeta, base: b, nombre: x.nombre, subtitulo: D.subtitulo || "", promotor: D.promotor && D.promotor.nombre || "",
-                   km: x.km, desnivel: x.desnivel, pagina: true, gpx: x.carpeta + ".gpx", pdf: D.infografia || null, video: null };
+                   km: x.km, desnivel: x.desnivel, pagina: true, gpx: x.carpeta + ".gpx", pdf: D.infografia || null, ficha: D.ficha_club || null, video: null };
         });
       }));
     }).then(function (l) { return l.sort(function (a, c) { return a.nombre.localeCompare(c.nombre, "es", { numeric: true }); }); }).catch(function () { return []; });

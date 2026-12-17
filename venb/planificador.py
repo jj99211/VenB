@@ -128,6 +128,39 @@ def _escribir(d, nombre, datos):
     os.replace(tmp, os.path.join(d, nombre))
 
 
+def _subidas_de(km, ele):
+    """Subidas candidatas a puerto y coeficiente de toda la ruta, en datos que se pueden guardar en JSON."""
+    from generador.puertos import coeficiente, detectar
+    subidas = json.loads(json.dumps(detectar(km, ele), default=float))
+    coef = float(coeficiente(km, ele, 0.0, float(km[-1]))) if len(km) > 1 else 0.0
+    return subidas, coef
+
+
+def _subidas(d, a=None):
+    """(subidas, coeficiente) de la ruta, calculados sobre el track completo, como en la ficha y la infografía. El
+    perfil reducido de analisis.json (400 puntos) junta o pierde subidas: «1 de 2.ª» donde la ficha ve «2 de 3.ª».
+    Se guardan en analisis.json al analizar; los planes analizados con una versión anterior los calculan aquí una vez."""
+    import numpy as np
+    a = a if a is not None else _leer(d, 'analisis.json', {})
+    if isinstance(a.get('subidas'), list) and 'coef' in a:
+        return a['subidas'], a['coef']
+    try:
+        from generador.datos import leer_gpx
+        t = leer_gpx(os.path.join(d, 'entrada', _leer(d, 'estado.json', {})['gpx']))
+        subidas, coef = _subidas_de(np.asarray(t.km, float), np.asarray(t.ele, float))
+    except Exception:
+        p = np.array(a.get('perfil') or [[0, 0], [0.1, 0]], dtype=float)
+        try:
+            return _subidas_de(p[:, 0], p[:, 1])
+        except Exception:
+            return [], 0.0
+    actual = _leer(d, 'analisis.json')
+    if actual:
+        actual.update(subidas=subidas, coef=coef)
+        _escribir(d, 'analisis.json', actual)
+    return subidas, coef
+
+
 def _estado(d, **cambios):
     e = _leer(d, 'estado.json', {})
     e.update(cambios, actualizado=datetime.now().isoformat(timespec='seconds'))
@@ -588,7 +621,8 @@ def codigo_iframe(pid, base_url=None):
             f'<script src="{base}{SCRIPT_INSERTAR}" defer></script>')
 
 
-MAPAS_WEB = [('infografia', 'Ficha y mapa topográfico (PDF)'), ('mapa_personal.pdf', 'Ilustración personalizada (PDF)'),
+MAPAS_WEB = [('infografia', 'Infografía - Plan de ruta (PDF)'), ('ficha_club.pdf', 'Ficha de club (PDF)'),
+             ('mapa_personal.pdf', 'Ilustración personalizada (PDF)'),
              ('mapa_ilustrado.pdf', 'Mapa ilustrado Al-Ballut (PDF)'), ('mapa_tronos.pdf', 'Mapa «Juego de Tronos» (PDF)')]
 CSS_CABECERA = (
     '.venb-cab{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#222;margin:.4rem 0 1.2rem}'
@@ -623,7 +657,7 @@ def cabecera_web(pid, url=None):
     interactivo, Descargar (GPX y los PDF generados) y Subidas de la ruta (las que detecta VenB, con su categoría)."""
     import html as H
     import numpy as np
-    from generador.puertos import detectar, pendiente_maxima
+    from generador.puertos import pendiente_maxima
     d = _carpeta(pid)
     a = _leer(d, 'analisis.json')
     carpeta = carpeta_web(pid)
@@ -633,7 +667,7 @@ def cabecera_web(pid, url=None):
         url = f'{base}/{carpeta}/' if base else f'https://TU-WEB/CARPETA/{carpeta}/'
     p = np.array(a['perfil'], dtype=float)
     km, ele = p[:, 0], p[:, 1]
-    subidas = detectar(km, ele)
+    subidas = _subidas(d, a)[0]
     cats = {'E': ('Especial', 'ce'), '1': ('1.ª', 'c1'), '2': ('2.ª', 'c2'), '3': ('3.ª', 'c3'), '4': ('4.ª', 'c4')}
     n = lambda x, dec=1: f'{x:.{dec}f}'.replace('.', ',')
     ent = lambda x: f'{round(x):,}'.replace(',', '.')
@@ -693,7 +727,8 @@ def exportar_web(pid, ficha=True):
              'nueva de VenB, sustitúyelo). Ajusta el alto de cada ruta en la página para que no haya que desplazarse dentro de ella. '
              'Si en una página hay varias rutas, basta con una línea <script>; repetirla no hace daño. Sin él, la ruta se ve igual, '
              'con el alto fijo del código.\n\n'
-             'Si generaste la infografía, su PDF va en la misma carpeta (botón «Infografía (PDF)» de la página): súbelo con ella. '
+             'Si generaste la infografía o la ficha de club, sus PDF van en la misma carpeta (botones «Infografía (PDF)» y '
+             '«Ficha de club (PDF)» de la página): súbelos con ella. '
              f'La carpeta lleva también el track ({carpeta}.gpx) y los mapas en PDF que generaste, para descargarlos, y '
              '«cabecera.html»: un bloque para poner encima de la ruta en tu página (datos técnicos y botones Mapa interactivo, '
              'Descargar y Subidas de la ruta). Abre cabecera.html con un editor de texto, copia todo y pégalo en un bloque '
@@ -709,9 +744,12 @@ def exportar_web(pid, ficha=True):
              'La página es un único fichero: el track, los puntos y el logo van dentro. El mapa base se carga de los servidores '
              'del IGN (España) o de OpenStreetMap/OpenTopoMap, que piden no abusar: para mucho tráfico, mejor el mapa del IGN.\n')
     datos_ruta = _datos_app(html, ficha)
+    if datos_ruta is not None and not datos_ruta.get('ficha_club') and os.path.isfile(os.path.join(d, 'salida', 'ficha_club.pdf')):
+        datos_ruta['ficha_club'] = 'ficha_club.pdf'    # páginas generadas antes de la 4.19: VenB móvil y la lista de eventos
     publicadas = _publicadas(carpeta, datos_ruta) if datos_ruta and es_sitio_app() else None
     ruta = os.path.join(d, f'web_{carpeta}.zip')
-    with zipfile.ZipFile(ruta, 'w', zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(ruta, 'w', zipfile.ZIP_DEFLATED) as z0:
+        z = _ZipWeb(z0)
         if datos_ruta:     # VenB móvil: datos de la ruta y permiso para leerlos desde la aplicación
             z.writestr(f'{carpeta}/ruta.json', json.dumps(datos_ruta, ensure_ascii=False, separators=(',', ':')))
             z.writestr(f'{carpeta}/.htaccess', HTACCESS_RUTA)
@@ -734,6 +772,26 @@ def exportar_web(pid, ficha=True):
         z.writestr(f'{carpeta}/cabecera.html', cabecera_web(pid))
         z.write(os.path.join(os.path.dirname(__file__), 'generador', SCRIPT_INSERTAR), SCRIPT_INSERTAR)
     return ruta
+
+
+class _ZipWeb:
+    """ZIP para subir a una web con permisos de lectura para todos (644). Sin ellos, writestr deja 600 (solo el dueño)
+    y z.write copia los del disco: al extraerlo en el servidor (Plesk, cPanel…), la web responde 403 (prohibido)."""
+    def __init__(self, z):
+        self.z = z
+
+    def _poner(self, nombre, datos, fecha):
+        zi = zipfile.ZipInfo(nombre, time.localtime(fecha)[:6])
+        zi.compress_type = zipfile.ZIP_DEFLATED
+        zi.external_attr = 0o100644 << 16
+        self.z.writestr(zi, datos)
+
+    def writestr(self, nombre, datos):
+        self._poner(nombre, datos, time.time())
+
+    def write(self, origen, nombre):
+        with open(origen, 'rb') as f:
+            self._poner(nombre, f.read(), os.path.getmtime(origen))
 
 
 PUBLICADAS = os.path.join(PLANES, 'publicadas.json')   # rutas exportadas para una web: la lista de VenB móvil
@@ -918,7 +976,6 @@ def ficha_sugerida(pid, club=None, salida=None, sin_salida=False, nombre=None):
     import clubes
     import numpy as np
     from generador.ficha_club import CATEGORIAS, _nivel
-    from generador.puertos import coeficiente, detectar
     d = _carpeta(pid)
     a = _leer(d, 'analisis.json') or {}
     p = _leer(d, 'parametros.json') or {}
@@ -926,15 +983,9 @@ def ficha_sugerida(pid, club=None, salida=None, sin_salida=False, nombre=None):
     c = clubes.club(club) if club else None
     recuerdo = (_leer(PLANES, RECUERDOS_FICHA, {}) or {}).get(club or '', {})
     perfil = np.array(a.get('perfil') or [[0, 0], [0.1, 0]], dtype=float)
-    km, ele = perfil[:, 0], perfil[:, 1]
-    try:
-        puertos = [x for x in detectar(km, ele) if x['cat'] in dict(CATEGORIAS)]
-    except Exception:
-        puertos = []
-    try:
-        coef = float(coeficiente(km, ele, 0.0, float(km[-1])))
-    except Exception:
-        coef = 0
+    km = perfil[:, 0]
+    subidas, coef = _subidas(d, a)
+    puertos = [x for x in subidas if x.get('cat') in dict(CATEGORIAS)]
     pts = (c or {}).get('puntos') or {}
     # salida (la de la página si se está editando; si no, la guardada)
     if salida is None:
@@ -1277,6 +1328,7 @@ def _analizar(d):
          'total_km': plan.total_km, 'total_asc': plan.total_asc, 'avisos': avisos + plan.avisos, 'anclas': plan.anclas,
          'editados': bool(editados),
          'velocidades': velocidades(), 'perfil': _perfil(track),
+         **dict(zip(('subidas', 'coef'), _subidas_de(track.km, track.ele))),
          'puntos': [{'nombre': p.nombre, 'control': p.control, 'km_hoja': p.km_hoja, 'km': round(p.km, 3), 'km_tramo': round(p.km_tramo, 3),
                      'alt': round(p.alt), 'asc_tramo': round(p.asc_tramo, 1), 'asc_total': round(p.asc_total), 'pendiente': p.pendiente,
                      'cierre_hoja': p.cierre_hoja.isoformat(timespec='minutes') if p.cierre_hoja else None,

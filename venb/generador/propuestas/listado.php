@@ -34,6 +34,8 @@ foreach (scandir($base) as $d) {
     'video' => $primero('*.mp4'),
     'gpx' => $primero('*.gpx'),
     'pdf' => isset($D['infografia']) && $D['infografia'] && is_file("$base/$d/" . basename($D['infografia'])) ? basename($D['infografia']) : null,
+    // ficha «versión club» (4.19)
+    'ficha' => isset($D['ficha_club']) && $D['ficha_club'] && is_file("$base/$d/" . basename($D['ficha_club'])) ? basename($D['ficha_club']) : null,
     'modificada' => date('c', filemtime($f)),
   );
 }

@@ -352,9 +352,10 @@ async function completar(id) {
 async function guardar(fuente, D) {
   const id = fuente.id, clave = fuente.clave || fuente.url;
   await (await caches.open(CACHE_DATOS)).put(clave, new Response(JSON.stringify(D), { headers: { "Content-Type": "application/json" } }));
-  // la infografía de VenB de escritorio (PDF junto a ruta.json), para verla también sin conexión (4.10)
-  if (D.infografia && /^https?:/.test(clave)) {
-    try { const u = new URL(D.infografia, clave).href, r = await fetch(u, { cache: "no-cache" }); if (r.ok) await (await caches.open(CACHE_DATOS)).put(u, r); } catch (e) {}
+  // la infografía y la ficha de club (4.19) de VenB de escritorio (PDF junto a ruta.json), para verlas también sin conexión (4.10)
+  for (const pdf of [D.infografia, D.ficha_club]) {
+    if (!pdf || !/^https?:/.test(clave)) continue;
+    try { const u = new URL(pdf, clave).href, r = await fetch(u, { cache: "no-cache" }); if (r.ok) await (await caches.open(CACHE_DATOS)).put(u, r); } catch (e) {}
   }
   const { urls, zmax } = teselas(D), cache = await caches.open(cacheTeselas(id));
   const barra = $("guardar-barra"); barra.hidden = false; barra.value = 0;
@@ -539,6 +540,7 @@ async function abrirRuta(id, apilar = true) {
       .bindPopup(() => ventanaPunto(p), { maxWidth: 300 }).addTo(capasRuta);
   });
   $("editar-ruta").hidden = !D.movil;
+  $("ficha-pdf").hidden = !D.ficha_club;
   pintarSeguimiento(); pintarPlan(); pintarInfoRuta(); tiempoAlAbrir();
   setTimeout(() => { if (rutaId !== id) return; mapa.invalidateSize(); mapa.fitBounds(L.latLngBounds(trazo), { padding: [24, 24] }); dibujarPerfil(); pintarTiempo(); pintarOtras(); if (siguiendo && quiereSeguir) ubicar(siguiendo); }, 50);
 }
@@ -1298,20 +1300,25 @@ $("tiempo-pdf").onclick = async () => {
 };
 // infografía (4.10): la de VenB de escritorio (el PDF que trae la ruta, guardado en el móvil) o, en las rutas creadas en el
 // móvil, una sencilla sin mapa para imprimir
-$("infografia-pdf").onclick = async () => {
+// abre un PDF que trae la ruta (guardado en el móvil o, con conexión, de la web); false si no se puede
+async function abrirPdfRuta(pdf) {
   const rm = meta().rutas[rutaId], clave = claveDatos(rutaId, rm);
-  if (D.infografia && /^https?:/.test(clave)) {
-    const u = new URL(D.infografia, clave).href;
-    let r = null;
-    try { r = await (await caches.open(CACHE_DATOS)).match(u); } catch (e) {}
-    if (r) {
-      const b = await r.blob(), url = URL.createObjectURL(new Blob([b], { type: "application/pdf" }));
-      if (!window.open(url, "_blank")) entregar(D.infografia, b, "application/pdf");
-      return;
-    }
-    if (navigator.onLine) { window.open(u, "_blank", "noopener"); return; }
+  if (!pdf || !/^https?:/.test(clave)) return false;
+  const u = new URL(pdf, clave).href;
+  let r = null;
+  try { r = await (await caches.open(CACHE_DATOS)).match(u); } catch (e) {}
+  if (r) {
+    const b = await r.blob(), url = URL.createObjectURL(new Blob([b], { type: "application/pdf" }));
+    if (!window.open(url, "_blank")) entregar(pdf, b, "application/pdf");
+    return true;
   }
-  infografiaSencilla();
+  if (navigator.onLine) { window.open(u, "_blank", "noopener"); return true; }
+  return false;
+}
+$("infografia-pdf").onclick = async () => { if (!await abrirPdfRuta(D.infografia)) infografiaSencilla(); };
+// ficha «versión club» (4.19): solo en las rutas de VenB de escritorio que la llevan
+$("ficha-pdf").onclick = async () => {
+  if (!await abrirPdfRuta(D.ficha_club)) alert("La ficha no está guardada en el móvil: ábrela con conexión.");
 };
 function infografiaSencilla() {
   const { salida, conLimite } = horario(), s0 = salida || new Date(2000, 0, 1, 0, 0), res = calcular(D, s0);
@@ -1369,6 +1376,8 @@ async function pintarPropuestas(m) {
         + (r.salida ? `<span class="fecha">📅 ${fechaTxt(new Date(r.salida))}</span>` : "")
         + `<span class="suave">${kmTxt(+r.km || 0)} km · +${mTxt(+r.desnivel || 0)} m</span>`
         + `<span class="acciones-fila">${r.pagina ? `<a class="boton discreto" href="${base}" target="_blank" rel="noopener">Ver</a>` : ""}`
+        + (r.pdf ? `<a class="boton discreto" href="${base + encodeURIComponent(r.pdf)}" target="_blank" rel="noopener">📄 Infografía</a>` : "")
+        + (r.ficha ? `<a class="boton discreto" href="${base + encodeURIComponent(r.ficha)}" target="_blank" rel="noopener">📄 Ficha</a>` : "")
         + `<button type="button" class="boton${g === "pasados" ? "" : " principal"}">Guardar</button></span></div>`
         + (r.video ? `<video src="${base + encodeURIComponent(r.video)}" autoplay muted loop playsinline preload="metadata"></video>` : "");
       li.querySelector("button").onclick = () => proponerGuardar({ id, url: base + "ruta.json" });

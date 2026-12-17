@@ -2,6 +2,12 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.19
+
+- **Infografía y ficha de club, para descargar en todas partes:** la ruta para una web lleva también la ficha «versión club», si se generó. Las dos se descargan desde la página de la ruta (botones **Infografía (PDF)** y **Ficha de club (PDF)**, y el menú **Descargar** de la cabecera), desde VenB móvil (en la hoja de **⏱ Plan** y en la lista de eventos y propuestas) y desde la página de eventos y propuestas.
+- **Puertos del texto de la ficha y de la cabecera web:** se cuentan sobre el track completo, como en la tabla de la ficha. Antes, con el perfil reducido, podían salir distintos («1 de 2.ª» en el texto y 2 de 3.ª en la tabla).
+- **Ruta para una web:** los ficheros del ZIP llevan permisos de lectura para todos. Con algunos administradores de archivos (Plesk), la página daba «prohibido» (error 403) al descomprimirla en el servidor.
+
 ## 4.18
 
 - **El nombre del plan se guarda al escribirlo**, sin esperar a «Generar». Volver a analizar la ruta o cambiar los puntos ya no lo cambia por el del GPX, ni en la página ni en la lista de planes. Los documentos ya generados conservan el nombre anterior hasta que se vuelvan a generar.
