@@ -58,28 +58,39 @@
 <!-- Pantalla: mis rutas -->
 <section id="pantalla-lista">
   <nav id="menu">
-    <button type="button" class="boton" id="ir-mis">Rutas guardadas</button>
-    <button type="button" class="boton" id="ir-propuestas">Rutas propuestas</button>
-    <button type="button" class="boton principal" id="ir-cargar">Cargar tu propio track</button>
+    <button type="button" class="boton m-mis" id="ir-mis">Mis rutas</button>
+    <button type="button" class="boton m-eventos" id="ir-eventos">Próximos eventos</button>
+    <button type="button" class="boton m-propuestas" id="ir-propuestas">Rutas propuestas</button>
+    <button type="button" class="boton m-cargar" id="ir-cargar">Cargar tu propio track</button>
   </nav>
   <div id="estado-app" class="aviso" hidden></div>
   <div id="aviso" class="aviso" hidden></div>
   <div id="ios" class="aviso" hidden>Para tenerla en el iPhone como una aplicación, con su icono: <button type="button" class="boton" id="ios-como">Cómo instalarla</button></div>
-  <h2 id="mis-rutas-titulo">Mis rutas</h2>
-  <ul id="mis-rutas" class="rutas"></ul>
-  <p class="centrado" id="ver-todas-caja" hidden><button type="button" class="boton" id="ver-todas">🗺 Ver todas en el mapa</button></p>
-  <p id="sin-rutas" class="vacio" hidden>Todavía no tienes ninguna ruta en el móvil.</p>
-  <p class="centrado"><button type="button" class="boton principal grande" id="anadir">＋ Añadir una ruta</button></p>
-  <p class="suave centrado" id="espacio"></p>
-  <p class="centrado"><button type="button" class="boton discreto" id="borrar-todo" hidden>Borrar todas las rutas</button></p>
-  <h2 id="titulo-proximos" hidden>Próximos eventos</h2>
-  <ul id="proximos" class="rutas"></ul>
-  <h2 id="titulo-pasados" hidden>Eventos pasados</h2>
-  <ul id="pasados" class="rutas"></ul>
-  <h2 id="titulo-propuestas" hidden>Rutas genéricas propuestas</h2>
-  <ul id="propuestas" class="rutas"></ul>
-  <h2 id="titulo-publicadas" hidden>Rutas recomendadas de vivirenbici.es en el Sur de Jaén</h2>
-  <ul id="publicadas" class="rutas"></ul>
+  <!-- 4.21: un panel con sombra y cabecera de color por grupo: en el móvil (verde), eventos (azul), propuestas (ocre), pasados (gris, plegado) -->
+  <div class="panel p-mis" id="panel-mis">
+    <h2 id="mis-rutas-titulo">Mis rutas <span class="cuenta" id="cuenta-mis"></span></h2>
+    <ul id="mis-rutas" class="rutas"></ul>
+    <p class="centrado" id="ver-todas-caja" hidden><button type="button" class="boton" id="ver-todas">🗺 Ver todas en el mapa</button></p>
+    <p id="sin-rutas" class="vacio" hidden>Todavía no tienes ninguna ruta en el móvil.</p>
+    <p class="centrado"><button type="button" class="boton principal grande" id="anadir">＋ Añadir una ruta</button></p>
+    <p class="suave centrado" id="espacio"></p>
+    <p class="centrado"><button type="button" class="boton discreto" id="borrar-todo" hidden>Borrar todas las rutas</button></p>
+  </div>
+  <div class="panel p-eventos" id="panel-proximos" hidden>
+    <h2>Próximos eventos <span class="cuenta" id="cuenta-proximos"></span></h2>
+    <ul id="proximos" class="rutas"></ul>
+  </div>
+  <div class="panel p-propuestas" id="panel-propuestas" hidden>
+    <h2>Rutas propuestas <span class="cuenta" id="cuenta-propuestas"></span></h2>
+    <h3 id="titulo-propuestas" hidden>Rutas genéricas</h3>
+    <ul id="propuestas" class="rutas"></ul>
+    <h3 id="titulo-publicadas" hidden>Recomendadas de vivirenbici.es en el Sur de Jaén</h3>
+    <ul id="publicadas" class="rutas"></ul>
+  </div>
+  <details class="panel p-pasados" id="panel-pasados" hidden>
+    <summary><h2>Eventos pasados <span class="cuenta" id="cuenta-pasados"></span></h2></summary>
+    <ul id="pasados" class="rutas"></ul>
+  </details>
 </section>
 
 <!-- Pantalla: carga de rutas (4.1). Crea una ruta en el móvil con un track GPX y, si se quiere, una hoja de ruta -->

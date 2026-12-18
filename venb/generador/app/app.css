@@ -1,7 +1,7 @@
-:root { --acento:#2c5aa0; --tinta:#1f2328; --gris:#6b7280; --linea:#e5e7eb; --ok:#16855f; --mal:#c62828; }
+:root { --acento:#2c5aa0; --tinta:#1f2328; --gris:#4b5563; --linea:#e5e7eb; --ok:#16855f; --mal:#c62828; }
 * { box-sizing:border-box; }
 html, body { margin:0; height:100%; }
-body { font:18px/1.4 system-ui, "Segoe UI", Roboto, sans-serif; color:var(--tinta); background:#f7f7f5; }
+body { font:18px/1.4 system-ui, "Segoe UI", Roboto, sans-serif; color:var(--tinta); background:#dfe3e8; }
 header#cabecera { display:flex; align-items:center; gap:12px; padding:12px 16px; padding-top:calc(12px + env(safe-area-inset-top));
                   background:#fff; border-bottom:3px solid var(--acento); }
 header#cabecera img { width:48px; height:48px; border-radius:10px; object-fit:contain; }
@@ -73,7 +73,7 @@ dialog { border:1px solid #ccc; border-radius:14px; padding:16px 18px; max-width
 dialog progress { width:100%; height:18px; }
 .botones { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; }
 footer#pie { position:fixed; left:0; right:0; bottom:0; padding:8px 16px; padding-bottom:calc(8px + env(safe-area-inset-bottom)); text-align:center;
-             font-size:14px; color:var(--gris); background:#f7f7f5; }
+             font-size:14px; color:var(--gris); background:#dfe3e8; }
 footer#pie a { color:var(--gris); }
 .wpt { background:#fff; border:2px solid #333; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:16px; line-height:1; }
 .yo { width:22px; height:22px; border-radius:50%; background:#1a73e8; border:4px solid #fff; box-shadow:0 0 0 3px rgba(26,115,232,.35); }
@@ -122,13 +122,45 @@ dialog.tiempo { max-width:min(760px, 98vw); padding:12px; }
 #menu { display:flex; gap:8px; margin:6px 0 4px; flex-wrap:wrap; }
 #menu .boton { flex:1 1 30%; min-width:0; padding:10px 6px; font-size:15px; line-height:1.15; text-align:center; }
 ul.rutas li.propuesta { align-items:stretch; gap:14px; }
-ul.rutas li.propuesta .fecha { display:block; font-weight:650; font-size:15px; color:var(--acento); }
-ul.rutas li.propuesta.pasada .fecha { color:var(--suave, #777); }
+ul.rutas li.propuesta .fecha { display:block; font-weight:750; font-size:17px; margin:2px 0; color:var(--c, var(--acento)); }
 /* 4.20: los botones pasan a otra línea en vez de desbordar la fila y meterse bajo el vídeo (en vertical, con Infografía y Ficha) */
 ul.rutas li.propuesta .acciones-fila { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
 ul.rutas li.propuesta .acciones-fila .boton { padding:6px 9px; font-size:14px; white-space:nowrap; }
 ul.rutas li.propuesta video { width:112px; height:112px; flex:none; object-fit:cover; border-radius:8px; background:#000; align-self:center; }
 @media (max-width:440px) { ul.rutas li.propuesta video { width:88px; height:88px; } }
+/* 4.21: un panel con sombra y cabecera de color por grupo de rutas (--c), para distinguirlos de un vistazo */
+.p-mis, .m-mis { --c:#12694a; --cf:#e3f1ea; }
+.p-eventos, .m-eventos { --c:#2c5aa0; --cf:#e4ecf7; }
+.p-propuestas, .m-propuestas { --c:#8a5200; --cf:#f8eeda; }
+.p-pasados { --c:#525b66; --cf:#eceef1; }
+.m-cargar { --c:#1f2328; }
+.panel { background:var(--cf); border:1px solid var(--c); border-radius:14px; margin:16px 0 22px; padding:0 10px 8px; overflow:hidden;
+         box-shadow:0 3px 10px rgba(0,0,0,.28); scroll-margin-top:8px; }
+.panel h2 { margin:0 -10px 10px; padding:11px 14px; background:var(--c); color:#fff; font-size:20px; line-height:1.2; }
+.panel .cuenta { font-weight:500; }
+.panel h3 { margin:12px 4px 4px; font-size:17px; line-height:1.25; color:var(--c); }
+.panel ul.rutas li { border-color:#c3c9d1; box-shadow:0 1px 3px rgba(0,0,0,.18); }
+.panel .suave { font-size:16px; }
+.panel .boton:not(.discreto) { border-color:var(--c); color:var(--c); }
+.panel .boton.principal { background:var(--c); color:#fff; }
+.panel .boton.discreto { border-color:#9aa3ae; }
+.en-movil { display:table; margin-top:4px; padding:1px 9px; border-radius:20px; background:var(--cf); color:var(--c); font-size:14px; font-weight:700; }
+.ver-web { align-self:center; padding:6px 4px; font-size:15px; color:var(--c); }
+details.panel:not([open]) { padding-bottom:0; }
+details.panel summary { list-style:none; cursor:pointer; }
+details.panel summary::-webkit-details-marker { display:none; }
+details.panel:not([open]) h2 { margin-bottom:0; }
+details.panel h2::after { content:"▾"; float:right; }
+details.panel[open] h2::after { content:"▴"; }
+#menu .boton { flex:1 1 40%; background:var(--c); border-color:var(--c); color:#fff; }
+/* móvil en vertical: la cabecera cabe con «Instalar» (sin el subtítulo) y la fecha no llega al vídeo */
+@media (max-width:480px) {
+  header#cabecera { gap:8px; padding-left:10px; padding-right:10px; }
+  header#cabecera p { display:none; }
+  header#cabecera .boton { padding:10px; font-size:15px; }
+  ul.rutas li.propuesta { gap:10px; }
+  ul.rutas li.propuesta .fecha { font-size:16px; }
+}
 section#pantalla-carga { padding:8px 16px 40px; max-width:760px; margin:0 auto; }
 .paso { background:#fff; border:1px solid var(--linea); border-radius:12px; padding:4px 14px 10px; margin:10px 0; }
 .paso h3 { font-size:18px; margin:10px 0 6px; } .paso h3 small { font-weight:400; color:var(--gris); }

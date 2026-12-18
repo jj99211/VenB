@@ -2,6 +2,11 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.21
+
+- **VenB móvil, pantalla de rutas más clara:** cada grupo va en un panel con sombra y cabecera de color, con el número de rutas: **Mis rutas** (verde, con la marca «✓ En el móvil»), **Próximos eventos** (azul), **Rutas propuestas** (ocre) y **Eventos pasados** (gris, al final y plegado). Los botones de arriba llevan el color de su grupo, y los textos secundarios son más oscuros. En pantallas estrechas, la cabecera ya no se desborda cuando sale **Instalar**.
+- **VenB móvil, eventos y propuestas:** se quita el botón **Ver**, que abría una página pensada para pantallas grandes. Si la ruta no tiene infografía ni ficha, queda el enlace **Ver en la web**.
+
 ## 4.20
 
 - **VenB móvil, eventos y propuestas en el móvil en vertical:** los botones de cada ruta (Ver, Infografía, Ficha, Guardar) son algo más pequeños y pasan a otra línea si no caben, en vez de meterse debajo del vídeo de la ruta. El vídeo queda un poco más separado y, en pantallas estrechas, algo más pequeño.

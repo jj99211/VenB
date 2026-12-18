@@ -162,7 +162,7 @@ async function pintarLista() {
     const li = document.createElement("li");
     li.innerHTML = (r.promotor && r.promotor.logo ? `<img class="promotor" src="${esc(r.promotor.logo)}" alt="">` : "")
       + `<div class="info"><b>${esc(r.nombre)}</b><span class="suave">${kmTxt(r.km)} km · +${mTxt(r.desnivel || 0)} m · ${mb(r.bytes || 0)}`
-      + (r.promotor && r.promotor.nombre ? ` · ${esc(r.promotor.nombre)}` : origen(id, r)) + `</span>`
+      + (r.promotor && r.promotor.nombre ? ` · ${esc(r.promotor.nombre)}` : origen(id, r)) + `</span><span class="en-movil">✓ En el móvil</span>`
       + (r.faltan ? `<span class="falta">Faltan ${r.faltan} imágenes del mapa. <button type="button" class="enlace completar">Completar ahora</button></span>` : "") + `</div>`
       + `<div class="acciones"><button type="button" class="boton principal">Abrir</button><button type="button" class="boton discreto">Borrar</button></div>`;
     const [abrir, borrar] = li.querySelectorAll("button");
@@ -173,6 +173,7 @@ async function pintarLista() {
     ul.appendChild(li);
     if (r.salida && Date.now() - new Date(r.salida) > DIAS_LIMPIEZA * 864e5) viejas.push(id);
   }
+  ponerCuenta("mis", ids.length);
   $("sin-rutas").hidden = ids.length > 0;
   $("borrar-todo").hidden = ids.length === 0;
   $("ver-todas-caja").hidden = ids.length === 0;
@@ -193,6 +194,13 @@ async function pintarLista() {
   pintarPublicadas(m);
 }
 
+// 4.21: número de rutas en la cabecera de cada panel; el de propuestas suma las genéricas y las recomendadas
+function ponerCuenta(g, n) { $("cuenta-" + g).textContent = n ? `(${n})` : ""; }
+function panelPropuestas() {
+  const n = $("propuestas").children.length + $("publicadas").children.length;
+  $("panel-propuestas").hidden = !n; ponerCuenta("propuestas", n);
+}
+
 async function pintarPublicadas(m) {
   let lista = [];
   try { lista = await (await fetch(RUTAS_URL + "rutas.json", { cache: "no-cache" })).json(); } catch (e) { return; }
@@ -207,6 +215,7 @@ async function pintarPublicadas(m) {
     li.querySelector("button").onclick = () => proponerGuardar({ id: r.carpeta, url: urlDatos(r.carpeta) });
     ul.appendChild(li);
   }
+  panelPropuestas();
 }
 
 $("borrar-todo").onclick = async () => {
@@ -1339,18 +1348,20 @@ function infografiaSencilla() {
 // ---------- 4.1: fila de botones, eventos y propuestas, y «Cargar tu propio track»
 const durHM = min => { min = Math.max(0, Math.round(min)); return `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}m`; };
 const irA = id => { const el = $(id); if (el && !el.hidden) el.scrollIntoView({ behavior: "smooth", block: "start" }); };
-$("ir-mis").onclick = () => irA("mis-rutas-titulo");
-$("ir-propuestas").onclick = () => {
-  const t = ["titulo-proximos", "titulo-pasados", "titulo-propuestas", "titulo-publicadas"].find(id => !$(id).hidden);
-  if (t) irA(t);
-  else avisar($("aviso"), navigator.onLine ? "Ahora no hay rutas propuestas." : "Sin conexión no se pueden ver las rutas propuestas.", "");
+$("ir-mis").onclick = () => irA("panel-mis");
+const irAPanel = (id, que) => {
+  if (!$(id).hidden) irA(id);
+  else avisar($("aviso"), navigator.onLine ? `Ahora no hay ${que} sin guardar.` : `Sin conexión no se pueden ver ${que}.`, "");
 };
+$("ir-eventos").onclick = () => irAPanel("panel-proximos", "próximos eventos");
+$("ir-propuestas").onclick = () => irAPanel("panel-propuestas", "rutas propuestas");
 $("ir-cargar").onclick = () => abrirCarga();
 
 // Eventos y propuestas: las carpetas de rutas/propuestas/ del blog, que lista propuestas/listado.php. 4.15: en tres grupos,
 // como la página del blog: próximos eventos (salida futura o hace menos de 24 h, el más cercano primero), eventos pasados
 // (el más reciente primero) y rutas genéricas propuestas (sin fecha). Las ya guardadas no se repiten aquí: están arriba,
-// en «Mis rutas», que son las activas. Cada fila: nombre y datos, «Ver» (su página), «Guardar» y su vídeo si lo trae.
+// en «Mis rutas», que son las activas. Cada fila: nombre y datos, infografía y ficha, «Guardar» y su vídeo si lo trae.
+// 4.21: el enlace a su página web (pensada para pantallas grandes) sale solo si no hay infografía ni ficha para verla antes.
 const PROPUESTAS = RUTAS_URL + "propuestas/";
 async function pintarPropuestas(m) {
   let lista = [];
@@ -1366,7 +1377,6 @@ async function pintarPropuestas(m) {
     propuestas: lista.filter(r => !r.salida).sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
   };
   for (const [g, filas] of Object.entries(grupos)) {
-    $("titulo-" + g).hidden = !filas.length;
     const ul = $(g); ul.innerHTML = "";
     for (const r of filas) {
       const base = PROPUESTAS + encodeURIComponent(r.carpeta) + "/", id = idDe(r);
@@ -1375,14 +1385,16 @@ async function pintarPropuestas(m) {
       li.innerHTML = (r.logo ? `<img class="promotor" src="${esc(r.logo)}" alt="${esc(r.promotor || "")}">` : "") + `<div class="info"><b>${esc(r.nombre)}</b>`
         + (r.salida ? `<span class="fecha">📅 ${fechaTxt(new Date(r.salida))}</span>` : "")
         + `<span class="suave">${kmTxt(+r.km || 0)} km · +${mTxt(+r.desnivel || 0)} m</span>`
-        + `<span class="acciones-fila">${r.pagina ? `<a class="boton discreto" href="${base}" target="_blank" rel="noopener">Ver</a>` : ""}`
+        + `<span class="acciones-fila">${r.pagina && !r.pdf && !r.ficha ? `<a class="ver-web" href="${base}" target="_blank" rel="noopener">Ver en la web ↗</a>` : ""}`
         + (r.pdf ? `<a class="boton discreto" href="${base + encodeURIComponent(r.pdf)}" target="_blank" rel="noopener">📄 Infografía</a>` : "")
         + (r.ficha ? `<a class="boton discreto" href="${base + encodeURIComponent(r.ficha)}" target="_blank" rel="noopener">📄 Ficha</a>` : "")
-        + `<button type="button" class="boton${g === "pasados" ? "" : " principal"}">Guardar</button></span></div>`
+        + `<button type="button" class="boton principal">Guardar</button></span></div>`
         + (r.video ? `<video src="${base + encodeURIComponent(r.video)}" autoplay muted loop playsinline preload="metadata"></video>` : "");
       li.querySelector("button").onclick = () => proponerGuardar({ id, url: base + "ruta.json" });
       ul.appendChild(li);
     }
+    if (g === "propuestas") { $("titulo-propuestas").hidden = !filas.length; panelPropuestas(); }
+    else { $("panel-" + g).hidden = !filas.length; ponerCuenta(g, filas.length); }
   }
 }
 
