@@ -234,6 +234,13 @@ def detectar(km, ele, coef_min=COEF_MINIMO):
     return [datos_puerto(km, ele, km[s], km[t]) for _, s, t in sorted(elegidos, key=lambda x: x[1])]
 
 
+def detectar_ajustadas(km, ele):
+    """Las subidas de `detectar` con el pie y la cima en su sitio (ajustar_extremos) y las cifras recalculadas: las que
+    proponen Perfiles de puertos, la ficha de club y la cabecera web. `cat` es None si al ajustar deja de ser puerto."""
+    km, ele = np.asarray(km, float), np.asarray(ele, float)
+    return [datos_puerto(km, ele, *ajustar_extremos(km, ele, s["km0"], s["km1"])) for s in detectar(km, ele)]
+
+
 def km_en_track(lat, lon, tlat, tlon, tkm, km0=None, km1=None):
     """(km del track más cercano a un punto, distancia en m), solo entre km0 y km1 si se dan."""
     sel = np.ones(len(tkm), bool)

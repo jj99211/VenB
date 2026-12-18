@@ -2,6 +2,13 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.22
+
+- **Ficha de club y cabecera web, con los puertos de Perfiles de puertos:** si has analizado los puertos de la ruta, la ficha, su texto, la puntuación y la cabecera para la web usan los marcados en ese análisis, con tus cambios de pie y cima. Si no, se buscan con el mismo método y el mismo modelo del terreno. Antes se detectaban aparte y podían no coincidir. La cabecera cuenta solo los que puntúan (de 3.ª o más), como la ficha. Las fichas ya hechas cambian al volver a generarlas.
+- **Perfiles de puertos:** botón **Volver a detectar los puertos**, para empezar de cero sin borrar el análisis. Guarda una copia de la lista anterior.
+- **VenB móvil:** el grupo **Mis rutas** pasa a color rojo.
+- **Lista de eventos y propuestas para la web:** en fichas en vez de tabla, más fácil de leer en el móvil.
+
 ## 4.21
 
 - **VenB móvil, pantalla de rutas más clara:** cada grupo va en un panel con sombra y cabecera de color, con el número de rutas: **Mis rutas** (verde, con la marca «✓ En el móvil»), **Próximos eventos** (azul), **Rutas propuestas** (ocre) y **Eventos pasados** (gris, al final y plegado). Los botones de arriba llevan el color de su grupo, y los textos secundarios son más oscuros. En pantallas estrechas, la cabecera ya no se desborda cuando sale **Instalar**.

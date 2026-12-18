@@ -520,7 +520,9 @@ def generar(proyecto, plan, osm=None):
     y_datos = max(yfila + 50, M + 640)
 
     # ---- datos
-    puertos = _puertos(tr)
+    # los del plan (los de Perfiles de puertos, si la ruta tiene análisis); sin ellos, los que se detecten en el track
+    puertos = cfg.get("puertos_ruta")
+    puertos = _puertos(tr) if puertos is None else [p for p in puertos if p.get("cat") in dict(CATEGORIAS)]
     pts = club.get("puntos") or {}
     coef = _coef_ruta(tr)
     dificultad = (cfg.get("dificultad") or _nivel(coef)).upper()

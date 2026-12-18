@@ -248,6 +248,11 @@
   }
   const g = document.getElementById('guardar');
   if (g) g.addEventListener('click', () => accion(g, D.urlGuardar, {puertos: recoger()}, 'Guardando…'));
+  const rd = document.getElementById('redetectar');
+  if (rd) rd.addEventListener('click', () => {
+    if (!confirm('¿Volver a detectar los puertos? Se pierden los cambios en nombres, pie, cima y puntos, y los tramos añadidos a mano. Los documentos ya generados no cambian hasta que vuelvas a generar.')) return;
+    accion(rd, D.urlRedetectar, {}, 'Empezando…');
+  });
   const nt = document.getElementById('nuevo-tramo');
   if (nt) nt.addEventListener('click', () => accion(nt, D.urlTramo, {puertos: recoger(), km0: document.getElementById('nuevo-km0').value,
                                                                     km1: document.getElementById('nuevo-km1').value}, 'Añadiendo…'));

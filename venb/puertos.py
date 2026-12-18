@@ -119,7 +119,7 @@ def estado(aid):
         e = _leer(d, 'estado.json', {})
         p = PL._procesos.get(d)
         if e.get('fase') in ('analizando', 'generando') and (p is None or p.returncode not in (0, None)):
-            e = _estado(d, fase='error' if e['fase'] == 'analizando' else 'listo',
+            e = _estado(d, fase=_fase_tras_fallo(d, 'analizar' if e['fase'] == 'analizando' else 'generar'),
                         error='El proceso se interrumpió. Vuelve a intentarlo.' if p is None else 'El proceso terminó con un error.')
     e['id'] = aid
     e['registro'] = PL.registro(d)
@@ -176,6 +176,26 @@ def de_plan(pid):
         if e.get('plan') == pid and e.get('fase') != 'error':
             return e['id']
     return crear(plan=pid)
+
+
+def redetectar(aid):
+    """Vuelve a buscar los puertos desde el track. Los de ahora (con sus cambios) quedan en puertos.anterior.json; los
+    documentos elegidos (parametros.json) y los ya generados no se tocan."""
+    d = _carpeta(aid)
+    if PL.en_marcha(d):
+        raise EnMarcha('Se está procesando: espera a que termine.')
+    e = _leer(d, 'estado.json', {})
+    if not e.get('gpx') or not os.path.isfile(os.path.join(d, 'entrada', e['gpx'])):
+        raise ErrorPlan('Este análisis ya no tiene su track.')
+    if os.path.exists(os.path.join(d, 'puertos.json')):
+        shutil.copy2(os.path.join(d, 'puertos.json'), os.path.join(d, 'puertos.anterior.json'))
+    _estado(d, fase='analizando', error=None, inicio_analizar=datetime.now().isoformat(timespec='seconds'))
+    _lanzar(d, 'analizar')
+
+
+def _fase_tras_fallo(d, orden):
+    """Si falla una nueva detección, el análisis anterior sigue valiendo."""
+    return 'error' if orden == 'analizar' and not os.path.exists(os.path.join(d, 'analisis.json')) else 'listo'
 
 
 def borrar(aid):
@@ -542,7 +562,7 @@ def zip_salida(aid):
 def _analizar(d):
     import numpy as np
     from generador.datos import leer_gpx
-    from generador.puertos import detectar
+    from generador.puertos import detectar_ajustadas
     e = _leer(d, 'estado.json', {})
     print('Leyendo el track y consultando las altitudes del terreno…', flush=True)
     tr = leer_gpx(os.path.join(d, 'entrada', e['gpx']))
@@ -556,7 +576,7 @@ def _analizar(d):
                         orig_km=tr.orig_km, orig_lat=tr.orig_lat, orig_lon=tr.orig_lon)
     t = {'km': tr.km, 'ele': tr.ele}
     print('Buscando subidas…', flush=True)
-    subidas = detectar(tr.km, tr.ele)
+    subidas = detectar_ajustadas(tr.km, tr.ele)
     print(f'  {len(subidas)} subidas con categoría de puerto', flush=True)
     avisos = []
     print('Lugares de OpenStreetMap junto al track (la primera vez en una zona nueva puede tardar)…', flush=True)
@@ -570,9 +590,7 @@ def _analizar(d):
                       'Añade puntos a mano o vuelve a analizar más tarde.')
     _escribir(d, 'osm_puntos.json', lugares)
     puertos = []
-    from generador.puertos import ajustar_extremos
     for i, s in enumerate(subidas, 1):
-        s['km0'], s['km1'] = ajustar_extremos(tr.km, tr.ele, s['km0'], s['km1'])
         nombre, sub, puntos = proponer(lugares, s['km0'], s['km1'], i)
         puertos.append(_con_cifras(t, {'id': secrets.token_hex(3), 'nombre': nombre, 'subtitulo': sub, 'km0': s['km0'], 'km1': s['km1'],
                                        'incluir': True, 'puntos': puntos}))
@@ -853,7 +871,7 @@ def _trabajo(orden, d):
     except Exception as ex:
         import traceback
         traceback.print_exc()
-        _estado(d, fase='error' if orden == 'analizar' else 'listo', error=str(ex) or ex.__class__.__name__)
+        _estado(d, fase=_fase_tras_fallo(d, orden), error=str(ex) or ex.__class__.__name__)
         sys.exit(1)
     finally:
         parar.set()

@@ -129,7 +129,7 @@ ul.rutas li.propuesta .acciones-fila .boton { padding:6px 9px; font-size:14px; w
 ul.rutas li.propuesta video { width:112px; height:112px; flex:none; object-fit:cover; border-radius:8px; background:#000; align-self:center; }
 @media (max-width:440px) { ul.rutas li.propuesta video { width:88px; height:88px; } }
 /* 4.21: un panel con sombra y cabecera de color por grupo de rutas (--c), para distinguirlos de un vistazo */
-.p-mis, .m-mis { --c:#12694a; --cf:#e3f1ea; }
+.p-mis, .m-mis { --c:#b3261e; --cf:#fbe9e7; }
 .p-eventos, .m-eventos { --c:#2c5aa0; --cf:#e4ecf7; }
 .p-propuestas, .m-propuestas { --c:#8a5200; --cf:#f8eeda; }
 .p-pasados { --c:#525b66; --cf:#eceef1; }

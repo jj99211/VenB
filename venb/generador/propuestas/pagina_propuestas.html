@@ -5,24 +5,24 @@
 <div id="venb-propuestas" class="venb-propuestas"><p>Cargando las rutas…</p></div>
 <style>
 .venb-propuestas { font-size:16px; line-height:1.4; }
-.venb-propuestas h3 { margin:1.4em 0 .5em; }
-.venb-propuestas table { width:100%; border-collapse:collapse; }
-.venb-propuestas th, .venb-propuestas td { padding:8px 6px; border-bottom:1px solid #ddd; text-align:left; vertical-align:middle; }
-.venb-propuestas th { font-size:14px; color:#555; font-weight:600; }
-.venb-propuestas .num { text-align:right; white-space:nowrap; }
-.venb-propuestas .ruta b { display:block; font-size:17px; }
-.venb-propuestas .ruta small { color:#666; }
-.venb-propuestas .enlaces a { display:inline-block; margin:2px 8px 2px 0; white-space:nowrap; }
-.venb-propuestas video { width:140px; height:140px; object-fit:cover; background:#000; border-radius:6px; display:block; }
+.venb-propuestas h3 { margin:1.6em 0 .6em; }
+.venb-propuestas .vp-ruta { display:flex; align-items:center; gap:20px; margin:0 0 14px; padding:16px 18px; background:#fff; border:1px solid #ddd; border-left:4px solid #1a6fb0; border-radius:8px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+.venb-propuestas .vp-pasado { border-left-color:#8a8a8a; }
+.venb-propuestas .vp-propuesta { border-left-color:#b07d1a; }
+.venb-propuestas .vp-texto { flex:1 1 auto; min-width:0; }
+.venb-propuestas .vp-nombre { font-size:20px; font-weight:700; line-height:1.25; color:#222; }
+.venb-propuestas .vp-sub { margin-top:2px; font-size:15px; color:#666; }
+.venb-propuestas .vp-datos { display:flex; flex-wrap:wrap; gap:2px 22px; margin-top:8px; color:#333; }
+.venb-propuestas .vp-datos span { white-space:nowrap; }
+.venb-propuestas .vp-enlaces { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.venb-propuestas .vp-enlaces a { padding:5px 12px; border:1px solid #1a6fb0; border-radius:6px; font-size:15px; color:#1a6fb0; background:#fff; text-decoration:none; white-space:nowrap; }
+.venb-propuestas .vp-enlaces a.vp-ver { background:#1a6fb0; color:#fff; }
+.venb-propuestas .vp-enlaces a:hover { text-decoration:underline; }
+.venb-propuestas video { flex:0 0 auto; width:150px; height:150px; object-fit:cover; background:#000; border-radius:6px; display:block; }
 .venb-propuestas .vacio { color:#666; }
-@media (max-width:700px) {
-  .venb-propuestas thead { display:none; }
-  .venb-propuestas tr { display:grid; grid-template-columns:1fr auto; gap:2px 10px; padding:10px 0; border-bottom:1px solid #ddd; }
-  .venb-propuestas td { border:0; padding:2px 0; }
-  .venb-propuestas td.ruta, .venb-propuestas td.enlaces { grid-column:1; }
-  .venb-propuestas td.num { text-align:left; grid-column:1; }
-  .venb-propuestas td.video { grid-column:2; grid-row:1 / span 5; }
-  .venb-propuestas video { width:110px; height:110px; }
+@media (max-width:600px) {
+  .venb-propuestas .vp-ruta { flex-direction:column; align-items:stretch; gap:14px; padding:14px; }
+  .venb-propuestas video { align-self:center; width:200px; height:200px; }
 }
 </style>
 <script>
@@ -31,21 +31,22 @@
   var esc = function (t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var num = function (n, d) { return (+n || 0).toLocaleString("es", { minimumFractionDigits: d, maximumFractionDigits: d }); };
   var z = function (n) { return String(n).padStart(2, "0"); };
-  var fecha = function (s) { var d = new Date(s); return z(d.getDate()) + "/" + z(d.getMonth() + 1) + "/" + d.getFullYear() + " " + z(d.getHours()) + ":" + z(d.getMinutes()); };
-  function tabla(lista, conFecha) {
-    var h = "<table><thead><tr><th>Ruta</th>" + (conFecha ? "<th>Salida</th>" : "") + "<th class=\"num\">Distancia</th><th class=\"num\">Desnivel</th><th>Descargas</th><th></th></tr></thead><tbody>";
-    lista.forEach(function (r) {
-      var b = r.base || BASE + encodeURIComponent(r.carpeta) + "/";
-      h += "<tr><td class=\"ruta\"><b>" + esc(r.nombre) + "</b>" + (r.subtitulo || r.promotor ? "<small>" + esc([r.subtitulo, r.promotor].filter(Boolean).join(" · ")) + "</small>" : "") + "</td>"
-        + (conFecha ? "<td class=\"num\">📅 " + fecha(r.salida) + "</td>" : "")
-        + "<td class=\"num\">" + num(r.km, 1) + " km</td><td class=\"num\">+" + num(r.desnivel, 0) + " m</td><td class=\"enlaces\">"
-        + (r.pagina ? "<a href=\"" + b + "\" target=\"_blank\" rel=\"noopener\">🗺 Ver la ruta</a>" : "")
+  var DIAS = "Domingo,Lunes,Martes,Miércoles,Jueves,Viernes,Sábado".split(",");
+  var fecha = function (s) { var d = new Date(s); return DIAS[d.getDay()] + " " + z(d.getDate()) + "/" + z(d.getMonth() + 1) + "/" + d.getFullYear() + " · " + z(d.getHours()) + ":" + z(d.getMinutes()) + " h"; };
+  // una ficha por ruta (no una tabla: con el margen de celda de algunos temas, el nombre y el vídeo no cabían); tipo: evento, pasado o propuesta
+  function fichas(lista, tipo) {
+    return lista.map(function (r) {
+      var b = r.base || BASE + encodeURIComponent(r.carpeta) + "/", sub = [r.subtitulo, r.promotor].filter(Boolean).join(" · ");
+      var pdf = function (f, t) { return f ? "<a href=\"" + b + encodeURIComponent(f) + "\" target=\"_blank\" rel=\"noopener\">📄 " + t + "</a>" : ""; };
+      return "<div class=\"vp-ruta vp-" + tipo + "\"><div class=\"vp-texto\"><div class=\"vp-nombre\">" + esc(r.nombre) + "</div>"
+        + (sub ? "<div class=\"vp-sub\">" + esc(sub) + "</div>" : "")
+        + "<div class=\"vp-datos\">" + (r.salida ? "<span>📅 " + fecha(r.salida) + "</span>" : "")
+        + "<span>" + num(r.km, 1) + " km</span><span>+" + num(r.desnivel, 0) + " m</span></div><div class=\"vp-enlaces\">"
+        + (r.pagina ? "<a class=\"vp-ver\" href=\"" + b + "\" target=\"_blank\" rel=\"noopener\">🗺 Ver la ruta</a>" : "")
         + (r.gpx ? "<a href=\"" + b + encodeURIComponent(r.gpx) + "\" download>⬇ GPX</a>" : "")
-        + (r.pdf ? "<a href=\"" + b + encodeURIComponent(r.pdf) + "\" target=\"_blank\" rel=\"noopener\">📄 Infografía</a>" : "")
-        + (r.ficha ? "<a href=\"" + b + encodeURIComponent(r.ficha) + "\" target=\"_blank\" rel=\"noopener\">📄 Ficha</a>" : "")
-        + "</td><td class=\"video\">" + (r.video ? "<video src=\"" + b + encodeURIComponent(r.video) + "\" autoplay muted loop playsinline preload=\"metadata\"></video>" : "") + "</td></tr>";
-    });
-    return h + "</tbody></table>";
+        + pdf(r.pdf, "Infografía") + pdf(r.ficha, "Ficha") + "</div></div>"
+        + (r.video ? "<video src=\"" + b + encodeURIComponent(r.video) + "\" autoplay muted loop playsinline preload=\"metadata\"></video>" : "") + "</div>";
+    }).join("");
   }
   // las rutas de /uploads/rutas/rutas.json, como propuestas (su GPX y su PDF, de cada ruta.json); si falta, ninguna
   function recomendadas() {
@@ -66,9 +67,9 @@
     var proximos = lista.filter(function (r) { return r.salida && new Date(r.salida) >= ayer; });
     var pasados = lista.filter(function (r) { return r.salida && new Date(r.salida) < ayer; }).reverse();
     var propuestas = lista.filter(function (r) { return !r.salida; }).concat(dos[1]);
-    var h = "<h3>Próximos eventos</h3>" + (proximos.length ? tabla(proximos, true) : "<p class=\"vacio\">Ahora no hay eventos próximos.</p>");
-    if (pasados.length) h += "<h3>Eventos pasados</h3>" + tabla(pasados, true);
-    if (propuestas.length) h += "<h3>Rutas genéricas propuestas</h3>" + tabla(propuestas, false);
+    var h = "<h3>Próximos eventos</h3>" + (proximos.length ? fichas(proximos, "evento") : "<p class=\"vacio\">Ahora no hay eventos próximos.</p>");
+    if (pasados.length) h += "<h3>Eventos pasados</h3>" + fichas(pasados, "pasado");
+    if (propuestas.length) h += "<h3>Rutas genéricas propuestas</h3>" + fichas(propuestas, "propuesta");
     caja.innerHTML = h;
   }).catch(function () { caja.innerHTML = "<p class=\"vacio\">No se ha podido cargar la lista de rutas.</p>"; });
 })();

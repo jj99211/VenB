@@ -1670,6 +1670,11 @@ def puertos_proponer(aid):
     return _puertos_json(aid, fn)
 
 
+@app.post('/puertos/<aid>/redetectar')
+def puertos_redetectar(aid):
+    return _puertos_json(aid, lambda d: PU.redetectar(aid))
+
+
 @app.post('/puertos/<aid>/generar')
 def puertos_generar(aid):
     return _puertos_json(aid, lambda d: PU.generar(aid, d))

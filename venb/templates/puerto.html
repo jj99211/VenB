@@ -4,7 +4,7 @@
 <div class="titulo-pagina"><h1>{{ e.nombre or 'Ruta' }}</h1>
   <div class="botones-nav">{% if plan %}<a class="boton-nav" href="{{ url_for('plan_ver', pid=plan) }}">← Volver a la ruta</a>{% endif %}<a class="boton-nav" href="{{ url_for('puertos') }}">⛰ Perfiles de puertos</a><a class="boton-nav" href="{{ url_for('planificador') }}">Volver al listado de rutas</a></div></div>
 {% if a %}<p class="suave">{{ a.total_km|n }} km · +{{ a.total_asc|n }} m · altitudes: {{ a.fuente_altitud }}</p>{% endif %}
-<script type="application/json" id="datos-puertos">{{ {'a': a, 'puertos': puertos, 'fase': e.fase, 'tipos': tipos, 'urlEstado': url_for('puertos_estado', aid=e.id), 'urlGuardar': url_for('puertos_guardar', aid=e.id), 'urlGenerar': url_for('puertos_generar', aid=e.id), 'urlDetener': url_for('puertos_detener', aid=e.id), 'urlTramo': url_for('puertos_tramo', aid=e.id), 'urlProponer': url_for('puertos_proponer', aid=e.id), 'urlTrazado': url_for('puertos_trazado', aid=e.id)}|tojson }}</script>
+<script type="application/json" id="datos-puertos">{{ {'a': a, 'puertos': puertos, 'fase': e.fase, 'tipos': tipos, 'urlEstado': url_for('puertos_estado', aid=e.id), 'urlGuardar': url_for('puertos_guardar', aid=e.id), 'urlGenerar': url_for('puertos_generar', aid=e.id), 'urlDetener': url_for('puertos_detener', aid=e.id), 'urlTramo': url_for('puertos_tramo', aid=e.id), 'urlProponer': url_for('puertos_proponer', aid=e.id), 'urlRedetectar': url_for('puertos_redetectar', aid=e.id), 'urlTrazado': url_for('puertos_trazado', aid=e.id)}|tojson }}</script>
 
 {% if e.fase == 'analizando' or (e.fase == 'error' and not a) %}
 <section class="panel" id="progreso">
@@ -63,7 +63,7 @@
     <p><button type="button" class="discreto p-quitar">Quitar este tramo</button></p>
   </article>
   {% endfor %}
-  <p><button type="button" id="guardar" class="boton-principal">Guardar cambios y recalcular</button> <span id="guardar-estado" class="suave" role="status"></span></p>
+  <p><button type="button" id="guardar" class="boton-principal">Guardar cambios y recalcular</button> <button type="button" id="redetectar" class="discreto" title="Busca otra vez los puertos en el track, como si el análisis fuera nuevo">Volver a detectar los puertos</button> <span id="guardar-estado" class="suave" role="status"></span></p>
   <details class="ver"><summary>Añadir un tramo a mano</summary>
     <p class="suave">Una subida que no ha salido en la lista (por ejemplo, con coeficiente menor de 15) o solo una parte de un puerto. Mira los km en el perfil de arriba.</p>
     <div class="linea-campos"><label>Pie (km)<input autocomplete="off" type="number" id="nuevo-km0" step="0.05" min="0"></label><label>Cima (km)<input autocomplete="off" type="number" id="nuevo-km1" step="0.05" min="0"></label>

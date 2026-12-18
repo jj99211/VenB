@@ -5,6 +5,7 @@ Cada plan vive en VenB-datos/planificador/<id>/: entrada/ (lo subido), puntos.js
 salida/ (lo generado), estado.json y registro.txt. La caché de teselas, altitudes y OpenStreetMap va en
 ~/.venb/mapas/cache. Analizar y generar pueden tardar minutos (descargas), así que se hacen en un proceso
 aparte que la página consulta:  python planificador.py analizar|generar <carpeta del plan>"""
+import filecmp
 import glob
 import json
 import os
@@ -128,37 +129,69 @@ def _escribir(d, nombre, datos):
     os.replace(tmp, os.path.join(d, nombre))
 
 
-def _subidas_de(km, ele):
-    """Subidas candidatas a puerto y coeficiente de toda la ruta, en datos que se pueden guardar en JSON."""
-    from generador.puertos import coeficiente, detectar
-    subidas = json.loads(json.dumps(detectar(km, ele), default=float))
+DETECCION = 2      # 2 (4.22): con el perfil de Perfiles de puertos; 1: con el del plan
+
+
+def _subidas_de(track, afinar=True):
+    """Subidas con categoría de puerto y coeficiente de toda la ruta, en datos que se pueden guardar en JSON. Las subidas,
+    con el mismo perfil y método que Perfiles de puertos; el coeficiente, con el perfil del plan. Sin `afinar`,
+    sin descargar nada: con el perfil del plan."""
+    from generador import mdt05
+    from generador.puertos import coeficiente, detectar_ajustadas
+    km, ele = track.km, track.ele
     coef = float(coeficiente(km, ele, 0.0, float(km[-1]))) if len(km) > 1 else 0.0
-    return subidas, coef
+    try:
+        fino = (mdt05.refinar(track, aviso=lambda m: print(m, flush=True)) if afinar else None) or track
+    except Exception as ex:
+        print(f'  aviso: puertos con el perfil del plan ({ex})', flush=True)
+        fino = track
+    subidas = [s for s in detectar_ajustadas(fino.km, fino.ele) if s['cat']]
+    return json.loads(json.dumps(subidas, default=float)), coef
 
 
-def _subidas(d, a=None):
-    """(subidas, coeficiente) de la ruta, calculados sobre el track completo, como en la ficha y la infografía. El
-    perfil reducido de analisis.json (400 puntos) junta o pierde subidas: «1 de 2.ª» donde la ficha ve «2 de 3.ª».
-    Se guardan en analisis.json al analizar; los planes analizados con una versión anterior los calculan aquí una vez."""
-    import numpy as np
+def _puertos_analizados(d):
+    """Los puertos del último análisis de Perfiles de puertos de este plan, con los cambios del usuario y solo los
+    marcados; None si no tiene análisis o es de otro track."""
+    base, pid = os.path.join(R.PERSISTE, 'puertos'), os.path.basename(os.path.normpath(d))
+    gpx = os.path.join(d, 'entrada', _leer(d, 'estado.json', {}).get('gpx') or '')
+    for aid in sorted(os.listdir(base), reverse=True) if os.path.isdir(base) else []:
+        da = os.path.join(base, aid)
+        e = _leer(da, 'estado.json', {}) or {}
+        if e.get('plan') != pid or e.get('fase') == 'error':
+            continue
+        ps = _leer(da, 'puertos.json')
+        if not isinstance(ps, list):        # todavía analizándose
+            continue
+        try:
+            if not filecmp.cmp(gpx, os.path.join(da, 'entrada', e.get('gpx') or ''), shallow=False):
+                continue
+        except OSError:
+            continue
+        return [p for p in ps if p.get('incluir') and p.get('cat')]
+    return None
+
+
+def _subidas(d, a=None, poner_al_dia=False):
+    """(subidas, coeficiente) de la ruta: las de Perfiles de puertos si tiene análisis; si no, las detectadas al analizar
+    el plan (analisis.json). Las de versiones anteriores se rehacen con `poner_al_dia` (al generar: puede haber que
+    descargar el modelo del terreno); hasta entonces valen las guardadas, que son las de los documentos ya generados."""
     a = a if a is not None else _leer(d, 'analisis.json', {})
-    if isinstance(a.get('subidas'), list) and 'coef' in a:
-        return a['subidas'], a['coef']
+    analizados = _puertos_analizados(d)
+    guardadas = isinstance(a.get('subidas'), list) and 'coef' in a
+    vieja = a.get('deteccion') != DETECCION
+    if guardadas and not (vieja and poner_al_dia and analizados is None):
+        return (a['subidas'] if analizados is None else analizados), a['coef']
     try:
         from generador.datos import leer_gpx
-        t = leer_gpx(os.path.join(d, 'entrada', _leer(d, 'estado.json', {})['gpx']))
-        subidas, coef = _subidas_de(np.asarray(t.km, float), np.asarray(t.ele, float))
-    except Exception:
-        p = np.array(a.get('perfil') or [[0, 0], [0.1, 0]], dtype=float)
-        try:
-            return _subidas_de(p[:, 0], p[:, 1])
-        except Exception:
-            return [], 0.0
+        subidas, coef = _subidas_de(leer_gpx(os.path.join(d, 'entrada', _leer(d, 'estado.json', {})['gpx'])), poner_al_dia)
+    except Exception as ex:
+        print(f'  aviso: sin detección de puertos ({ex})', flush=True)
+        return analizados if analizados is not None else a.get('subidas') or [], a.get('coef') or 0.0
     actual = _leer(d, 'analisis.json')
     if actual:
-        actual.update(subidas=subidas, coef=coef)
+        actual.update(subidas=subidas, coef=coef, deteccion=DETECCION if poner_al_dia else 1)
         _escribir(d, 'analisis.json', actual)
-    return subidas, coef
+    return (subidas if analizados is None else analizados), coef
 
 
 def _estado(d, **cambios):
@@ -667,11 +700,11 @@ def cabecera_web(pid, url=None):
         url = f'{base}/{carpeta}/' if base else f'https://TU-WEB/CARPETA/{carpeta}/'
     p = np.array(a['perfil'], dtype=float)
     km, ele = p[:, 0], p[:, 1]
-    subidas = _subidas(d, a)[0]
-    cats = {'E': ('Especial', 'ce'), '1': ('1.ª', 'c1'), '2': ('2.ª', 'c2'), '3': ('3.ª', 'c3'), '4': ('4.ª', 'c4')}
+    cats = {'E': ('Especial', 'ce'), '1': ('1.ª', 'c1'), '2': ('2.ª', 'c2'), '3': ('3.ª', 'c3')}
+    subidas = [s for s in _subidas(d, a)[0] if s.get('cat') in cats]     # las que puntúan, como en la ficha de club
     n = lambda x, dec=1: f'{x:.{dec}f}'.replace('.', ',')
     ent = lambda x: f'{round(x):,}'.replace(',', '.')
-    cuenta = [(c, sum(s['cat'] == c for s in subidas)) for c in 'E1234']
+    cuenta = [(c, sum(s['cat'] == c for s in subidas)) for c in 'E123']
     desglose = ', '.join((f'{k}× ' if k > 1 else '') + cats[c][0] for c, k in cuenta if k)
     dato = lambda et, val, extra='': f'<div class="dato"><span>{et}</span><b>{val}</b>{extra}</div>'
     datos = (dato('Distancia', f"{n(a['total_km'])} km") + dato('Desnivel acumulado', f"{ent(a['total_asc'])} m")
@@ -1328,7 +1361,7 @@ def _analizar(d):
          'total_km': plan.total_km, 'total_asc': plan.total_asc, 'avisos': avisos + plan.avisos, 'anclas': plan.anclas,
          'editados': bool(editados),
          'velocidades': velocidades(), 'perfil': _perfil(track),
-         **dict(zip(('subidas', 'coef'), _subidas_de(track.km, track.ele))),
+         **dict(zip(('subidas', 'coef'), _subidas_de(track))), 'deteccion': DETECCION,
          'puntos': [{'nombre': p.nombre, 'control': p.control, 'km_hoja': p.km_hoja, 'km': round(p.km, 3), 'km_tramo': round(p.km_tramo, 3),
                      'alt': round(p.alt), 'asc_tramo': round(p.asc_tramo, 1), 'asc_total': round(p.asc_total), 'pendiente': p.pendiente,
                      'cierre_hoja': p.cierre_hoja.isoformat(timespec='minutes') if p.cierre_hoja else None,
@@ -1434,6 +1467,8 @@ def _generar(d):
     ficha = dict(p.get('ficha') or {}) if 'ficha' in p['salidas'] else None
     if ficha is not None:       # club (colores, logotipo blanco y puntos) y bandera, en rutas absolutas
         import clubes
+        # una sola fuente de puertos para la ficha, su texto y la cabecera web
+        ficha['puertos_ruta'] = _subidas(d, a, poner_al_dia=True)[0]
         # lo que el usuario no ha cambiado, con lo sugerido para los datos actuales del plan (salida, club, puertos…)
         editados = ficha.get('_editados')
         if isinstance(editados, list):
