@@ -2,6 +2,10 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.20
+
+- **VenB móvil, eventos y propuestas en el móvil en vertical:** los botones de cada ruta (Ver, Infografía, Ficha, Guardar) son algo más pequeños y pasan a otra línea si no caben, en vez de meterse debajo del vídeo de la ruta. El vídeo queda un poco más separado y, en pantallas estrechas, algo más pequeño.
+
 ## 4.19
 
 - **Infografía y ficha de club, para descargar en todas partes:** la ruta para una web lleva también la ficha «versión club», si se generó. Las dos se descargan desde la página de la ruta (botones **Infografía (PDF)** y **Ficha de club (PDF)**, y el menú **Descargar** de la cabecera), desde VenB móvil (en la hoja de **⏱ Plan** y en la lista de eventos y propuestas) y desde la página de eventos y propuestas.

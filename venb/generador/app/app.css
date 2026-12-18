@@ -121,12 +121,14 @@ dialog.tiempo { max-width:min(760px, 98vw); padding:12px; }
 /* 4.1: fila de botones, eventos y propuestas, carga de rutas */
 #menu { display:flex; gap:8px; margin:6px 0 4px; flex-wrap:wrap; }
 #menu .boton { flex:1 1 30%; min-width:0; padding:10px 6px; font-size:15px; line-height:1.15; text-align:center; }
-ul.rutas li.propuesta { align-items:stretch; }
+ul.rutas li.propuesta { align-items:stretch; gap:14px; }
 ul.rutas li.propuesta .fecha { display:block; font-weight:650; font-size:15px; color:var(--acento); }
 ul.rutas li.propuesta.pasada .fecha { color:var(--suave, #777); }
-ul.rutas li.propuesta .acciones-fila { display:flex; gap:8px; margin-top:6px; }
-ul.rutas li.propuesta .acciones-fila .boton { padding:7px 12px; font-size:15px; }
+/* 4.20: los botones pasan a otra línea en vez de desbordar la fila y meterse bajo el vídeo (en vertical, con Infografía y Ficha) */
+ul.rutas li.propuesta .acciones-fila { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+ul.rutas li.propuesta .acciones-fila .boton { padding:6px 9px; font-size:14px; white-space:nowrap; }
 ul.rutas li.propuesta video { width:112px; height:112px; flex:none; object-fit:cover; border-radius:8px; background:#000; align-self:center; }
+@media (max-width:440px) { ul.rutas li.propuesta video { width:88px; height:88px; } }
 section#pantalla-carga { padding:8px 16px 40px; max-width:760px; margin:0 auto; }
 .paso { background:#fff; border:1px solid var(--linea); border-radius:12px; padding:4px 14px 10px; margin:10px 0; }
 .paso h3 { font-size:18px; margin:10px 0 6px; } .paso h3 small { font-weight:400; color:var(--gris); }
