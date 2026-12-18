@@ -129,11 +129,11 @@ ul.rutas li.propuesta .acciones-fila .boton { padding:6px 9px; font-size:14px; w
 ul.rutas li.propuesta video { width:112px; height:112px; flex:none; object-fit:cover; border-radius:8px; background:#000; align-self:center; }
 @media (max-width:440px) { ul.rutas li.propuesta video { width:88px; height:88px; } }
 /* 4.21: un panel con sombra y cabecera de color por grupo de rutas (--c), para distinguirlos de un vistazo */
-.p-mis, .m-mis { --c:#b3261e; --cf:#fbe9e7; }
-.p-eventos, .m-eventos { --c:#2c5aa0; --cf:#e4ecf7; }
+.p-mis, .m-mis { --c:#2c5aa0; --cf:#e4ecf7; }
+.p-eventos, .m-eventos { --c:#ff0000; --cf:#ffecec; }
 .p-propuestas, .m-propuestas { --c:#8a5200; --cf:#f8eeda; }
 .p-pasados { --c:#525b66; --cf:#eceef1; }
-.m-cargar { --c:#1f2328; }
+.m-cargar { --c:#12794a; }
 .panel { background:var(--cf); border:1px solid var(--c); border-radius:14px; margin:16px 0 22px; padding:0 10px 8px; overflow:hidden;
          box-shadow:0 3px 10px rgba(0,0,0,.28); scroll-margin-top:8px; }
 .panel h2 { margin:0 -10px 10px; padding:11px 14px; background:var(--c); color:#fff; font-size:20px; line-height:1.2; }

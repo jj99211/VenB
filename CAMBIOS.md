@@ -2,6 +2,10 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.23
+
+- **VenB móvil, colores de la pantalla de rutas:** **Mis rutas** en azul, **Próximos eventos** en rojo y el botón **Cargar tu propio track** en verde.
+
 ## 4.22
 
 - **Ficha de club y cabecera web, con los puertos de Perfiles de puertos:** si has analizado los puertos de la ruta, la ficha, su texto, la puntuación y la cabecera para la web usan los marcados en ese análisis, con tus cambios de pie y cima. Si no, se buscan con el mismo método y el mismo modelo del terreno. Antes se detectaban aparte y podían no coincidir. La cabecera cuenta solo los que puntúan (de 3.ª o más), como la ficha. Las fichas ya hechas cambian al volver a generarlas.
