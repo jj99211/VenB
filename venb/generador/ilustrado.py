@@ -19,6 +19,7 @@ from PIL import Image, ImageFilter
 from shapely.geometry import LineString
 
 from . import estilo as E
+from .creditos import enlazar, web_marca  # noqa: E402
 from .proyecto import con_limite, con_salida, es_objetivo, fmt_dur
 from .teselas import a_mercator, mapa_base, zoom_para
 
@@ -1617,7 +1618,7 @@ def _cartucho(lz, esquina, plan, marca, base):
     if logo is not None:
         w_logo = alto_logo / logo.shape[0] * logo.shape[1]
         lz.ax.imshow(logo, extent=(cx - w_logo / 2, cx + w_logo / 2, y - alto_logo, y), zorder=15,
-                     interpolation="lanczos")
+                     interpolation="lanczos", url=web_marca(marca) or None)
         lz.ax.set_xlim(0, W)
         lz.ax.set_ylim(0, H)
         y -= alto_logo + pad * 0.5
@@ -1652,7 +1653,7 @@ def _marca_pequena(lz, esquina, marca, base):
     cx = x0 + ancho / 2
     if logo is not None:
         lz.ax.imshow(logo, extent=(cx - w_logo / 2, cx + w_logo / 2, y1 - alto_logo, y1), zorder=15,
-                     interpolation="lanczos")
+                     interpolation="lanczos", url=web_marca(marca) or None)
         lz.ax.set_xlim(0, W)
         lz.ax.set_ylim(0, H)
     if texto:
@@ -2168,6 +2169,7 @@ def _generar_estilo(proyecto, plan, osm, estilo, ficha=None):
         plt.close(lz.fig)
         return ficha["ruta"], (xmin, ymin, xmax, ymax)
     nombre = proyecto.salida_dir / {"alballut": "mapa_ilustrado", "personal": "mapa_personal"}.get(estilo, f"mapa_{estilo}")
+    enlazar(lz.fig, proyecto.seccion("marca"))
     lz.fig.savefig(f"{nombre}.png", dpi=100, facecolor=lz.c["papel"])
     lz.fig.savefig(f"{nombre}.pdf", dpi=100, facecolor=lz.c["papel"])
     plt.close(lz.fig)

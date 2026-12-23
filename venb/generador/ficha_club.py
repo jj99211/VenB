@@ -23,6 +23,8 @@ from matplotlib.colors import to_rgb  # noqa: E402
 from matplotlib.patches import Circle, FancyBboxPatch, Polygon, Rectangle  # noqa: E402
 from PIL import Image  # noqa: E402
 
+from . import contraste as K  # noqa: E402
+from . import creditos  # noqa: E402
 from . import estilo as E  # noqa: E402
 from .ficha_opciones import BANDERAS, MAPAS, TIPOS_RUTA, banderas  # noqa: E402,F401
 from .proyecto import con_salida, fmt_dur  # noqa: E402
@@ -62,6 +64,16 @@ def _degradado(ax, x0, y0, x1, y1, c0, c1, clip=None, z=2, vertical=False):
         clip.set_visible(False)
         im.set_clip_path(clip)
     return im
+
+
+def _logo_cabecera(ruta, ruta_color, fondo):
+    """Logotipo de la cabecera: el de `ruta` (blanco o, si en blanco se pierde el dibujo, en color); sobre un fondo claro,
+    en color o, si tampoco así se distingue (un logotipo blanco), en oscuro."""
+    im = Image.open(ruta).convert("RGBA")
+    if not K.fondo_claro(fondo):
+        return im
+    en_color = Image.open(ruta_color).convert("RGBA") if ruta_color and os.path.exists(ruta_color) else im
+    return en_color if K.modo_logo(en_color, fondo) == "color" else K.oscurecer(im)
 
 
 def _texto(ax, x, y, s, px, color="black", ha="left", va="center", peso="bold", estilo="normal", z=5, borde=None, **kw):
@@ -450,6 +462,10 @@ def generar(proyecto, plan, osm=None):
     color = cfg.get("color") or club.get("color") or "#d7322b"
     acento = cfg.get("acento") or club.get("acento") or "#f5c400"
     cfg["color"] = color
+    # fondo claro (4.26): textos sobre el fondo en oscuro, logotipo que contraste y degradado hacia un gris medio
+    es_claro = K.fondo_claro(color)
+    tinta = K.OSCURO if es_claro else "white"
+    color_barra = _oscuro(color, 0.3) if es_claro else color      # las barras claras se perderían sobre el fondo
     ocultar = set(cfg.get("ocultar") or [])          # "tiempo", "velocidad", "puertos"
     tr = plan.track
     fig = plt.figure(figsize=(W / 100, H / 100), dpi=100)
@@ -462,8 +478,8 @@ def generar(proyecto, plan, osm=None):
     yy, xx = np.mgrid[0:1:340j, 0:1:240j]
     d = np.hypot(xx * (W / H), 1 - yy) / np.hypot(W / H, 1)        # 0 en la esquina inferior izquierda, 1 en la opuesta
     c = np.array(to_rgb(color))
-    gris = np.array(to_rgb("#3a3535"))
-    negro = np.array(to_rgb("#111111"))
+    gris = np.array(_mezcla(color, "#808080", 0.55) if es_claro else to_rgb("#3a3535"))
+    negro = np.array(_mezcla(color, "#808080", 0.75) if es_claro else to_rgb("#111111"))
     t1 = np.clip((0.62 - d) / 0.62, 0, 1) ** 1.4                    # hacia el gris
     t2 = np.clip((0.22 - d) / 0.22, 0, 1) ** 1.2                    # y, muy cerca de la esquina, al negro
     fondo = c[None, None, :] * (1 - t1[..., None]) + gris[None, None, :] * t1[..., None]
@@ -476,12 +492,12 @@ def generar(proyecto, plan, osm=None):
     # ---- cabecera: logotipo blanco + etapa (o nombre) + hora y fecha
     logo = club.get("logo_blanco")
     if logo and os.path.exists(logo):
-        im = Image.open(logo).convert("RGBA")
+        im = _logo_cabecera(logo, club.get("logo"), color)
         caja_w, caja_h = 760, 520
         f = min(caja_w / im.width, caja_h / im.height)
         w, h = im.width * f, im.height * f
         ax.imshow(np.asarray(im), extent=(M, M + w, M + (caja_h + h) / 2, M + (caja_h - h) / 2), zorder=4,
-                  interpolation="lanczos")
+                  interpolation="lanczos", url=club.get("web") or None)
     bx0, bx1, by0, by1 = 900, W - M, M + 20, M + 380
     etapa = str(cfg.get("etapa") or "").strip()
     titulo = (str(cfg.get("palabra_etapa") or "ETAPA").strip().upper() or "ETAPA") if etapa else proyecto.nombre.upper()
@@ -504,7 +520,7 @@ def generar(proyecto, plan, osm=None):
         ax.add_patch(Rectangle((hx0, yfila), 200, 130, fc="white", ec="none", zorder=4))
         _texto(ax, hx0 + 18, yfila + 40, "HORA/", 44, peso="medium", z=5)
         _texto(ax, hx0 + 18, yfila + 92, "FECHA", 44, peso="medium", z=5)
-        _texto(ax, hx0 + 230, yfila + 70, f"{plan.salida:%H:%M}H", 140, color="white", peso="black", z=5)
+        _texto(ax, hx0 + 230, yfila + 70, f"{plan.salida:%H:%M}H", 140, color=tinta, peso="black", z=5)
         dx0 = hx0 + 230 + _ancho(ax, f"{plan.salida:%H:%M}H", 140, peso="black")[0] + 40
         _degradado(ax, dx0, yfila, bx1, yfila + 130, acento, "#ff8f00", clip=Rectangle((dx0, yfila), bx1 - dx0, 130), z=3)
         fecha = f"{plan.salida:%d / %m / %Y}"
@@ -514,8 +530,8 @@ def generar(proyecto, plan, osm=None):
     # nombre de la ruta (si la banda dice «ETAPA») y subtítulo
     linea = (proyecto.nombre if etapa else "") + (("  ·  " if etapa else "") + sub if sub else "")
     if linea:
-        _texto(ax, bx1, yfila + 60, linea, _cabe(ax, linea, 64, bx1 - bx0, peso="bold"), color="white", ha="right",
-               peso="bold", z=5, borde=(5, _oscuro(color, 0.4)))
+        _texto(ax, bx1, yfila + 60, linea, _cabe(ax, linea, 64, bx1 - bx0, peso="bold"), color=tinta, ha="right",
+               peso="bold", z=5, borde=None if es_claro else (5, _oscuro(color, 0.4)))
         yfila += 90
     y_datos = max(yfila + 50, M + 640)
 
@@ -550,9 +566,9 @@ def generar(proyecto, plan, osm=None):
     if puntuacion:
         der.append(("PUNTUACIÓN RUTA", puntuacion, ""))
     for i, (e_, v, u) in enumerate(izq):
-        _barra_dato(ax, *col1, y_datos + i * (alto + sep), alto, e_, v, color, acento, u, ancho_etq=600)
+        _barra_dato(ax, *col1, y_datos + i * (alto + sep), alto, e_, v, color_barra, acento, u, ancho_etq=600)
     for i, (e_, v, u) in enumerate(der):
-        _barra_dato(ax, *col2, y_datos + i * (alto + sep), alto, e_, v, color, acento, u, ancho_etq=560)
+        _barra_dato(ax, *col2, y_datos + i * (alto + sep), alto, e_, v, color_barra, acento, u, ancho_etq=560)
     filas = max(len(izq), len(der))
     y_cat = y_datos + filas * (alto + sep)
     # puertos por categoría (y sus puntos, si el club puntúa)
@@ -567,7 +583,7 @@ def generar(proyecto, plan, osm=None):
             x += w + 20
         for k, t in CATEGORIAS:
             w = 220
-            _degradado(ax, x, y_cat, x + w, y_cat + 80, "#ffffff", _claro(color, 0.45),
+            _degradado(ax, x, y_cat, x + w, y_cat + 80, "#ffffff", _claro(color_barra, 0.45),
                        clip=Polygon(_flecha(x, y_cat, x + w * 0.6, y_cat + 80, 30)), z=3)
             _texto(ax, x + 18, y_cat + 42, t, 54, peso="black", z=5)
             ax.add_patch(Rectangle((x + w * 0.62, y_cat), w * 0.38, 80, fc=acento, ec="none", zorder=3))
@@ -589,7 +605,7 @@ def generar(proyecto, plan, osm=None):
                 lineas = [" ".join(palabras[:len(palabras) // 2]), " ".join(palabras[len(palabras) // 2:])]
             for k, l in enumerate(lineas[:3]):
                 _texto(ax, (col3[0] + col3[1]) / 2, y_datos + lado + 60 + k * 52, l, _cabe(ax, l, 48, lado + 40, peso="black"),
-                       color="white", ha="center", peso="black", z=5)
+                       color=tinta, ha="center", peso="black", z=5)
 
     # ---- perfil
     y_perfil = max(y_cat, y_datos + 4 * (alto + sep)) + 40
@@ -604,7 +620,7 @@ def generar(proyecto, plan, osm=None):
     _, ley_h = _alto_leyenda(plan)
     ley_y = y_pie - 20 - ley_h
     if texto:
-        _justificado(ax, M, y_bajo, 640, ley_y - 30 - y_bajo, texto, 44)
+        _justificado(ax, M, y_bajo, 640, ley_y - 30 - y_bajo, texto, 44, color=tinta)
     xm = M + 640 + 50
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
@@ -622,11 +638,12 @@ def generar(proyecto, plan, osm=None):
     pie = str(cfg.get("pie") or "").strip().upper()
     if pie:
         tam = _cabe(ax, pie, 260, W - M - x - 20, minimo=0.25, peso="black")
-        t = _texto(ax, W - M, H - 175, pie, tam, color=(1, 1, 1, 0.12), ha="right", peso="black", z=4)
-        t.set_path_effects([pe.withStroke(linewidth=4, foreground=(1, 1, 1, 0.85))])
+        t = _texto(ax, W - M, H - 175, pie, tam, color=(*to_rgb(tinta), 0.12), ha="right", peso="black", z=4)
+        t.set_path_effects([pe.withStroke(linewidth=4, foreground=(*to_rgb(tinta), 0.85))])
     credito = "Ficha: VenB · vivirenbici.es" + (f"  ·  {atrib}" if atrib else "")
-    _texto(ax, W - M, H - 22, credito, 22, color=(1, 1, 1, 0.75), ha="right", peso="medium", z=6)
+    _texto(ax, W - M, H - 22, credito, 22, color=(*to_rgb(tinta), 0.75), ha="right", peso="medium", z=6)
 
+    creditos.enlazar(fig, proyecto.seccion("marca"))
     nombre = proyecto.salida_dir / "ficha_club"
     fig.savefig(f"{nombre}.png", dpi=100)
     fig.savefig(f"{nombre}.pdf", dpi=100)

@@ -1487,13 +1487,14 @@ def _generar(d):
                              'logo': clubes.ruta_logo(c['id'], c['logos'][0]) if c['logos'] else None}
         elif marca.get('logo'):   # sin club: la marca de Ajustes, en blanco
             from PIL import Image
+            from generador.creditos import web_marca
             tmp = os.path.join(d, 'logo_blanco_marca.png')
             try:
                 estandar = clubes._estandar(Image.open(marca['logo']).convert('RGBA'))
                 clubes.version_blanca(estandar).save(tmp)
                 if clubes.blanca_maciza(tmp):       # en blanco se perdería el dibujo: en color
                     estandar.save(tmp)
-                ficha['club'] = {'logo_blanco': tmp, 'logo': marca['logo']}
+                ficha['club'] = {'logo_blanco': tmp, 'logo': marca['logo'], 'web': web_marca(marca)}
             except Exception:
                 pass
         ficha['bandera'] = ruta_bandera(ficha.get('bandera')) or ''

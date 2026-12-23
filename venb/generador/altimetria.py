@@ -12,12 +12,14 @@ from matplotlib.collections import LineCollection  # noqa: E402
 from matplotlib.patches import FancyBboxPatch  # noqa: E402
 
 from . import estilo as E  # noqa: E402
+from .creditos import enlazar, web_marca  # noqa: E402
 from .puertos import FUENTE  # noqa: E402
 
 TINTA = "#222222"
 SUAVE = "#6b6b6b"
-NOTA_100 = ("(*) Coeficiente aplicando la tabla cada 100 m, que pesa más las rampas. Máximas: el peor kilómetro (o los "
-            "peores 100 m) seguido en cualquier punto, por eso pueden superar a la del km más duro del perfil.")
+NOTA_100 = "(*) Coeficiente aplicando la tabla cada 100 m, que pesa más las rampas."
+NOTA_MAX = ("Máximas: el peor kilómetro (o los peores 100 m) seguido en cualquier punto, por eso pueden superar a la del "
+            "km más duro del perfil.")
 
 
 def num(v, dec=0):
@@ -169,26 +171,30 @@ def _cabecera(fig, puerto, nombre, subtitulo, F, y_top, alto, marca_logo=None, m
         fig.text(x, y_top - alto * 0.80, v, fontsize=19 * F, family=fam, weight="semibold", color=TINTA, va="top")
 
 
-def _pie(fig, F, y, marca_logo=None, marca_texto="", extra=""):
+def _pie(fig, F, y, marca_texto="", x_marca=0.96):
+    """Notas del pie, una por línea, y la marca a la derecha, en la última. Las líneas se separan según la letra, para
+    que quepan bajo la leyenda de pendientes también en los documentos apaisados."""
     fam = E.SANS
-    fig.text(0.04, y + 0.012 * F, FUENTE, fontsize=10.5 * F, family=fam, color=SUAVE, va="bottom")
-    fig.text(0.04, y, NOTA_100, fontsize=10.5 * F, family=fam, color=SUAVE, va="bottom")
-    if extra:
-        fig.text(0.04, y - 0.012 * F, extra, fontsize=10.5 * F, family=fam, color=SUAVE, va="bottom")
+    apaisado = fig.get_figwidth() > fig.get_figheight()
+    letra = (9.2 if apaisado else 10) * F
+    alto = letra * (1.16 if apaisado else 1.22) / 72 / fig.get_figheight()
+    for i, nota in enumerate((NOTA_MAX, NOTA_100, FUENTE)):
+        fig.text(0.04, y + i * alto, nota, fontsize=letra, family=fam, color=SUAVE, va="bottom")
     if marca_texto:
-        fig.text(0.96, y, marca_texto, fontsize=11 * F, family=fam, color=TINTA, ha="right", va="bottom")
+        fig.text(x_marca, y, marca_texto, fontsize=11 * F, family=fam, color=TINTA, ha="right", va="bottom")
 
 
-def _logo(fig, logo, x1, y0, alto_frac, W, H):
-    """Logotipo con su esquina inferior derecha en (x1, y0), de alto `alto_frac` de la figura."""
+def _logo(fig, logo, x1, y0, alto_frac, W, H, url=None):
+    """Logotipo con su esquina inferior derecha en (x1, y0), de alto `alto_frac` de la figura. Devuelve su borde izquierdo."""
     if logo is None:
-        return
+        return x1
     h, w = logo.shape[:2]
     alto_px = alto_frac * H
     ancho = alto_px * w / h / W
     ax = fig.add_axes([x1 - ancho, y0, ancho, alto_frac])
-    ax.imshow(logo)
+    ax.imshow(logo, url=url or None)
     ax.axis("off")
+    return x1 - ancho
 
 
 def perfil(puerto, km, ele, puntos, nombre, subtitulo, ruta_base, marca=None):
@@ -199,9 +205,10 @@ def perfil(puerto, km, ele, puntos, nombre, subtitulo, ruta_base, marca=None):
     _cabecera(fig, puerto, nombre, subtitulo, F, 0.985, 0.20)
     ax = fig.add_axes([0.075, 0.13, 0.885, 0.62])
     dibujar_perfil(ax, km, ele, puerto, puntos, F, ancho_px=0.885 * W, alto_px=0.62 * H)
-    leyenda_pendientes(fig, 0.04, 0.062, F * 0.9, ancho_caja=0.055)
-    _pie(fig, F * 0.95, 0.008, marca_texto=(marca or {}).get("texto_pie", ""))
+    leyenda_pendientes(fig, 0.04, 0.065, F * 0.9, ancho_caja=0.055)
+    _pie(fig, F * 0.95, 0.004, marca_texto=(marca or {}).get("texto_pie", ""))
     rutas = [f"{ruta_base}.png", f"{ruta_base}.svg"]
+    enlazar(fig, marca)
     fig.savefig(rutas[0], dpi=100, facecolor="white")
     fig.savefig(rutas[1], facecolor="white")
     plt.close(fig)
@@ -319,9 +326,10 @@ def ficha(puerto, sub, puntos, nombre, subtitulo, ruta_base, estilo="ign_mtn", m
             logo = cargar_logo(marca["logo"])
         except Exception:
             logo = None
-    _logo(fig, logo, 0.96, 0.006, 0.026, W, H)
-    _pie(fig, F * 0.85, 0.008, marca_texto="" if logo is not None else marca.get("texto_pie", ""))
+    x_logo = _logo(fig, logo, 0.96, 0.006, 0.026, W, H, url=web_marca(marca))
+    _pie(fig, F * 0.85, 0.008, marca_texto=marca.get("texto_pie", ""), x_marca=x_logo - (0.012 if logo is not None else 0))
     rutas = [f"{ruta_base}.png", f"{ruta_base}.pdf"]
+    enlazar(fig, marca)
     fig.savefig(rutas[0], dpi=100, facecolor="white")
     fig.savefig(rutas[1], dpi=100, facecolor="white")
     plt.close(fig)

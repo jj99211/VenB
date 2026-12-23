@@ -14,7 +14,7 @@ import math
 
 import numpy as np
 
-FUENTE = "Coeficiente de Dificultad: altimetrias.net (Juanto Uribarri), https://www.altimetrias.net"
+FUENTE = "Coeficiente de Dificultad: altimetrias.net (Juanto Uribarri), https://www.altimetrias.net."
 FUENTE_CORTA = "Coeficiente de Dificultad: altimetrias.net"
 CATEGORIAS = [(241, "Especial", "E"), (120, "1.ª categoría", "1"), (60, "2.ª categoría", "2"),
               (30, "3.ª categoría", "3"), (15, "4.ª categoría", "4")]

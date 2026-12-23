@@ -251,7 +251,8 @@ PLANTILLA = r"""<!doctype html>
   <p class="nota-movil">¿No se abre la ruta en la aplicación? <a href="#" id="movil-archivo">Descarga el archivo de la ruta</a> y, en VenB móvil, pulsa «＋ Añadir una ruta» y elígelo.</p>
   <p><button type="button" class="boton secundario" onclick="this.closest('dialog').close()">Cerrar</button></p>
 </dialog>
-<footer>Mapa: © OpenStreetMap contributors · OpenTopoMap (CC-BY-SA) · Altitudes: EU-DEM 25 m (OpenTopoData).
+<footer>Mapa: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (CC-BY-SA) · © <a href="https://www.ign.es" target="_blank" rel="noopener">IGN España</a> (CC BY 4.0).<br>
+Altitudes: EU-DEM 25 m (<a href="https://www.opentopodata.org" target="_blank" rel="noopener">OpenTopoData</a>).<br>
 <span id="nota-velocidad">Velocidad según la pendiente media del tramo (ascenso/distancia), con pérdida por fatiga a lo largo de la ruta.</span>
 <span id="nota-pie"></span>
 __CREDITO__</footer>
@@ -341,12 +342,12 @@ function calcular() {
 // ---------- mapa
 const mapa = L.map("mapa", { zoomSnap: 0.25 });
 const capas = {
-  topo: L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", { maxZoom: 17, attribution: "© OpenStreetMap, OpenTopoMap" }),
-  osm: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }),
-  ign_mtn: L.tileLayer("https://tms-mapa-raster.ign.es/1.0.0/mapa-raster/{z}/{x}/{y}.jpeg", { tms: true, maxZoom: 17, attribution: "© IGN España (CC BY 4.0)" }),
-  ign_base: L.tileLayer("https://tms-ign-base.idee.es/1.0.0/IGNBaseTodo/{z}/{x}/{y}.jpeg", { tms: true, maxZoom: 17, attribution: "© IGN España (CC BY 4.0)" }),
+  topo: L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", { maxZoom: 17, attribution: "© <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noopener'>OpenStreetMap</a>, <a href='https://opentopomap.org' target='_blank' rel='noopener'>OpenTopoMap</a>" }),
+  osm: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noopener'>OpenStreetMap</a>" }),
+  ign_mtn: L.tileLayer("https://tms-mapa-raster.ign.es/1.0.0/mapa-raster/{z}/{x}/{y}.jpeg", { tms: true, maxZoom: 17, attribution: "© <a href='https://www.ign.es' target='_blank' rel='noopener'>IGN España</a> (CC BY 4.0)" }),
+  ign_base: L.tileLayer("https://tms-ign-base.idee.es/1.0.0/IGNBaseTodo/{z}/{x}/{y}.jpeg", { tms: true, maxZoom: 17, attribution: "© <a href='https://www.ign.es' target='_blank' rel='noopener'>IGN España</a> (CC BY 4.0)" }),
   ign_orto: L.layerGroup([
-    L.tileLayer("https://tms-pnoa-ma.idee.es/1.0.0/pnoa-ma/{z}/{x}/{y}.jpeg", { tms: true, maxZoom: 19, attribution: "PNOA © IGN España (CC BY 4.0)" }),
+    L.tileLayer("https://tms-pnoa-ma.idee.es/1.0.0/pnoa-ma/{z}/{x}/{y}.jpeg", { tms: true, maxZoom: 19, attribution: "PNOA © <a href='https://www.ign.es' target='_blank' rel='noopener'>IGN España</a> (CC BY 4.0)" }),
     L.tileLayer("https://tms-ign-base.idee.es/1.0.0/IGNBaseOrto/{z}/{x}/{y}.png", { tms: true, maxZoom: 19 })]),
 };
 const selBase = document.getElementById("base");

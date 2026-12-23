@@ -20,12 +20,12 @@ const SEGUIR_MS = 10000;              // «Seguirme»: una posición cada 10 s c
 const ICONOS = { cafe: "☕", desayuno: "☕", comida: "🍽", cena: "🍽", dormir: "🛏", agua: "🚰", salida: "🚩", llegada: "🏁",
   cruce: "🔀", peligro: "⚠", interes: "⭐", poblacion: "🏘", panoramica: "🏞", puerto: "⛰", otra: "✳", meta: "🏁" };
 const CAPAS = {
-  ign_mtn: { url: "https://tms-mapa-raster.ign.es/1.0.0/mapa-raster/{z}/{x}/{y}.jpeg", tms: true, max: 17, atrib: "© IGN España (CC BY 4.0)" },
-  topo: { url: "https://a.tile.opentopomap.org/{z}/{x}/{y}.png", tms: false, max: 17, atrib: "© OpenStreetMap, OpenTopoMap (CC BY-SA)" },
+  ign_mtn: { url: "https://tms-mapa-raster.ign.es/1.0.0/mapa-raster/{z}/{x}/{y}.jpeg", tms: true, max: 17, atrib: "© <a href='https://www.ign.es' target='_blank' rel='noopener'>IGN España</a> (CC BY 4.0)" },
+  topo: { url: "https://a.tile.opentopomap.org/{z}/{x}/{y}.png", tms: false, max: 17, atrib: "© <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noopener'>OpenStreetMap</a>, <a href='https://opentopomap.org' target='_blank' rel='noopener'>OpenTopoMap</a> (CC BY-SA)" },
 };
 // ortofoto (4.06): solo con cobertura, en directo y solo lo que se ve; no se guarda con la ruta (pesaría decenas de MB).
 // sw.js guarda las últimas teselas vistas (MAX_ORTO) para cortes breves y borra las más antiguas. PNOA: solo España.
-const ORTO = { url: "https://tms-pnoa-ma.idee.es/1.0.0/pnoa-ma/{z}/{x}/{y}.jpeg", tms: true, max: 19, atrib: "Ortofoto PNOA © IGN España (CC BY 4.0)" };
+const ORTO = { url: "https://tms-pnoa-ma.idee.es/1.0.0/pnoa-ma/{z}/{x}/{y}.jpeg", tms: true, max: 19, atrib: "Ortofoto PNOA © <a href='https://www.ign.es' target='_blank' rel='noopener'>IGN España</a> (CC BY 4.0)" };
 const FONDO = "venb-fondo";            // "orto" o "mapa": lo último que eligió el usuario
 // iPadOS se presenta como un Mac: se reconoce por la pantalla táctil
 const ANDROID = /Android/i.test(navigator.userAgent),

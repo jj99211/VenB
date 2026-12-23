@@ -1184,6 +1184,7 @@ def generar(proyecto, plan, osm=None):
         ac.text(28, cab_h - 16 - h_tit - hueco_cab, datos, fontsize=15 * F, family=E.SANS,
                 weight="medium", color="#222222", va="top")
         # marca: logotipo y enlace en la esquina derecha
+        from .creditos import enlazar, web_marca
         from .ilustrado import _logo_y_texto
         logo, texto_marca = _logo_y_texto(proyecto.seccion("marca"), proyecto.base)
         x_marca = W - 28
@@ -1195,7 +1196,7 @@ def generar(proyecto, plan, osm=None):
             w_txt = _medir(fig, texto_marca, 12 * F, "medium")[0] if texto_marca else 0
             cx_m = W - 28 - max(w_logo, w_txt) / 2
             ac.imshow(logo, extent=(cx_m - w_logo / 2, cx_m + w_logo / 2, cab_h - 16 - alto_logo, cab_h - 16),
-                      aspect="auto", interpolation="lanczos", zorder=3)
+                      aspect="auto", interpolation="lanczos", zorder=3, url=web_marca(proyecto.seccion("marca")) or None)
             ac.set_xlim(0, W)
             ac.set_ylim(0, cab_h)
             x_marca = W - 28 - max(w_logo, w_txt) - 30 * F
@@ -1253,6 +1254,7 @@ def generar(proyecto, plan, osm=None):
                 tipos_en(y, texto)
 
         nombre = proyecto.salida_dir / f"infografia_{n_panel}"
+        enlazar(fig, proyecto.seccion("marca"))
         fig.savefig(f"{nombre}.png", dpi=100)
         fig.savefig(f"{nombre}.pdf", dpi=100)
         plt.close(fig)

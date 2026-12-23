@@ -800,7 +800,8 @@ def _pagina_puerto(sd, marca):
     filas = ''.join(f"<tr><td>{n(t['km0'], 0)}–{n(t['km1'])}</td><td>{ent(t['alt1'])}</td><td>{n(t['pendiente'])} %</td></tr>" for t in p.get('por_km', []))
     fig = lambda src, alt, enlace: (f'<figure><a href="{enlace}" target="_blank"><img src="{src}" alt="{alt}" loading="lazy"></a></figure>'
                                     if src else '')
-    pie = e((marca or {}).get('texto') or '')
+    from generador.creditos import en_html
+    pie = en_html((marca or {}).get('texto') or '', marca)
     html = f"""<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{e(info['nombre'])}{(' ' + e(info['subtitulo'])) if info.get('subtitulo') else ''}</title><style>{CSS_PAGINA}</style></head>
@@ -813,8 +814,10 @@ def _pagina_puerto(sd, marca):
 {('<h2>Ficha y mapa topográfico</h2>' + fig(ficha, 'Ficha con el mapa topográfico del IGN', 'ficha_puerto.pdf')) if ficha else ''}
 {('<h2>Ilustración personalizada</h2>' + fig(ilus, 'Ilustración de la subida', ilus_png[:-4] + '.pdf')) if ilus else ''}
 <footer>Coeficiente de dificultad según <a href="https://www.altimetrias.net">altimetrias.net</a>: suma, por kilómetros, de un valor que crece con la pendiente;
-el coeficiente* hace el mismo cálculo cada 100 m. Categorías: 4.ª desde 15, 3.ª desde 30, 2.ª desde 60, 1.ª desde 120 y Especial por encima de 240.
-Desnivel: todos los metros que se suben; neto: cima menos pie. Máximas: el tramo más duro de esa longitud, empiece donde empiece.
+el coeficiente* hace el mismo cálculo cada 100 m.<br>
+Categorías: 4.ª desde 15, 3.ª desde 30, 2.ª desde 60, 1.ª desde 120 y Especial por encima de 240.<br>
+Desnivel: todos los metros que se suben; neto: cima menos pie.<br>
+Máximas: el tramo más duro de esa longitud, empiece donde empiece.<br>
 Generado con <a href="https://github.com/jj99211/VenB">VenB</a>{(' · ' + pie) if pie else ''}.</footer>
 </main></body></html>
 """

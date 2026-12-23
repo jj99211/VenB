@@ -829,8 +829,8 @@
     mapa = L.map('mapa-puntos');
     const espana = TR.every(p => p[0] > 35 && p[0] < 44 && p[1] > -10 && p[1] < 4.5);
     const capas = {
-      'IGN: topográfico': L.tileLayer('https://tms-mapa-raster.ign.es/1.0.0/mapa-raster/{z}/{x}/{y}.jpeg', { tms: true, maxZoom: 17, attribution: '© IGN España (CC BY 4.0)' }),
-      'OpenStreetMap': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }),
+      'IGN: topográfico': L.tileLayer('https://tms-mapa-raster.ign.es/1.0.0/mapa-raster/{z}/{x}/{y}.jpeg', { tms: true, maxZoom: 17, attribution: "© <a href='https://www.ign.es' target='_blank' rel='noopener'>IGN España</a> (CC BY 4.0)" }),
+      'OpenStreetMap': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: "© <a href='https://www.openstreetmap.org/copyright' target='_blank' rel='noopener'>OpenStreetMap</a>" }),
     };
     (espana ? capas['IGN: topográfico'] : capas.OpenStreetMap).addTo(mapa);
     L.control.layers(capas).addTo(mapa);

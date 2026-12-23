@@ -138,7 +138,7 @@ const VenBImprimir = (() => {
     }
     h += grafica("Probabilidad de lluvia", Hl, l + marcasKm(X, total, Hl - 4));
     h += grafica("Perfil (km)", 110, perfil(D, X, 110, ns, () => ""));
-    h += `<p class="pie">Previsión: Open-Meteo.com (CC BY 4.0), consultada el ${fecha(new Date(prev.hora))} a las ${hhmm(new Date(prev.hora))}, a la hora de paso prevista por VenB.${fondo && fondo.atrib ? " Mapa: " + esc(fondo.atrib) + "." : ""} Hecho con VenB móvil.</p>`;
+    h += `<p class="pie">Previsión: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0), consultada el ${fecha(new Date(prev.hora))} a las ${hhmm(new Date(prev.hora))}, a la hora de paso prevista por VenB.${fondo && fondo.atrib ? " Mapa: " + fondo.atrib + "." : ""} Hecho con <a href="https://www.vivirenbici.es" target="_blank" rel="noopener">VenB móvil</a>.</p>`;
     return h;
   }
 
@@ -168,7 +168,7 @@ const VenBImprimir = (() => {
     if (D.firme && D.firme.km) {
       const k = D.firme.km;
       h += `<p class="ley">Firme: <b style="color:${FC.asfalto}">▬</b> asfalto ${Math.round(k.asfalto || 0)} km · <b style="color:${FC.tierra}">▬</b> tierra ${Math.round(k.tierra || 0)} km`
-        + (k["?"] >= 0.5 ? ` · sin dato ${Math.round(k["?"])} km` : "") + `. La información del firme sale de OpenStreetMap y puede estar incompleta.</p>`;
+        + (k["?"] >= 0.5 ? ` · sin dato ${Math.round(k["?"])} km` : "") + `. La información del firme sale de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> y puede estar incompleta.</p>`;
     }
     h += `<table><thead><tr><th>Punto</th><th>km</th><th>Tramo</th><th>Altitud</th><th>D+</th><th>Llegada</th><th>Parada</th>${conLimite ? "<th>Cierre</th>" : ""}</tr></thead><tbody>`;
     for (const r of res) {
@@ -177,7 +177,7 @@ const VenBImprimir = (() => {
         + `<td>${r.km_tramo ? kmT(r.km_tramo) : ""}</td><td>${r.alt != null ? Math.round(r.alt) + " m" : ""}</td><td>${r.asc_total != null ? "+" + Math.round(r.asc_total) : ""}</td>`
         + `<td>${momento(r.llegada)}${nocheP ? " 🌙" : ""}</td><td>${r.parada ? r.parada + " min" : ""}</td>${conLimite ? `<td>${r.control ? momento(r.cierre) : ""}</td>` : ""}</tr>`;
     }
-    h += `</tbody></table><p class="pie">${conSalida ? "" : "Sin hora de salida: tiempos desde la salida. "}Plan calculado por VenB con su método de velocidades por pendiente, fatiga y paradas. Hecho con VenB móvil.</p>`;
+    h += `</tbody></table><p class="pie">${conSalida ? "" : "Sin hora de salida: tiempos desde la salida. "}Plan calculado por VenB con su método de velocidades por pendiente, fatiga y paradas. Hecho con <a href="https://www.vivirenbici.es" target="_blank" rel="noopener">VenB móvil</a>.</p>`;
     return h;
   }
 

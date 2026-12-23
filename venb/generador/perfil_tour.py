@@ -130,9 +130,11 @@ def generar(puerto, km, ele, puntos, nombre, subtitulo, ruta_base, marca=None, c
         ax.plot([x, x], [y, y + alto], color=TINTA, lw=1.0 * F, zorder=6)
         ax.text(x, y + alto + 6, f"{pt['nombre']} · {num(pt['alt'])} m", rotation=90, ha="center", va="bottom",
                 fontsize=12 * F, family=fam, color=TINTA, zorder=6)
-    leyenda_pendientes(fig, 0.04, 0.062, F * 0.9, ancho_caja=0.055)
-    _pie(fig, F * 0.95, 0.008, marca_texto=(marca or {}).get("texto_pie", ""))
+    leyenda_pendientes(fig, 0.04, 0.065, F * 0.9, ancho_caja=0.055)
+    _pie(fig, F * 0.95, 0.004, marca_texto=(marca or {}).get("texto_pie", ""))
     rutas = [f"{ruta_base}.png", f"{ruta_base}.pdf"]
+    from .creditos import enlazar
+    enlazar(fig, marca)
     fig.savefig(rutas[0], dpi=100, facecolor="white")
     fig.savefig(rutas[1], facecolor="white")
     plt.close(fig)

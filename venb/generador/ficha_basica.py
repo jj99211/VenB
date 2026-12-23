@@ -361,6 +361,8 @@ def generar(proyecto, plan):
     if logo and os.path.exists(logo):
         try:
             x += _logo(ax, logo, M, 30, 560, alto_cab, color) + 45
+            if club.get("web"):
+                ax.images[-1].set_url(club["web"])
         except Exception as ex:
             print(f"  aviso: ficha básica sin logotipo ({ex})", file=sys.stderr)
     p0 = plan.puntos[0]
@@ -401,6 +403,8 @@ def generar(proyecto, plan):
     _mapa(ax, plan, cfg.get("mapa"), M, 30 + alto_cab + 30, W - M, int(y_cifras - 25), rotulos)
 
     nombre = proyecto.salida_dir / "ficha_basica"
+    from .creditos import enlazar
+    enlazar(fig, proyecto.seccion("marca"))
     fig.savefig(f"{nombre}.png", dpi=100)
     fig.savefig(f"{nombre}.pdf", dpi=100)
     plt.close(fig)

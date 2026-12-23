@@ -301,11 +301,13 @@ def generar(puerto, sub, puntos, nombre, subtitulo, ruta_base, marca=None):
     _cabecera(fig, puerto, nombre, subtitulo, F, 0.985, 0.20)
     ax = fig.add_axes([0.03, 0.11, 0.94, 0.66])
     exag, desde, _, atrib = dibujar(ax, sub, puntos, F)
-    leyenda_pendientes(fig, 0.04, 0.062, F * 0.9, ancho_caja=0.055)
+    leyenda_pendientes(fig, 0.04, 0.065, F * 0.9, ancho_caja=0.055)
     fig.text(0.96, 0.098, f"Visto desde {desde} · altura exagerada ×{num(exag, 1) if exag % 1 else num(exag)} · "
              "perfil 3D experimental" + (f" · {atrib}" if atrib else ""), fontsize=11 * F * 0.9, family=E.SANS, color=SUAVE, ha="right", va="center")
-    _pie(fig, F * 0.95, 0.008, marca_texto=(marca or {}).get("texto_pie", ""))
+    _pie(fig, F * 0.95, 0.004, marca_texto=(marca or {}).get("texto_pie", ""))
     rutas = [f"{ruta_base}.png", f"{ruta_base}.pdf"]
+    from .creditos import enlazar
+    enlazar(fig, marca)
     fig.savefig(rutas[0], dpi=100, facecolor="white")
     fig.savefig(rutas[1], facecolor="white")
     plt.close(fig)

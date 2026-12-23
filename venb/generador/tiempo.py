@@ -533,6 +533,8 @@ def _dibujar(proyecto, plan, mu, paso, kp, tp, consulta):
     fig.text(0.965, 0.01, f"{ATRIBUCION}, consultada el {consulta:%d/%m/%Y %H:%M}. Un punto cada {coma(paso, 0 if paso >= 10 else 1)} km "
              "a la hora de paso prevista por VenB." + (f"  ·  {fondo}" if fondo else ""), ha="right", fontsize=7, color=SUAVE)
     nombre_f = proyecto.salida_dir / "tiempo_ruta"
+    from .creditos import enlazar
+    enlazar(fig, proyecto.seccion("marca"))
     fig.savefig(f"{nombre_f}.png", dpi=100)
     fig.savefig(f"{nombre_f}.pdf")
     plt.close(fig)

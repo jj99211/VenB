@@ -2,6 +2,14 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.26
+
+- **Fichas de club con fondo claro:** si el color de fondo es blanco u otro muy claro, el logotipo va en color y los textos (hora, texto del QR, descripción, texto grande del pie y créditos), en oscuro. Antes iban siempre en blanco y no se veían. Un logotipo blanco va en oscuro sobre esos fondos. La vista previa de **Ajustes > Perfiles de club u organizador** lo muestra igual. Las fichas con fondo oscuro no cambian.
+- **Créditos con enlace:** en los PDF, en los perfiles en SVG y en las páginas web, el club u organizador abre su página web, y VenB, altimetrias.net, OpenStreetMap, OpenTopoMap, el IGN y Open-Meteo, la suya. También se puede pulsar el logotipo del club. Vale para los mapas, la infografía, las fichas, los perfiles de puertos, el tiempo previsto, la página interactiva, la ficha web del puerto y VenB móvil.
+- **Perfiles de puertos:** las notas del pie van una por línea, en la ficha web y en los PDF, y la ficha en PDF lleva también el nombre del club junto a su logotipo.
+
+Para ver los cambios en documentos ya hechos, genéralos de nuevo.
+
 ## 4.25
 
 - **Club u organizador, más a la vista:** en **Opciones de los mapas**, el desplegable **Marca de los documentos** pasa al primer lugar y va remarcado. Está también al principio del bloque **Ficha de club**. Los dos cambian a la vez y, al elegir, un aviso recuerda con qué marca se generarán todos los mapas. Debajo del desplegable de la ficha, el botón **Dar de alta un club nuevo** abre el formulario de Ajustes en otra pestaña; al volver, el club ya está en la lista.

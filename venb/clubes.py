@@ -56,7 +56,24 @@ def club(cid):
     c.setdefault('invertidos', [])
     # logotipos cuya versión blanca pierde el dibujo: en la ficha van en color (no se guarda: se mide al abrir)
     c['en_color'] = [n for n in c['logos'] if blanca_maciza(os.path.join(_carpeta(cid), blanco(n)))]
+    c['modo_logo'] = _modos(c)
     return c
+
+
+def _modos(c):
+    """Cómo irá cada logotipo en la cabecera de la ficha: 'blanco', 'color' u 'oscuro' (los dos últimos, con un fondo
+    claro o si en blanco se pierde el dibujo)."""
+    from generador import contraste
+    if not contraste.fondo_claro(c['color']):
+        return {n: 'color' if n in c['en_color'] else 'blanco' for n in c['logos']}
+    from PIL import Image
+    modos = {}
+    for n in c['logos']:
+        try:
+            modos[n] = contraste.modo_logo(Image.open(os.path.join(_carpeta(c['id']), n)), c['color'])
+        except Exception:
+            modos[n] = 'color'
+    return modos
 
 
 _macizas = {}

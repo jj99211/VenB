@@ -121,7 +121,7 @@
     <div class="campo"><span class="etiqueta-campo">Colores de la ficha «versión club»</span><span class="control" style="display:flex;flex-direction:row;gap:14px;align-items:center">
       <label class="casilla">Fondo <input type="color" name="color" value="{{ c.color if c else '#d7322b' }}"></label>
       <label class="casilla">Acento <input type="color" name="acento" value="{{ c.acento if c else '#f5c400' }}"></label></span>
-      <span class="ayuda">El fondo de la ficha y el color de acento de las barras de datos y del relleno del perfil.</span></div>
+      <span class="ayuda">El fondo de la ficha y el color de acento de las barras de datos y del relleno del perfil. Con un fondo claro, el logotipo va en color y los textos, en oscuro.</span></div>
     <div class="campo"><span class="etiqueta-campo">Puntos por puerto (ficha «versión club»)</span><span class="control" style="display:flex;flex-direction:row;flex-wrap:wrap;gap:10px;align-items:center">
       {% for k, t in [('E', 'Especial'), ('1', '1.ª'), ('2', '2.ª'), ('3', '3.ª')] %}<label class="casilla">{{ t }} <input name="puntos_{{ k }}" inputmode="numeric" size="3" maxlength="3" value="{{ (c.puntos or {}).get(k, '') if c else '' }}"></label> {% endfor %}</span>
       <span class="ayuda">Opcional. Si tu club puntúa los puertos de montaña, la ficha muestra los puntos de cada categoría y el total de la ruta. Los de 4.ª categoría no cuentan.</span></div>
@@ -144,12 +144,12 @@
       {% for l in c.logos %}<span class="logo-ficha"><img class="logo-club cuadros" src="{{ url_for('club_logo', cid=c.id, nombre=l) }}?v={{ range(100000)|random }}" alt="Logotipo {{ loop.index }}">
         {% if l in (c.originales or {}) %}<button class="discreto" name="fondo_restaurar" value="{{ l }}">Recuperar el original</button>
         {% else %}<button class="discreto" name="fondo_quitar" value="{{ l }}">Quitar el fondo</button>{% endif %}
-        {% if l in c.en_color %}<img class="logo-club logo-blanco" style="background:{{ c.color }}" src="{{ url_for('club_logo', cid=c.id, nombre=l) }}?v={{ range(100000)|random }}" alt="Logotipo {{ loop.index }} sobre el color de la ficha">
-        <span class="ayuda">En blanco se perdería el dibujo: la ficha lo lleva en color.</span>
-        {% else %}<img class="logo-club logo-blanco" style="background:{{ c.color }}" src="{{ url_for('club_logo', cid=c.id, nombre=l[:-4] ~ '_blanco.png') }}?v={{ range(100000)|random }}" alt="Versión blanca del logotipo {{ loop.index }}">{% endif %}
+        {% if c.modo_logo[l] == 'color' %}<img class="logo-club logo-blanco" style="background:{{ c.color }}" src="{{ url_for('club_logo', cid=c.id, nombre=l) }}?v={{ range(100000)|random }}" alt="Logotipo {{ loop.index }} sobre el color de la ficha">
+        <span class="ayuda">{{ 'En blanco se perdería el dibujo: la ficha lo lleva en color.' if l in c.en_color else 'El fondo es claro: la ficha lo lleva en color.' }}</span>
+        {% else %}<img class="logo-club logo-blanco" style="{% if c.modo_logo[l] == 'oscuro' %}filter:invert(.89);background:#000{% else %}background:{{ c.color }}{% endif %}" src="{{ url_for('club_logo', cid=c.id, nombre=l[:-4] ~ '_blanco.png') }}?v={{ range(100000)|random }}" alt="Versión blanca del logotipo {{ loop.index }}">{% endif %}
         <button class="discreto" name="invertir" value="{{ l }}" title="Cambia qué partes del logotipo quedan en blanco y cuáles transparentes">Invertir la versión blanca</button>
         <label class="casilla"><input type="checkbox" name="quitar_logo" value="{{ l }}"> Borrar</label></span>{% endfor %}
-      </span><span class="ayuda">El fondo a cuadros indica las zonas transparentes. Debajo, como irá en la ficha: la versión blanca sobre el color de fondo (si las letras desaparecen, prueba «Invertir la versión blanca»), o el logotipo en color si en blanco quedaría como una mancha.</span></div>{% endif %}
+      </span><span class="ayuda">El fondo a cuadros indica las zonas transparentes. Debajo, como irá en la ficha: la versión blanca sobre el color de fondo (si las letras desaparecen, prueba «Invertir la versión blanca»), o el logotipo en color si en blanco quedaría como una mancha o si el fondo es claro. Un logotipo blanco sobre un fondo claro va en oscuro.</span></div>{% endif %}
     <p class="botones"><button>Guardar cambios</button> <a href="{{ url_for('ajustes', _anchor='club-nuevo') }}">Cancelar</a></p>
   </form>
   </div>
