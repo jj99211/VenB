@@ -328,6 +328,29 @@
   };
   $('fc-sugerido').addEventListener('click', () => sugerir(true));
   if ($('club')) $('club').addEventListener('change', () => sugerir());
+  // el club se elige en «Opciones de los mapas» o en «Ficha de club»: los dos desplegables van siempre a la vez (4.25)
+  const club2 = $('fc-club');
+  if ($('club') && club2) {
+    club2.addEventListener('change', () => { $('club').value = club2.value; $('club').dispatchEvent(new Event('change')); });
+    $('club').addEventListener('change', () => {
+      club2.value = $('club').value;
+      const texto = $('club').value ? `Todos tus mapas se generarán con la marca «${$('club').selectedOptions[0].textContent}».`
+        : $('club').dataset.sinClub;
+      ['club-aviso', 'fc-club-aviso'].forEach(id => { $(id).textContent = texto; $(id).hidden = false; });
+    });
+    // tras «Dar de alta un club nuevo» (otra pestaña), al volver se ponen al día las dos listas sin tocar lo elegido
+    let altaClub = false;
+    $('fc-club-nuevo').addEventListener('click', () => { altaClub = true; });
+    window.addEventListener('focus', () => {
+      if (!altaClub) return;
+      fetch(location.pathname).then(r => (r.ok ? r.text() : Promise.reject())).then(t => {
+        const nuevas = new DOMParser().parseFromString(t, 'text/html').querySelector('#club');
+        if (!nuevas) return;
+        const elegido = $('club').value;
+        [$('club'), club2].forEach(s => { s.innerHTML = nuevas.innerHTML; s.value = elegido; if (s.selectedIndex < 0) s.value = ''; });
+      }).catch(() => {});
+    });
+  }
   $('nombre').addEventListener('input', () => sugerir());
   // el nombre se guarda al escribirlo, sin esperar a «Generar» (keepalive: aunque se salga de la página)
   let nombrePedido = null;
@@ -343,10 +366,12 @@
   $('nombre').addEventListener('change', guardarNombre);
   ['input', 'change'].forEach(ev => $('salida').addEventListener(ev, () => sugerir()));
   sinSalida.addEventListener('change', () => sugerir());
+  if ($('club') && club2) club2.value = $('club').value;
   cuentaTexto(); vistaBandera();
   if (P) {
     document.querySelectorAll('input[name=salida]').forEach(c => { c.checked = P.salidas.includes(c.value); });
     if ($('club') && P.club) $('club').value = P.club;
+    if ($('club') && club2) club2.value = $('club').value;
     $('paleta').value = P.paleta; $('estilo-infografia').value = P.estilo_infografia; $('auto-lugares').checked = P.auto_lugares; $('track-pendiente').checked = !!P.track_pendiente; $('orientacion').value = ['vertical', 'horizontal'].includes(P.orientacion) ? P.orientacion : 'auto'; $('servicios').checked = P.servicios !== false;
     const paradasCtrl = P.puntos.filter((x, i) => A.puntos[i].control && i > 0 && i < N - 1).map(x => x.parada);
     if (paradasCtrl.length) comun.value = ent(paradasCtrl[0]);

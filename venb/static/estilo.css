@@ -396,3 +396,6 @@ tr.actual td { background:var(--bajo); }
 /* bloques plegables dentro de un panel (Documentos, Ficha de club) */
 .panel details.plegable[hidden] { display:none; }
 .rejilla-casillas > a.boton { display:inline-block; padding:6px 12px; border:1px solid var(--enlace); border-radius:5px; font-weight:600; text-decoration:none; align-self:center; }
+/* 4.25: el desplegable del club u organizador, remarcado */
+.elige-club { padding:8px 10px; border:2px solid var(--rojo); border-radius:6px; background:var(--alto); color:var(--texto); font-weight:700; }
+.elige-club select { font-weight:600; }

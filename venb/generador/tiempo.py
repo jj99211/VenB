@@ -62,7 +62,8 @@ def consultar(mu, ahora=None):
         raise SinPrevision("la ruta ya ha pasado: cambia la hora de salida")
     if t0 > tope:
         raise SinPrevision(f"todavía no hay previsión para la salida: estará disponible a partir del {(t0 - timedelta(days=DIAS - 1)):%d/%m/%Y}")
-    ini, fin = max(t0, ahora).date(), min(t1, tope).date()
+    # una hora más: para interpolar entre las 23:00 y las 24:00 hace falta el dato de las 00:00 del día siguiente
+    ini, fin = max(t0, ahora).date(), min(t1 + timedelta(hours=1), tope).date()
     q = dict(latitude=",".join(f"{m['lat']:.4f}" for m in mu), longitude=",".join(f"{m['lon']:.4f}" for m in mu),
              hourly=VARIABLES, timezone="auto", start_date=f"{ini:%Y-%m-%d}", end_date=f"{fin:%Y-%m-%d}")
     req = urllib.request.Request(URL + "?" + urllib.parse.urlencode(q), headers={"User-Agent": "VenB"})
@@ -272,8 +273,10 @@ def _dibujar(proyecto, plan, mu, paso, kp, tp, consulta):
     dias = (mu[0]["t"] - consulta).total_seconds() / 86400
     if dias > 3:
         avisos.append(f"Previsión a {coma(dias)} días: poco fiable; vuelve a generarla en los días previos.")
-    if len(con) < len(mu):
-        avisos.append(f"Sin previsión desde el km {coma(con[-1]['km'])} (más allá de {16} días).")
+    if mu[0].get("sin_datos"):
+        avisos.append(f"Sin previsión hasta el km {coma(con[0]['km'])} (horas ya pasadas).")
+    if mu[-1].get("sin_datos"):
+        avisos.append(f"Sin previsión desde el km {coma(con[-1]['km'])} (más allá de {DIAS} días).")
     if avisos:
         fig.text(0.085, 0.886, "  ".join(avisos), fontsize=8.5, color=ROJO, va="center")
 

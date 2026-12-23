@@ -142,11 +142,12 @@
   </fieldset>
   <fieldset class="grupo-casillas"><legend>Opciones de los mapas</legend>
     <div class="linea-campos">
+      <label class="elige-club">Marca de los documentos (club u organizador)<select id="club" data-sin-club="Todos tus mapas se generarán {{ 'solo con la marca de VenB' if rutas else 'con tu marca (la de Ajustes)' }}."><option value="">— {{ 'Solo VenB' if rutas else 'Mi marca (Ajustes)' }} —</option>{% for c in clubes %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}</select></label>
       <label>Tipo de mapa de la infografía<select id="estilo-infografia">{% for k, t in estilos.items() %}<option value="{{ k }}" {% if k == aj.plan_mapa_base %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
       <label title="Automática: apaisada si la ruta es más ancha que alta, vertical si es más alta que ancha">Orientación de la hoja (infografía y mapas)<select id="orientacion"><option value="auto">Automática, según la forma de la ruta</option><option value="vertical">Vertical</option><option value="horizontal">Apaisada</option></select></label>
       <label>Colores del mapa personal<select id="paleta">{% for x in paletas %}<option>{{ x }}</option>{% endfor %}</select></label>
-      <label>Marca de los documentos (club u organizador)<select id="club"><option value="">— {{ 'Solo VenB' if rutas else 'Mi marca (Ajustes)' }} —</option>{% for c in clubes %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}</select></label>
     </div>
+    <p class="aviso medio" id="club-aviso" role="status" hidden></p>
     <div class="rejilla-casillas">
       <label class="casilla"><input type="checkbox" id="auto-lugares" checked> Rotular también otras localidades bien repartidas</label>
       <label class="casilla"><input type="checkbox" id="track-pendiente"> Colorear el track de la infografía según la pendiente</label>
@@ -167,8 +168,11 @@
   </fieldset>
   </details>
   <details class="plegable" id="panel-ficha" open hidden data-sugerida="{{ url_for('plan_ficha_sugerida', pid=e.id) }}"><summary><h2>Ficha de club</h2></summary>
-    <p class="suave">La marca (club u organizador) se elige en «Opciones de los mapas», porque sirve para todos los documentos. <a href="{{ url_for('ajustes', _anchor='clubes') }}">Gestionar los perfiles de club</a> (logotipos, colores, puertos puntuables).</p>
-    <p class="suave">Cartel de la ruta con los colores y el logotipo en blanco del club elegido arriba («Club u organizador»; sin club, tu marca de Ajustes en blanco). Los campos ya vienen <b>rellenos con lo que sugiere VenB</b> a partir del plan (dificultad, puntuación, texto, pie…) y de lo último que usaste con ese club: si te sirve, solo tienes que generar. Lo que cambies se respeta; lo que no, se actualiza si cambias el plan. La dificultad sale del coeficiente de toda la ruta (CD, como el de los puertos): menos de 100, fácil; hasta 200, media; hasta 350, difícil; más, muy difícil.</p>
+    <div class="linea-campos"><label class="elige-club">Club u organizador<select id="fc-club"><option value="">— {{ 'Solo VenB' if rutas else 'Mi marca (Ajustes)' }} —</option>{% for c in clubes %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}</select></label></div>
+    <p class="aviso medio" id="fc-club-aviso" role="status" hidden></p>
+    <p><a class="boton-nav" id="fc-club-nuevo" href="{{ url_for('ajustes', nuevo=1, _anchor='clubes') }}" target="_blank" rel="noopener">＋ Dar de alta un club nuevo</a> <span class="suave">Se abre en otra pestaña, en Ajustes; al volver aquí, ya estará en la lista.</span></p>
+    <p class="suave">Es la marca de todos los documentos, no solo de la ficha: la misma que en «Opciones de los mapas». Al cambiar una, cambia la otra. <a href="{{ url_for('ajustes', _anchor='clubes') }}">Gestionar los perfiles de club</a> (logotipos, colores, puertos puntuables).</p>
+    <p class="suave">Cartel de la ruta con los colores y el logotipo en blanco del club elegido (sin club, tu marca de Ajustes en blanco). Los campos ya vienen <b>rellenos con lo que sugiere VenB</b> a partir del plan (dificultad, puntuación, texto, pie…) y de lo último que usaste con ese club: si te sirve, solo tienes que generar. Lo que cambies se respeta; lo que no, se actualiza si cambias el plan. La dificultad sale del coeficiente de toda la ruta (CD, como el de los puertos): menos de 100, fácil; hasta 200, media; hasta 350, difícil; más, muy difícil.</p>
     <p><button type="button" class="discreto" id="fc-sugerido">Volver a lo sugerido</button> <span class="suave" id="fc-sugerido-aviso"></span></p>
     <div class="linea-campos">
       <label>Número de etapa<input id="fc-etapa" size="4" maxlength="6" placeholder="Sin etapa"></label>
