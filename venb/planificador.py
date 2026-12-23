@@ -436,11 +436,12 @@ def ficheros(pid):
 
 
 def _orden_fichero(f):
-    orden = ['tabla', 'infografia', 'ficha_club', 'tiempo_ruta', 'mapa_ilustrado', 'mapa_personal', 'mapa_tronos', 'ruta_interactiva']
+    orden = ['tabla', 'infografia', 'ficha_club', 'ficha_basica', 'tiempo_ruta', 'mapa_ilustrado', 'mapa_personal', 'mapa_tronos', 'ruta_interactiva']
     return next((i for i, o in enumerate(orden) if f.startswith(o)), 9), f
 
 
 TITULOS_DOC = [('tabla', 'Tabla de tiempos'), ('infografia', 'Infografía - Plan de Ruta'), ('ficha_club', 'Ficha «versión club»'),
+               ('ficha_basica', 'Ficha básica'),
                ('tiempo_ruta', 'Tiempo previsto'),
                ('mapa_ilustrado', 'Mapa ilustrado (Al-Ballut)'),
                ('mapa_personal', 'Mapa personal'), ('mapa_tronos', 'Mapa «Juego de Tronos»'), ('ruta_interactiva', 'Página interactiva'),
@@ -654,7 +655,7 @@ def codigo_iframe(pid, base_url=None):
             f'<script src="{base}{SCRIPT_INSERTAR}" defer></script>')
 
 
-MAPAS_WEB = [('infografia', 'Infografía - Plan de ruta (PDF)'), ('ficha_club.pdf', 'Ficha de club (PDF)'),
+MAPAS_WEB = [('infografia', 'Infografía - Plan de ruta (PDF)'), ('ficha_club.pdf', 'Ficha de club (PDF)'), ('ficha_basica.pdf', 'Ficha básica (PDF)'),
              ('mapa_personal.pdf', 'Ilustración personalizada (PDF)'),
              ('mapa_ilustrado.pdf', 'Mapa ilustrado Al-Ballut (PDF)'), ('mapa_tronos.pdf', 'Mapa «Juego de Tronos» (PDF)')]
 CSS_CABECERA = (
@@ -760,8 +761,8 @@ def exportar_web(pid, ficha=True):
              'nueva de VenB, sustitúyelo). Ajusta el alto de cada ruta en la página para que no haya que desplazarse dentro de ella. '
              'Si en una página hay varias rutas, basta con una línea <script>; repetirla no hace daño. Sin él, la ruta se ve igual, '
              'con el alto fijo del código.\n\n'
-             'Si generaste la infografía o la ficha de club, sus PDF van en la misma carpeta (botones «Infografía (PDF)» y '
-             '«Ficha de club (PDF)» de la página): súbelos con ella. '
+             'Si generaste la infografía o las fichas (de club y básica), sus PDF van en la misma carpeta (botones «Infografía (PDF)», '
+             '«Ficha de club (PDF)» y «Ficha básica (PDF)» de la página): súbelos con ella. '
              f'La carpeta lleva también el track ({carpeta}.gpx) y los mapas en PDF que generaste, para descargarlos, y '
              '«cabecera.html»: un bloque para poner encima de la ruta en tu página (datos técnicos y botones Mapa interactivo, '
              'Descargar y Subidas de la ruta). Abre cabecera.html con un editor de texto, copia todo y pégalo en un bloque '
@@ -990,7 +991,7 @@ def _ficha(datos):
             'bandera': f.get('bandera') if ruta_bandera(f.get('bandera')) else '', 'pie': corto('pie', 40),
             'ibp': corto('ibp', 6), 'dificultad': corto('dificultad', 16), 'puntuacion': corto('puntuacion', 6), 'url_track': url,
             'palabra_etapa': corto('palabra_etapa', 14), 'texto_qr': corto('texto_qr', 40),
-            'ocultar': [x for x in (f.get('ocultar') or []) if x in ('tiempo', 'velocidad', 'puertos')],
+            'ocultar': [x for x in (f.get('ocultar') or []) if x in ('tiempo', 'velocidad', 'puertos', 'rotulos_basica')],
             'color': color('color'), 'acento': color('acento'),
             # planes anteriores (sin la lista): todo cuenta como escrito por el usuario y se respeta
             '_editados': [k for k in editados if k in CAMPOS_FICHA] if isinstance(editados, list) else list(CAMPOS_FICHA)}
@@ -1482,7 +1483,8 @@ def _generar(d):
             clubes.migrar()
             ficha['club'] = {'nombre': c['nombre'], 'web': c['web'], 'color': c['color'], 'acento': c['acento'],
                              'puntos': c.get('puntos') or {},
-                             'logo_blanco': clubes.logo_ficha(c['id'], c['logos'][0]) if c['logos'] else None}
+                             'logo_blanco': clubes.logo_ficha(c['id'], c['logos'][0]) if c['logos'] else None,
+                             'logo': clubes.ruta_logo(c['id'], c['logos'][0]) if c['logos'] else None}
         elif marca.get('logo'):   # sin club: la marca de Ajustes, en blanco
             from PIL import Image
             tmp = os.path.join(d, 'logo_blanco_marca.png')
@@ -1491,7 +1493,7 @@ def _generar(d):
                 clubes.version_blanca(estandar).save(tmp)
                 if clubes.blanca_maciza(tmp):       # en blanco se perdería el dibujo: en color
                     estandar.save(tmp)
-                ficha['club'] = {'logo_blanco': tmp}
+                ficha['club'] = {'logo_blanco': tmp, 'logo': marca['logo']}
             except Exception:
                 pass
         ficha['bandera'] = ruta_bandera(ficha.get('bandera')) or ''
@@ -1571,6 +1573,12 @@ def _generar(d):
         print('Ficha «versión club»…', flush=True)
         from generador.ficha_club import generar as g
         g(proyecto, plan, osm)
+        print('Ficha básica…', flush=True)
+        from generador.ficha_basica import generar as g
+        try:
+            g(proyecto, plan)
+        except Exception as ex:
+            print(f'  aviso: no se ha podido hacer la ficha básica ({ex})', flush=True)
     print('Ruta con waypoints (GPX)…', flush=True)
     from generador.web import generar_gpx
     generar_gpx(proyecto, plan)

@@ -195,6 +195,7 @@ PLANTILLA = r"""<!doctype html>
     <button type="button" class="boton secundario" id="ver-grande" title="Solo el mapa (o el perfil) a toda la pantalla: cómodo en el móvil"><span aria-hidden="true">🗺</span> Ver mapa en grande</button>
     <button type="button" class="boton secundario" id="abrir-pdf" hidden title="La infografía de la ruta en PDF, para imprimirla o guardarla"><span aria-hidden="true">📄</span> Infografía (PDF)</button>
     <button type="button" class="boton secundario" id="abrir-ficha" hidden title="La ficha de la ruta del club, en PDF"><span aria-hidden="true">📄</span> Ficha de club (PDF)</button>
+    <button type="button" class="boton secundario" id="abrir-basica" hidden title="Una hoja con el mapa, las cifras y el perfil, en PDF"><span aria-hidden="true">📄</span> Ficha básica (PDF)</button>
     <button type="button" class="boton secundario" id="imprimir" title="Mapa, perfil y tabla con tus cambios (hora de salida, paradas…): en el diálogo de impresión, elige «Guardar como PDF» si lo quieres en el móvil o el ordenador"><span aria-hidden="true">🖨</span> Imprimir mi versión</button>
   </div>
   <div class="controles">
@@ -736,6 +737,10 @@ if (D.ficha_club) {
   document.getElementById("abrir-ficha").hidden = false;
   document.getElementById("abrir-ficha").onclick = () => window.open(D.ficha_club, "_blank", "noopener");
 }
+if (D.ficha_basica) {
+  document.getElementById("abrir-basica").hidden = false;
+  document.getElementById("abrir-basica").onclick = () => window.open(D.ficha_basica, "_blank", "noopener");
+}
 
 // ---------- imprimir mi versión (window.print: en el diálogo, «Guardar como PDF»)
 document.getElementById("imprimir").onclick = () => window.print();
@@ -1049,6 +1054,7 @@ def generar_gpx(proyecto, plan):
 
 
 FICHA_PDF = "ficha_club.pdf"                 # ficha «versión club», junto a la página (enlace relativo)
+BASICA_PDF = "ficha_basica.pdf"              # ficha básica (4.24), que se genera con la de club
 PDF_COMPLETA = "infografia_completa.pdf"     # varias hojas de infografía, en un solo PDF para la página interactiva
 
 
@@ -1117,6 +1123,7 @@ def generar(proyecto, plan):
     datos["infografia"] = _pdf_infografia(proyecto.salida_dir)
     # ficha «versión club» (4.19): se genera antes que esta página; la carpeta de salida se vacía en cada generación
     datos["ficha_club"] = FICHA_PDF if (proyecto.salida_dir / FICHA_PDF).is_file() else None
+    datos["ficha_basica"] = BASICA_PDF if (proyecto.salida_dir / BASICA_PDF).is_file() else None
     datos["promotor"] = _marca_html(proyecto, datos=True)
     import html as h
     # "</" escapado: un nombre de la hoja no puede cerrar el <script> que lleva los datos

@@ -267,7 +267,7 @@ def _dibujar(proyecto, plan, mu, paso, kp, tp, consulta):
            f"Lluvia: máx. {coma(np.nanmax(g('pp')))} %, {coma(np.nansum([m['mm'] for m in tramos]), 1)} mm en ruta\n"
            f"Viento: de cara el {coma(rep['de cara'])} % del recorrido, de costado el {coma(rep['de costado'])} %, "
            f"a favor el {coma(rep['a favor'])} %   ·   rachas hasta {coma(np.nanmax(g('rachas')))} km/h")
-    fig.text(0.085, 0.905, res, fontsize=9.5, color=TINTA, va="center", linespacing=1.5)
+    fig.text(0.085, 0.913, res, fontsize=9.5, color=TINTA, va="center", linespacing=1.5)
     avisos = []
     dias = (mu[0]["t"] - consulta).total_seconds() / 86400
     if dias > 3:
@@ -275,7 +275,7 @@ def _dibujar(proyecto, plan, mu, paso, kp, tp, consulta):
     if len(con) < len(mu):
         avisos.append(f"Sin previsión desde el km {coma(con[-1]['km'])} (más allá de {16} días).")
     if avisos:
-        fig.text(0.085, 0.878, "  ".join(avisos), fontsize=8.5, color=ROJO, va="center")
+        fig.text(0.085, 0.886, "  ".join(avisos), fontsize=8.5, color=ROJO, va="center")
 
     a = axs[0]
     a.plot(K, g("T"), color=TINTA, lw=2, label="Temperatura")
@@ -437,6 +437,54 @@ def _dibujar(proyecto, plan, mu, paso, kp, tp, consulta):
     from .flechas import dibujar as flechas_sentido      # 4.10: sentido de la marcha
     flechas_sentido(axm, X, Y, tr.km, largo=10, lw=2, z=4.5)
     halo = [pe.withStroke(linewidth=2.5, foreground="white")]
+    pendientes = []             # rótulos del mapa: se colocan al final, cuando se sabe qué sitio ocupa cada cosa
+
+    def rotulo(i, k, texto, **estilo):
+        """Anota un rótulo del mapa con la temperatura y el cielo a esa hora (4.24): «10:45 12° ☀»."""
+        m_ = con[int(np.argmin(np.abs(K - k)))]
+        if m_.get("T") is not None and np.isfinite(m_["T"]):
+            texto += f" {round(m_['T'])}°"
+        pendientes.append((i, texto, cielo(m_.get("cod"), m_.get("dia", 1))[0], estilo))
+
+    def colocar(ocupado):
+        """Pone cada rótulo junto a su punto, donde no pise otro, la leyenda ni (si se puede) el track. En píxeles."""
+        rend, px = fig.canvas.get_renderer(), fig.dpi / 72
+        tr_px = axm.transData.transform(np.c_[X, Y])
+        marco = axm.get_window_extent()
+        icono = 13 * px
+        for i, texto, tipo, estilo in pendientes:
+            t = axm.text(0, 0, texto, **estilo)
+            bb_ = t.get_window_extent(rend)
+            t.remove()
+            wt, h = bb_.width, max(bb_.height, icono)
+            w = wt + (icono + 3 * px if tipo else 0)
+            x, y = axm.transData.transform((X[i], Y[i]))
+            mejor = None
+            for sep in (6, 14, 24, 36, 50):
+                e = sep * px
+                for ox, oy in ((e, e * 0.4), (e, -h - e * 0.4), (-w - e, e * 0.4), (-w - e, -h - e * 0.4), (e, -h / 2), (-w - e, -h / 2),
+                               (-w / 2, e), (-w / 2, -h - e)):
+                    a0, b0, a1, b1 = x + ox, y + oy, x + ox + w, y + oy + h
+                    if a0 < marco.x0 + 3 or a1 > marco.x1 - 3 or b0 < marco.y0 + 3 or b1 > marco.y1 - 3:
+                        continue
+                    coste = sep + 1000 * sum(a0 < c[2] and a1 > c[0] and b0 < c[3] and b1 > c[1] for c in ocupado)
+                    dentro = (tr_px[:, 0] > a0) & (tr_px[:, 0] < a1) & (tr_px[:, 1] > b0) & (tr_px[:, 1] < b1)
+                    coste += 25 * bool(dentro.any())
+                    if mejor is None or coste < mejor[0]:
+                        mejor = (coste, a0, b0, a1, b1, sep)
+            if mejor is None:
+                continue
+            _, a0, b0, a1, b1, sep = mejor
+            ocupado.append((a0, b0, a1, b1))
+            pos = lambda xx, yy: ((xx - x) / px, (yy - y) / px)  # noqa: E731
+            if sep > 14:        # lejos del punto: una línea fina los une
+                axm.annotate("", (X[i], Y[i]), xytext=pos(min(max(x, a0), a1), min(max(y, b0), b1)), textcoords="offset points",
+                             arrowprops=dict(arrowstyle="-", color=TINTA, lw=0.8, shrinkA=0, shrinkB=0), zorder=5.5)
+            axm.annotate(texto, (X[i], Y[i]), xytext=pos(a0, (b0 + b1) / 2), textcoords="offset points", va="center_baseline",
+                         zorder=6, path_effects=halo, **estilo)
+            if tipo:
+                axm.add_artist(AnnotationBbox(_icono_cielo(tipo, 13), (X[i], Y[i]), xybox=pos(a1 - icono / 2, (b0 + b1) / 2),
+                                              boxcoords="offset points", frameon=False, pad=0, zorder=6))
     ult = None
     for t, k in zip(horas, kh):
         i = min(int(np.searchsorted(tr.km, k)), len(X) - 1)
@@ -444,8 +492,7 @@ def _dibujar(proyecto, plan, mu, paso, kp, tp, consulta):
             continue        # horas muy juntas en el mapa: solo una
         ult = (X[i], Y[i])
         axm.plot(X[i], Y[i], "o", ms=4.5, mfc="white", mec="#222222", zorder=5)
-        axm.annotate(f"{t:%H:%M}", (X[i], Y[i]), xytext=(6, 4), textcoords="offset points", fontsize=8, color=TINTA,
-                     weight="bold", zorder=6, path_effects=halo)
+        rotulo(i, k, f"{t:%H:%M}", fontsize=8, color=TINTA, weight="bold")
     # día y noche en el mapa (4.10): una marca donde se pone y donde sale el sol, con la hora
     for k0, k1 in ns:
         for k, txt in ((k0, "anochece"), (k1, "amanece")):
@@ -453,23 +500,32 @@ def _dibujar(proyecto, plan, mu, paso, kp, tp, consulta):
                 i = min(int(np.searchsorted(tr.km, k)), len(X) - 1)
                 t = plan.salida + timedelta(seconds=float(np.interp(k, kp, tp)))
                 axm.plot(X[i], Y[i], marker="D", ms=7, mfc="#1f2a44" if txt == "anochece" else "#f5b800", mec="white", mew=1.2, zorder=6)
-                axm.annotate(f"{txt} {t:%H:%M}", (X[i], Y[i]), xytext=(7, 6), textcoords="offset points", fontsize=7.5,
-                             color="#1f2a44", style="italic", zorder=6, path_effects=halo)
+                rotulo(i, k, f"{txt} {t:%H:%M}", fontsize=7.5, color="#1f2a44", style="italic")
     axm.plot(X[0], Y[0], marker="o", ms=9, mfc=TINTA, mec="white", mew=1.5, zorder=6)
     circular = math.hypot(X[0] - X[-1], Y[0] - Y[-1]) < w_ / 40
-    axm.annotate("Salida y final" if circular else "Salida", (X[0], Y[0]), xytext=(8, -12), textcoords="offset points",
-                 fontsize=8.5, color=TINTA, weight="bold", zorder=6, path_effects=halo)
+    rotulo(0, 0, "Salida y final" if circular else "Salida", fontsize=8.5, color=TINTA, weight="bold")
     if not circular:
         axm.plot(X[-1], Y[-1], marker="s", ms=8, mfc=TINTA, mec="white", mew=1.5, zorder=6)
-        axm.annotate("Final", (X[-1], Y[-1]), xytext=(8, -12), textcoords="offset points", fontsize=8.5, color=TINTA,
-                     weight="bold", zorder=6, path_effects=halo)
+        if len(con) == len(mu):
+            rotulo(len(X) - 1, total, "Final", fontsize=8.5, color=TINTA, weight="bold")
+        else:                   # más allá de la previsión: sin tiempo
+            pendientes.append((len(X) - 1, "Final", None, dict(fontsize=8.5, color=TINTA, weight="bold")))
     axm.annotate("N", xy=(0.965, 0.93), xytext=(0.965, 0.80), xycoords="axes fraction", ha="center", fontsize=9,
                  weight="bold", color=TINTA, arrowprops=dict(arrowstyle="-|>", color=TINTA, lw=1.2))
     ley = [Line2D([], [], color=ROJO, lw=3.5, label="viento de cara"), Line2D([], [], color=GRIS, lw=3.5, label="de costado"),
            Line2D([], [], color=VERDE, lw=3.5, label="a favor"),
            Line2D([], [], color="#3a7dbf", lw=0, marker=r"$\rightarrow$", ms=12, label="viento a tu paso (hacia dónde sopla; más larga, más fuerte)"),
            Line2D([], [], color="white", lw=0, marker=r"$\blacktriangleright$", ms=10, mec="#222222", mew=0.8, label="sentido de la marcha")]
-    axm.legend(handles=ley, loc="lower left", fontsize=7.5, framealpha=0.9, ncol=2, borderpad=0.5)
+    # la leyenda, en la esquina de la izquierda o de abajo por la que menos pasa el track (arriba a la derecha está el norte)
+    fx, fy = (X - x0) / w_, (Y - y0) / h_
+    zonas = {"lower left": (fx < 0.5) & (fy < 0.24), "upper left": (fx < 0.5) & (fy > 0.76), "lower right": (fx > 0.5) & (fy < 0.3)}
+    sitio = min(zonas, key=lambda q: int(zonas[q].sum()) + (5000 if zonas[q][0] or zonas[q][-1] else 0))
+    leyenda = axm.legend(handles=ley, loc=sitio, fontsize=7.5, framealpha=0.9, ncol=2, borderpad=0.5,
+                         bbox_to_anchor=(0, 0.07, 1, 0.93) if sitio == "lower right" else None)      # encima de la referencia del viento
+    fig.canvas.draw()
+    lb, mc = leyenda.get_window_extent(), axm.get_window_extent()
+    colocar([(lb.x0, lb.y0, lb.x1, lb.y1), (mc.x0 + mc.width * 0.93, mc.y0 + mc.height * 0.78, mc.x1, mc.y1),
+             (mc.x0 + mc.width * 0.76, mc.y0, mc.x1, mc.y0 + mc.height * 0.07)])
     axm.set_title("El viento en el recorrido", loc="left", fontsize=9, color=SUAVE)
     fig.text(0.965, 0.01, f"{ATRIBUCION}, consultada el {consulta:%d/%m/%Y %H:%M}. Un punto cada {coma(paso, 0 if paso >= 10 else 1)} km "
              "a la hora de paso prevista por VenB." + (f"  ·  {fondo}" if fondo else ""), ha="right", fontsize=7, color=SUAVE)

@@ -2,6 +2,11 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.24
+
+- **Ficha básica:** al generar la ficha «versión club» sale también una versión sencilla en otra hoja A4 (PDF y PNG), con el logotipo del club en color, el mapa con el track en un trazo rojo, la distancia, el desnivel, la pendiente máxima y el perfil. La salida, los controles y el final llevan su nombre en negrita en el mapa y en el perfil, y los puntos de paso, en letra normal, separados al menos 5 km, y el mapa marca con flechas el sentido de la marcha. El perfil indica la altitud de la salida, del final, de los puntos más alto y más bajo y de otros puntos. Con **Ficha básica sin rótulos** sale solo con los trazos. La ruta para una web la lleva también: se descarga con el botón **Ficha básica (PDF)** de la página y desde el menú **Descargar** de la cabecera.
+- **Tiempo previsto (PDF):** en el mapa, cada hora de paso lleva al lado la temperatura y el icono del cielo («10:45 12° ☀»).
+
 ## 4.23
 
 - **VenB móvil, colores de la pantalla de rutas:** **Mis rutas** en azul, **Próximos eventos** en rojo y el botón **Cargar tu propio track** en verde.

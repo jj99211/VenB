@@ -126,7 +126,7 @@
       <li><b>Infografía - Plan de Ruta:</b> el mapa de la ruta con una caja por control (horas, km y margen) y el perfil con los días. Los mapas del IGN solo cubren España: si la ruta sale de España, se usa el topográfico de OpenStreetMap.</li>
       <li><b>Tiempo previsto:</b> documento A4 con el mapa del viento a lo largo de la ruta y la previsión a tu paso (temperatura, viento de cara o a favor, lluvia) según la hora de salida, de Open-Meteo. Solo hay previsión hasta unos 16 días antes y es poco fiable más allá de 3 días; necesita hora de salida.</li>
       <li><b>Puertos:</b> tienen su propio análisis (detectar los puertos, revisarlos y generar perfiles y fichas): «Analizar puertos de la ruta».</li>
-      <li><b>Ficha «versión club»:</b> cartel A4 de la ruta con el logotipo en blanco y los colores del club elegido, sus datos, los puertos puntuables, el perfil, el mapa y, si quieres, un texto, la bandera y un código QR. Al marcarla aparece «Ficha de club», con sus opciones.</li>
+      <li><b>Ficha «versión club»:</b> cartel A4 de la ruta con el logotipo en blanco y los colores del club elegido, sus datos, los puertos puntuables, el perfil, el mapa y, si quieres, un texto, la bandera y un código QR. Se genera también una ficha básica: logotipo, mapa, cifras y perfil en trazos sencillos. Al marcarla aparece «Ficha de club», con sus opciones.</li>
       <li><b>Mapas ilustrados</b> (Al-Ballut, personal y «Juego de Tronos»): mapas dibujados para imprimir o publicar, con pueblos, ríos y sierras.</li>
       <li><b>Página interactiva:</b> un mapa para abrir en el navegador o el móvil, en el que se cambian la hora de salida y las paradas; con mapa y perfil a pantalla completa, la infografía en PDF e «Imprimir mi versión».</li>
       <li><b>Vídeo de la ruta:</b> el track dibujándose sobre el fondo que elijas, con el perfil y los controles, para montarlo en tus vídeos.</li>
@@ -178,6 +178,7 @@
       <label title="Sin escribirla, la calcula VenB">Dificultad (opcional)<input id="fc-dificultad" size="12" maxlength="16" placeholder="Automática"></label>
       <label title="Sin escribirla, la suma de los puntos de los puertos (si el club los tiene en su perfil)">Puntuación de la ruta (opcional)<input id="fc-puntuacion" size="5" maxlength="6" placeholder="Automática"></label>
     </div>
+    <p><label class="casilla" title="Se genera junto a la ficha de club: mapa, cifras y perfil en trazos rojos"><input type="checkbox" name="fc-ocultar" value="rotulos_basica"> Ficha básica sin rótulos <span class="suave">— solo los trazos de la ruta y del perfil, sin nombres, controles, altitudes ni flechas</span></label></p>
     <div class="linea-campos">
       <label>Dirección del track para el código QR (opcional)<input id="fc-url" size="44" maxlength="300" placeholder="https://… (la página de la ruta o el GPX publicado; sin dirección, sin QR)"></label>
       <label>Texto grande del pie (opcional)<input id="fc-pie" size="22" maxlength="40"></label>
