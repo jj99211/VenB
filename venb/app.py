@@ -1342,7 +1342,7 @@ def plan_ver(pid):
     return render_template('plan.html', e=e, qr_app=PL._qr_svg(PL.APP_EN_RUTA), nombre_archivo_ruta=PL.carpeta_web(pid) + '.venb.json', app_en_ruta=PL.APP_EN_RUTA, a=PL.analisis(pid), p=PL.parametros(pid), ficheros=PL.ficheros(pid), documentos=PL.documentos(pid), reciente=PL.velocidad_reciente(),
                            iframe=PL.codigo_iframe(pid), carpeta_web=PL.carpeta_web(pid), reglas=PL.reglas_rm(), modalidades=PL.MODALIDADES, salidas=PL.SALIDAS, grupos_salidas=PL.GRUPOS_SALIDAS, tipos=PL.TIPOS_PARADA, paletas=PL.PALETAS, estilos=PL.ESTILOS_INFOGRAFIA, aj=R.ajustes(),
                            clubes=CL.lista(), banderas=PL.banderas(), mapas_ficha=FC.MAPAS, tipos_ruta=FC.TIPOS_RUTA, max_texto_ficha=PL.MAX_TEXTO_FICHA,
-                           fondos_video=VI.FONDOS, duraciones_video=VI.DURACIONES, garmin_listo=not RUTAS and D.garmin_conectada(), con_garmin=not RUTAS)
+                           fondos_video=VI.FONDOS, duraciones_video=VI.DURACIONES, formatos_video=VI.FORMATOS, lados_video=VI.LADOS, fps_video=VI.FPS, garmin_listo=not RUTAS and D.garmin_conectada(), con_garmin=not RUTAS)
 
 
 # 4.15 (experimental): el GPX con waypoints, como recorrido de Garmin Connect y a los dispositivos elegidos

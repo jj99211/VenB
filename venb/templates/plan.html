@@ -164,6 +164,12 @@
       <label>Duración del recorrido<select id="vi-segundos">{% for x in duraciones_video %}<option value="{{ x }}"{% if x == 10 %} selected{% endif %}>{{ x }} s</option>{% endfor %}</select></label>
       <span class="suave">más 3 s de pausa al final</span>
     </div>
+    <div class="linea-campos">
+      <label>Formato<select id="vi-formato">{% for k, t in formatos_video.items() %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select></label>
+      <label>Tamaño<select id="vi-lado">{% for x in lados_video %}<option value="{{ x }}">{{ x }} px</option>{% endfor %}</select></label>
+      <label>Fluidez<select id="vi-fps">{% for x in fps_video %}<option value="{{ x }}">{{ x }} imágenes/s</option>{% endfor %}</select></label>
+      <span class="suave">1080 px y 60 imágenes/s dan más calidad, pero el fichero pesa más y tarda más en hacerse. Para la lista de rutas propuestas de una web, cuadrado y 720 px.</span>
+    </div>
     </div>
   </fieldset>
   </details>

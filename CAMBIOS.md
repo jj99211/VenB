@@ -2,6 +2,12 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.28
+
+- **Track y perfil animado (vídeo), con el dibujo de VenB móvil:** trazo y letra mayores, un punto rosa que avanza y nombres que no se pisan ni se salen. Además de cuadrado, puede ser **horizontal** (16:9) o **vertical** (9:16), a 720 o 1080 px y a 30 o 60 imágenes por segundo. Si no eliges nada, sigue siendo cuadrado, de 720 px y 30 imágenes/s.
+- **Vídeo, si falla el mapa de fondo:** antes se interrumpía la generación del plan; ahora lo avisa y los demás documentos se terminan. Si el servidor del IGN no responde, ya no pone otro mapa sin decirlo. En rutas de fuera de España, el fondo ya no puede salir en blanco.
+- **Opciones del vídeo:** al abrir un plan que ya tenía marcado el vídeo, sus opciones quedaban ocultas.
+
 ## 4.27
 
 - **Página interactiva, «Llevar en el móvil» mejor explicado:** en el ordenador, al pasar el ratón por el botón, un rótulo cuenta para qué sirve VenB móvil: saber dónde estás, los siguientes controles y cómo vas de tiempo, también sin cobertura. Aclara que no registra el track. Para verlo en una ruta ya publicada, genérala y súbela de nuevo.

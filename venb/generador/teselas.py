@@ -55,6 +55,10 @@ def desde_mercator(x, y):
     return lon, lat
 
 
+class TeselaInexistente(RuntimeError):
+    """El servidor responde que no tiene esa tesela (no es un fallo de la conexión)."""
+
+
 def _descargar(url, estilo, z, x, y):
     sub = "abc"[(x + y) % 3]
     for intento in range(4):
@@ -63,7 +67,7 @@ def _descargar(url, estilo, z, x, y):
             if r.status_code == 200:
                 return Image.open(io.BytesIO(r.content)).convert("RGBA")
             if r.status_code in (400, 403, 404):
-                break
+                raise TeselaInexistente(f"El servidor no tiene la tesela {estilo} {z}/{x}/{y}")
         except requests.RequestException:
             pass
         time.sleep(1.5 * (intento + 1))
@@ -81,7 +85,8 @@ def _tesela(estilo, z, x, y):
         capa = _descargar(u, estilo, z, x, y)
         img.alpha_composite(capa.resize(img.size) if capa.size != img.size else capa)
     img = img.convert("RGB")
-    tmp = fichero.with_name(fichero.name + ".tmp")     # completo o nada: un proceso detenido no deja teselas a medias
+    # completo o nada: un proceso detenido no deja teselas a medias, y dos planes a la vez no se pisan el temporal
+    tmp = fichero.with_name(f"{fichero.name}.{os.getpid()}.tmp")
     img.save(tmp, format="PNG")
     os.replace(tmp, fichero)
     return img
@@ -92,8 +97,10 @@ def _vacia(img):
     return img.convert("L").getextrema()[0] >= 250
 
 
-def cubre(estilo, z, xs, ys):
-    """¿Tiene datos el estilo en todas las teselas por las que pasa el track (metros Mercator)?"""
+def cubre(estilo, z, xs, ys, estricto=False):
+    """¿Tiene datos el estilo en todas las teselas por las que pasa el track (metros Mercator)?
+
+    Si el servidor no responde: False o, con `estricto`, RuntimeError."""
     # La ortofoto tiene imagen de baja resolución fuera de España: manda la cobertura de los rótulos (IGN Base)
     estilo = {"ign_orto": "ign_base", "ign_orto_sin_rotulos": "ign_base"}.get(estilo, estilo)
     n, mundo = 2 ** z, 2 * math.pi * R
@@ -101,7 +108,11 @@ def cubre(estilo, z, xs, ys):
     ty = np.floor((mundo / 2 - np.asarray(ys)) / mundo * n).astype(int)
     try:
         return not any(_vacia(_tesela(estilo, z, int(a) % n, int(b))) for a, b in sorted(set(zip(tx, ty))))
+    except TeselaInexistente:
+        return False
     except RuntimeError:
+        if estricto:
+            raise
         return False
 
 

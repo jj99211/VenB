@@ -309,12 +309,15 @@ Necesita la hora de salida y conexión, y solo hay previsión hasta unos 16 día
 
 ### Vídeo de la ruta
 
-Con **Track y perfil animado** marcado (debajo de Opciones de los mapas), VenB hace un vídeo cuadrado (720 × 720) en el que el track se dibuja solo, con el perfil creciendo debajo, los km y el desnivel acumulado, y los controles con su nombre completo en vertical, tenues hasta que el punto llega a ellos. Está pensado para ponerlo en una esquina de tus vídeos. En su bloque de opciones eliges:
+Con **Track y perfil animado** marcado (debajo de Opciones de los mapas), VenB hace un vídeo en el que el track se dibuja solo, con un punto rosa que avanza, el perfil creciendo, los km y el desnivel acumulado, y los controles con su nombre en vertical, tenues hasta que el punto llega a ellos. Es el mismo dibujo que el **Recorrido animado** de VenB móvil. Los nombres largos se recortan; si hay más controles de los que caben, los demás quedan marcados solo con su punto. En cuadrado y con fondo transparente, sirve para ponerlo en una esquina de tus vídeos. En su bloque de opciones eliges:
 
 - **Fondo:** **transparente**, que da un WebM (VP9) y un MOV (ProRes 4444) para editores de escritorio como Kdenlive; o MP4 sobre **verde croma** (en el editor, quita el verde) o sobre **negro** (en el editor, fusión «Pantalla»), para editores del móvil que no leen vídeo con transparencia, como InShot; o sobre **otro color**; o MP4 sobre el **mapa de la zona** (IGN Base) o la **ortofoto de la zona** (PNOA del IGN, con rótulos), oscurecidos para que el track y los textos se lean bien, con la atribución del mapa al pie: es un vídeo completo, para ponerlo entero y no en una esquina. Fuera de España, los dos usan el topográfico de OpenStreetMap (OpenTopoMap). Las teselas se descargan la primera vez y quedan guardadas.
 - **Duración del recorrido:** 6, 10 (por defecto) o 15 segundos, más 3 de pausa al final con la ruta completa.
+- **Formato:** **cuadrado** (por defecto), **horizontal** (16:9, con el mapa a la izquierda y los nombres, el perfil y las cifras a la derecha) o **vertical** (9:16, para el móvil).
+- **Tamaño:** 720 px (por defecto) o 1080 px en el lado corto. En horizontal son 1280 × 720 o 1920 × 1080.
+- **Fluidez:** 30 (por defecto) o 60 imágenes por segundo. Con 1080 px y 60 imágenes/s, el vídeo tarda más en hacerse y pesa más. Para la lista de rutas propuestas de una web, elige cuadrado y 720 px.
 
-En Ficheros generados sale con su miniatura y los botones de descarga. Hace falta **ffmpeg**: en Linux, instálalo con `sudo apt install ffmpeg`; en Windows lo instala VenB. Si falta, el plan lo avisa y el resto de documentos se genera igual.
+En Ficheros generados sale con su miniatura y los botones de descarga. Hace falta **ffmpeg**: en Linux, instálalo con `sudo apt install ffmpeg`; en Windows lo instala VenB. Si falta, o si no se puede descargar el mapa de fondo, el plan lo avisa y el resto de documentos se genera igual.
 
 ### VenB móvil
 

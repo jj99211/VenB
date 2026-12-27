@@ -262,7 +262,8 @@
   const verVideo = () => { $('opciones-video').hidden = !(casillaVideo && casillaVideo.checked); $('vi-color-lbl').hidden = $('vi-fondo').value !== 'color'; };
   if (casillaVideo) casillaVideo.addEventListener('change', verVideo);
   $('vi-fondo').addEventListener('change', verVideo);
-  if (P && P.video) { $('vi-fondo').value = P.video.fondo; $('vi-color').value = P.video.color; $('vi-segundos').value = String(P.video.segundos); }
+  if (P && P.video) { $('vi-fondo').value = P.video.fondo; $('vi-color').value = P.video.color; $('vi-segundos').value = String(P.video.segundos);
+    $('vi-formato').value = P.video.formato || 'cuadrado'; $('vi-lado').value = String(P.video.lado || 720); $('vi-fps').value = String(P.video.fps || 30); }
   verVideo();
   // ---------- ficha «versión club»: su panel, solo si se va a generar
   const casillaFicha = document.querySelector('input[name=salida][value=ficha]');
@@ -377,6 +378,7 @@
     if (paradasCtrl.length) comun.value = ent(paradasCtrl[0]);
   }
   verFicha();
+  verVideo();
   sugerir();
 
   // ---------- etapas (BRM de 400 km o más, SR, Super Brevets y recorridos libres)
@@ -690,7 +692,8 @@
       velocidades: { tramos: V.tramos.map(t => [t[0] * 100, t[1]]), resto: V.resto, fatiga_pct: V.fatiga_pct, fatiga_cada_pct: V.fatiga_cada * 100,
         fatiga_max_pct: V.fatiga_max_pct, factor: V.factor },
       salidas, paleta: $('paleta').value, estilo_infografia: $('estilo-infografia').value, club: $('club') ? $('club').value : '', auto_lugares: $('auto-lugares').checked, track_pendiente: $('track-pendiente').checked, orientacion: $('orientacion').value, servicios: $('servicios').checked,
-      video: { fondo: $('vi-fondo').value, color: $('vi-color').value, segundos: +$('vi-segundos').value },
+      video: { fondo: $('vi-fondo').value, color: $('vi-color').value, segundos: +$('vi-segundos').value,
+        formato: $('vi-formato').value, lado: +$('vi-lado').value, fps: +$('vi-fps').value },
       ficha: Object.assign(Object.fromEntries(Object.entries(FC).map(([k, id]) => [k, $(id).value])), { ocultar: ocultos(), _editados: [...fcEditados] }),
     };
   }

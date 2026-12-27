@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import time
+import traceback
 import unicodedata
 import zipfile
 from datetime import date, datetime, timedelta
@@ -1209,13 +1210,19 @@ def validar(datos, a, borrador=False):
 
 
 def _video(v):
-    """Opciones del vídeo de la ruta (4.06): fondo, color (si es «Otro color») y segundos de recorrido."""
-    from generador.video import DURACIONES, FONDOS
+    """Opciones del vídeo de la ruta (4.06): fondo, color (si es «Otro color»), segundos de recorrido y, desde la 4.28,
+    formato, lado corto e imágenes/s (los planes anteriores no los traen: cuadrado, 720 y 30)."""
+    from generador.video import DURACIONES, FONDOS, FORMATOS, FPS, LADOS
     v = v if isinstance(v, dict) else {}
     color = str(v.get('color') or '')
+
+    def numero(clave, validos, defecto):
+        n = str(v.get(clave))
+        return int(n) if n.isdigit() and int(n) in validos else defecto
     return {'fondo': v.get('fondo') if v.get('fondo') in FONDOS else 'transparente',
             'color': color if re.fullmatch(r'#[0-9a-fA-F]{6}', color) else '#0000ff',
-            'segundos': int(v.get('segundos')) if str(v.get('segundos')).isdigit() and int(v.get('segundos')) in DURACIONES else 10}
+            'segundos': numero('segundos', DURACIONES, 10), 'formato': v.get('formato') if v.get('formato') in FORMATOS else 'cuadrado',
+            'lado': numero('lado', LADOS, LADOS[0]), 'fps': numero('fps', FPS, FPS[0])}
 
 
 def editar_puntos(pid, datos):
@@ -1605,8 +1612,11 @@ def _generar(d):
         from generador import video as VI
         ov = _video(p.get('video'))
         try:
-            VI.generar(proyecto, plan, ov['fondo'], ov['color'], ov['segundos'], aviso=lambda m: print(m, flush=True))
-        except VI.SinFfmpeg as ex:
+            VI.generar(proyecto, plan, ov['fondo'], ov['color'], ov['segundos'], ov['formato'], ov['lado'], ov['fps'],
+                       aviso=lambda m: print(m, flush=True))
+        except Exception as ex:      # el vídeo es lo último: si falla, los demás documentos ya están hechos y valen
+            if not isinstance(ex, (VI.SinFfmpeg, VI.SinMapa)):
+                traceback.print_exc()
             aviso_video = f'No se ha hecho el vídeo: {ex}.'
             print(f'  aviso: {ex}', flush=True)
     if aj.get('comprimir_pdf', True):
