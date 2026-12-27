@@ -2,6 +2,11 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.29
+
+- **VenB móvil, solo la ruta que abres:** con una ruta abierta, el mapa ya no enseña las demás guardadas (salían en morado, con sus horas). Para verlas juntas sigue el botón **🗺 Ver todas en el mapa**, debajo de Mis rutas.
+- **VenB móvil, tiempo en el mapa:** cada rótulo va unido con una línea a su punto exacto del track y procura no tapar otros tramos. Donde la ida y la vuelta pasan casi juntas, lleva también la hora de paso. Antes, con el mapa alejado, uno de la vuelta podía parecer de la ida.
+
 ## 4.28
 
 - **Track y perfil animado (vídeo), con el dibujo de VenB móvil:** trazo y letra mayores, un punto rosa que avanza y nombres que no se pisan ni se salen. Además de cuadrado, puede ser **horizontal** (16:9) o **vertical** (9:16), a 720 o 1080 px y a 30 o 60 imágenes por segundo. Si no eliges nada, sigue siendo cuadrado, de 720 px y 30 imágenes/s.

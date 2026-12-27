@@ -553,15 +553,14 @@ async function abrirRuta(id, apilar = true) {
   $("editar-ruta").hidden = !D.movil;
   $("ficha-pdf").hidden = !D.ficha_club;
   pintarSeguimiento(); pintarPlan(); pintarInfoRuta(); tiempoAlAbrir();
-  setTimeout(() => { if (rutaId !== id) return; mapa.invalidateSize(); mapa.fitBounds(L.latLngBounds(trazo), { padding: [24, 24] }); dibujarPerfil(); pintarTiempo(); pintarOtras(); if (siguiendo && quiereSeguir) ubicar(siguiendo); }, 50);
+  setTimeout(() => { if (rutaId !== id) return; mapa.invalidateSize(); mapa.fitBounds(L.latLngBounds(trazo), { padding: [24, 24] }); dibujarPerfil(); pintarTiempo(); if (siguiendo && quiereSeguir) ubicar(siguiendo); }, 50);
 }
 
-// ---------- las demás rutas guardadas en el mapa (4.15): las de «Mis rutas», todas activas. Con una ruta abierta van
-// debajo de su track, más finas y en morado; «Ver todas en el mapa» las enseña sin abrir ninguna. Al tocarlas, su nombre
-// y «Abrir». Se leen de «Mis rutas» cada vez: una ruta borrada deja de dibujarse.
+// ---------- todas las rutas guardadas en el mapa (4.15): «Ver todas en el mapa» las enseña sin abrir ninguna; al tocarlas,
+// su nombre y «Abrir». Con una ruta abierta solo se ve esa (4.29): las demás, con sus horas de otro día, confundían. Se leen de «Mis rutas» cada vez: una ruta borrada deja de dibujarse.
 let capaOtras = null, todas = false, rotulosOtras = [], vezOtras = 0;
 const ZOOM_OTRAS = 10;                  // rótulos de hora y tiempo de las demás rutas, solo desde este zoom
-const COL_OTRA = "#5b3fd1", COL_TODAS = ["#d81b60", "#5b3fd1", "#00796b", "#e65100", "#1565c0", "#6d4c41"];
+const COL_TODAS = ["#d81b60", "#5b3fd1", "#00796b", "#e65100", "#1565c0", "#6d4c41"];
 const datosOtras = new Map();           // id → lo justo para dibujarla (no se relee la ruta entera en cada apertura)
 async function datosDeOtra(id, r) {
   const g = datosOtras.get(id);
@@ -580,19 +579,19 @@ function modoTodas(si) {
     capaFlechas._venbPintar = null; capaFlechas.clearLayers();
   }
 }
-// dibuja las rutas guardadas, salvo la abierta; devuelve sus datos
+// dibuja las rutas guardadas; devuelve sus datos
 async function pintarOtras() {
-  const vez = ++vezOtras, m = meta(), ids = Object.keys(m.rutas).filter(i => i !== rutaId);
+  const vez = ++vezOtras, m = meta(), ids = Object.keys(m.rutas);
   for (const i of datosOtras.keys()) if (!m.rutas[i]) datosOtras.delete(i);
   const lista = (await Promise.all(ids.map(async i => ({ id: i, r: m.rutas[i], X: await datosDeOtra(i, m.rutas[i]) })))).filter(o => o.X);
   if (vez !== vezOtras) return null;      // entre tanto se ha abierto otra ruta o se ha vuelto a la lista
   capaOtras.clearLayers(); rotulosOtras = [];
   lista.forEach((o, n) => {
-    const ll = o.X.trazo.map(t => [t[0], t[1]]), col = todas ? COL_TODAS[n % COL_TODAS.length] : COL_OTRA;
+    const ll = o.X.trazo.map(t => [t[0], t[1]]), col = COL_TODAS[n % COL_TODAS.length];
     const tocar = e => { L.DomEvent.stopPropagation(e); ventanaOtra(o, e.latlng); };
     const linea = opc => L.polyline(ll, Object.assign({ pane: "otras", interactive: false }, opc)).addTo(capaOtras);
-    linea({ color: "#fff", weight: todas ? 7 : 6, opacity: .7 });
-    linea({ color: col, weight: todas ? 4 : 3, opacity: .9 });
+    linea({ color: "#fff", weight: 7, opacity: .7 });
+    linea({ color: col, weight: 4, opacity: .9 });
     linea({ weight: 24, opacity: 0, interactive: true }).on("click", tocar);      // ancha e invisible, para acertar con el dedo
     L.circleMarker(ll[0], { pane: "otras", radius: 6, color: col, weight: 3, fillColor: "#fff", fillOpacity: 1 }).on("click", tocar).addTo(capaOtras);
     // rótulos: solo con hora de salida y previsión guardada
@@ -601,7 +600,7 @@ async function pintarOtras() {
       const html = VenBTiempo.rotulo(prev, km), p = VenBTiempo.enKm(prev, km);
       if (!html || !p) return;
       const t = enTrazo(km, o.X), mk = L.marker([t[0], t[1]], { zIndexOffset: 300 }).on("click", e => ventanaOtra(o, e.latlng, km));
-      mk.html = `<b>${hhmm(new Date(p.t))}</b> ` + html; mk.ancho = 146 + (html.includes("💧") ? 42 : 0); mk.clase = "rotulo-tiempo otra";
+      mk.html = `<b>${hhmm(new Date(p.t))}</b> ` + html; mk.km = km; mk.trazo = o.X.trazo; mk.clase = "rotulo-tiempo otra";
       rotulosOtras.push(mk);
     });
   });
@@ -1339,30 +1338,82 @@ function pintarTiempo() {
     const html = VenBTiempo.rotulo(prev, km);
     if (!html) return;
     const t = enTrazo(km), m = L.marker([t[0], t[1]], { zIndexOffset: 500 }).on("click", () => ventanaEn([t[0], t[1], km]));
-    m.html = html; m.ancho = 104 + (html.includes("💧") ? 42 : 0);      // ancho aproximado del rótulo, en px
+    const pr = VenBTiempo.enKm(prev, km);
+    m.html = html; m.km = km; m.trazo = D.trazo; m.hora = pr ? hhmm(new Date(pr.t)) : "";
+    m.enPunto = D.puntos.some(p => Math.abs(p.km - km) < .05);      // ahí ya hay un icono: sin punto propio
     rotulosTiempo.push(m);
   });
   aclararTiempo();
 }
-// cada rótulo prueba cuatro sitios alrededor de su punto (arriba a la derecha, arriba a la izquierda, abajo…) y se queda en
-// el primero que no pise un punto de la ruta ni otro rótulo; si no cabe en ninguno, no se pone (al acercar el mapa, sí)
+// cada rótulo va unido a su punto exacto con una línea (4.29). Prueba varios sitios alrededor y se queda en el que menos
+// track tapa: tapar otro tramo (la vuelta, si es de la ida) cuenta el triple, porque parecería de ese. No pisa los puntos de la
+// ruta ni otros rótulos; si no cabe, no se pone (al acercar el mapa, sí). Donde otro tramo pasa tan cerca que no se
+// distingue a cuál se refiere, lleva también la hora de paso
+const ANCHOS = new Map();               // html → ancho real, en px
+function anchoRotulo(html, clase) {
+  const k = clase + html;
+  if (!ANCHOS.has(k)) {
+    if (ANCHOS.size > 2000) ANCHOS.clear();
+    const e = document.createElement("div");
+    e.className = clase; e.style.cssText = "position:absolute;visibility:hidden;left:0;top:0"; e.innerHTML = html;
+    document.body.appendChild(e); ANCHOS.set(k, Math.ceil(e.getBoundingClientRect().width)); e.remove();
+  }
+  return ANCHOS.get(k);
+}
+// el track alrededor de un punto (px del mapa), con una muestra cada 6 px como mucho: [x, y, km]
+function trazoCerca(pts, p, mx = 260, my = 100) {
+  const x0 = p.x - mx, x1 = p.x + mx, y0 = p.y - my, y1 = p.y + my, res = [];
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1], b = pts[k];
+    if (Math.max(a[0], b[0]) < x0 || Math.min(a[0], b[0]) > x1 || Math.max(a[1], b[1]) < y0 || Math.min(a[1], b[1]) > y1) continue;
+    const n = Math.min(400, Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6)));
+    for (let i = 1; i <= n; i++) {
+      const x = a[0] + (b[0] - a[0]) * i / n, y = a[1] + (b[1] - a[1]) * i / n;
+      if (x > x0 && x < x1 && y > y0 && y < y1) res.push([x, y, a[2] + (b[2] - a[2]) * i / n]);
+    }
+  }
+  return res;
+}
+const LEJOS_KM = 3, CERCA_PX = 24;      // otro tramo: a más de estos km por la ruta; se confunde con él: a menos de estos px
 function aclararTiempo() {
   if (!capaTiempo || !mapa._loaded) return;
   capaTiempo.clearLayers();
-  // los de la ruta abierta primero; los de las demás (4.15), solo con el mapa algo acercado y si queda sitio
+  // con una ruta abierta, los suyos; en «Ver todas», los de todas, solo con el mapa algo acercado
   const rotulos = rotulosTiempo.concat(mapa.getZoom() >= ZOOM_OTRAS ? rotulosOtras : []);
   if (!rotulos.length) return;
-  const choca = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  const choca = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3], h = 24;
   const ocupado = (D ? D.puntos : []).map(p => { const q = mapa.latLngToLayerPoint([p.lat, p.lon]); return [q.x - 15, q.y - 15, q.x + 15, q.y + 15]; });
+  const v = mapa.getPixelBounds(), o0 = mapa.getPixelOrigin(), vista0 = [v.min.x - o0.x, v.min.y - o0.y, v.max.x - o0.x, v.max.y - o0.y];
+  const puestos = [];                   // los rótulos ya colocados: tampoco los cruza la línea de otro
+  const trazos = new Map();             // cada track, en px, una sola vez
+  const enPx = t => { if (!trazos.has(t)) trazos.set(t, t.map(v => { const q = mapa.latLngToLayerPoint([v[0], v[1]]); return [q.x, q.y, v[2]]; })); return trazos.get(t); };
   rotulos.forEach(m => {
-    const p = mapa.latLngToLayerPoint(m.getLatLng()), w = m.ancho, h = 26;
-    for (const [ax, ay] of [[-8, h + 16], [w + 8, h + 16], [-8, -18], [w + 8, -18]]) {
-      const caja = [p.x - ax, p.y - ay, p.x - ax + w, p.y - ay + h];
+    const p = mapa.latLngToLayerPoint(m.getLatLng());
+    const cerca = trazoCerca(enPx(m.trazo), p);
+    const dudoso = m.hora && cerca.some(q => Math.abs(q[2] - m.km) > LEJOS_KM && Math.hypot(q[0] - p.x, q[1] - p.y) < CERCA_PX);
+    const html = dudoso ? `<b>${m.hora}</b> ` + m.html : m.html, clase = m.clase || "rotulo-tiempo", w = anchoRotulo(html, clase);
+    let mejor = null;
+    for (const g of [12, 20, 32, 46]) for (const [dx, dy] of [[1, -1], [-1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [1, 0], [-1, 0]]) {
+      const s = dx && dy ? g * .75 : g, x = dx > 0 ? s : dx < 0 ? -s - w : -w / 2, y = dy > 0 ? s : dy < 0 ? -s - h : -h / 2;
+      const caja = [p.x + x - 2, p.y + y - 2, p.x + x + w + 2, p.y + y + h + 2];
       if (ocupado.some(o => choca(caja, o))) continue;
-      m.setIcon(L.divIcon({ className: m.clase || "rotulo-tiempo", html: m.html, iconSize: null, iconAnchor: [ax, ay] }));
-      capaTiempo.addLayer(m); ocupado.push(caja);
-      return;
+      const fx = Math.max(x, Math.min(0, x + w)), fy = Math.max(y, Math.min(0, y + h));      // el borde más próximo al punto
+      const linea = [.2, .4, .6, .8].map(t => [p.x + fx * t - 2, p.y + fy * t - 2, p.x + fx * t + 2, p.y + fy * t + 2]);
+      if (linea.some(l => puestos.some(o => choca(l, o)))) continue;
+      let pena = g / 8;                 // a igualdad, cuanto más cerca, mejor; y sin salirse de lo que se ve
+      if (caja[0] < vista0[0] || caja[1] < vista0[1] || caja[2] > vista0[2] || caja[3] > vista0[3]) pena += 8;
+      for (const q of cerca) if (q[0] > caja[0] && q[0] < caja[2] && q[1] > caja[1] && q[1] < caja[3]) pena += Math.abs(q[2] - m.km) > LEJOS_KM ? 3 : 1;
+      if (!mejor || pena < mejor.pena) mejor = { pena, caja, x, y, fx, fy, linea };
     }
+    if (!mejor) return;
+    const { x, y, caja, fx, fy } = mejor;
+    const largo = Math.hypot(fx, fy) || 1, r = m.enPunto ? Math.min(14, largo) / largo : 0;      // desde el borde del icono, si lo hay
+    const raya = c => `<line x1="${(fx * r).toFixed(1)}" y1="${(fy * r).toFixed(1)}" x2="${fx.toFixed(1)}" y2="${fy.toFixed(1)}" ${c}/>`;
+    m.setIcon(L.divIcon({ className: "ancla-tiempo", iconSize: [0, 0], iconAnchor: [0, 0],
+      html: `<svg width="1" height="1">${raya('stroke="#fff" stroke-width="5"')}${raya('stroke="#222" stroke-width="2"')}`
+        + `${m.enPunto ? "" : '<circle r="5" fill="#fff" stroke="#222" stroke-width="2"/>'}</svg>`
+        + `<div class="${clase}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px">${html}</div>` }));
+    capaTiempo.addLayer(m); puestos.push(caja); ocupado.push(caja, [p.x - 6, p.y - 6, p.x + 6, p.y + 6], ...mejor.linea);
   });
 }
 async function verTiempo() {
