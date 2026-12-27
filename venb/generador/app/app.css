@@ -197,40 +197,51 @@ ol.puntos-carga li.nuevo { background:#fff8d6; }
 .nombre-garmin input { flex:1 1 auto; font-size:16px; padding:4px 6px; }
 .ico-firme { vertical-align:middle; margin-right:6px; }
 
-/* 4.10: documentos imprimibles (PDF del tiempo e infografía): solo se ven al imprimir */
+/* 4.10: documentos imprimibles (PDF del tiempo e infografía): se componen fuera de la pantalla y pasan a PDF (4.27) */
 #imprimir { display:none; }
-@media print {
-  @page { size: A4; margin: 12mm; }
-  body.imprimiendo > *:not(#imprimir) { display:none !important; }
-  body.imprimiendo { background:#fff; color:#111; overflow:visible; height:auto; }
-  body.imprimiendo #imprimir { display:block; font: 11px/1.35 system-ui, sans-serif; }
-  #imprimir h1 { font-size:22px; margin:0 0 2px; }
-  #imprimir .sub { color:#555; margin:0 0 6px; font-size:13px; }
-  #imprimir .res { margin:4px 0 8px; font-size:12px; }
-  #imprimir .g { break-inside:avoid; margin:4px 0 6px; }
-  #imprimir .gt { color:#555; font-size:11px; margin-bottom:1px; }
-  #imprimir svg .ej { font-size:10px; fill:#666; }
-  #imprimir svg .hm { font-size:10px; font-weight:700; fill:#222; paint-order:stroke; stroke:#fff; stroke-width:3px; }
-  #imprimir svg .pn { font-size:10px; fill:#222; }
-  #imprimir .ley { font-size:10.5px; color:#444; margin:2px 0 6px; }
-  #imprimir .pie { font-size:9px; color:#777; margin-top:8px; }
-  #imprimir .cifras { display:flex; flex-wrap:wrap; gap:6px 18px; margin:8px 0; }
-  #imprimir .cifras div { display:flex; flex-direction:column; font-size:10px; color:#555; }
-  #imprimir .cifras b { font-size:16px; color:#111; }
-  #imprimir table { border-collapse:collapse; width:100%; font-size:10.5px; margin-top:6px; }
-  #imprimir th, #imprimir td { border-bottom:1px solid #ddd; padding:2px 4px; text-align:right; }
-  #imprimir th:first-child, #imprimir td:first-child { text-align:left; }
-  #imprimir tr { break-inside:avoid; }
-  #imprimir tr.ctrl td { font-weight:700; }
-}
+#imprimir.midiendo { display:block; position:fixed; left:-3000px; top:0; width:703px; background:#fff; color:#111; font:11px/1.35 system-ui, sans-serif; text-align:left; }
+#imprimir h1 { font-size:22px; margin:0 0 2px; }
+#imprimir .sub { color:#555; margin:0 0 6px; font-size:13px; }
+#imprimir .res { margin:4px 0 8px; font-size:12px; }
+#imprimir .g { margin:4px 0 6px; }
+#imprimir .gt { color:#555; font-size:11px; margin-bottom:1px; }
+#imprimir svg .ej { font-size:10px; fill:#666; }
+#imprimir svg .hm { font-size:10px; font-weight:700; fill:#222; paint-order:stroke; stroke:#fff; stroke-width:3px; }
+#imprimir svg .pn { font-size:10px; fill:#222; }
+#imprimir .ley { font-size:10.5px; color:#444; margin:2px 0 6px; }
+#imprimir .pie { font-size:9px; color:#777; margin-top:8px; }
+#imprimir .cifras { display:flex; flex-wrap:wrap; gap:6px 18px; margin:8px 0; }
+#imprimir .cifras div { display:flex; flex-direction:column; font-size:10px; color:#555; }
+#imprimir .cifras b { font-size:16px; color:#111; }
+#imprimir table { border-collapse:collapse; width:100%; font-size:10.5px; margin-top:6px; }
+#imprimir th, #imprimir td { border-bottom:1px solid #ddd; padding:2px 4px; text-align:right; }
+#imprimir th:first-child, #imprimir td:first-child { text-align:left; }
+#imprimir tr.ctrl td { font-weight:700; }
 /* hoja del plan (4.15): los próximos controles */
-#hoja .proximos { margin-top:4px; }
-#hoja .proximo { border-top:1px solid var(--linea); padding:8px 2px; }
-#hoja .p-titulo { font-size:18px; line-height:1.2; padding-right:44px; }
-#hoja .p-datos { display:flex; flex-wrap:wrap; gap:2px 14px; margin-top:3px; font-size:16px; color:var(--tinta); }
-#hoja .p-hora { margin-left:auto; font-weight:700; font-size:18px; }
+#hoja .proximos { margin:12px 0; border:2px solid var(--acento); border-radius:14px; overflow:hidden; background:#fff; }
+#hoja .proximos h3 { margin:0; padding:8px 12px; background:var(--acento); color:#fff; font-size:18px; }
+#hoja .proximo { border-top:1px solid var(--linea); padding:9px 12px; }
+#hoja .proximos h3 + .proximo { border-top:0; }
+#hoja .p-control { background:#f3f6fb; } #hoja .p-final { background:#f0f7f2; }
+#hoja .p-titulo { display:flex; justify-content:space-between; align-items:baseline; gap:10px; font-size:18px; line-height:1.25; }
+#hoja .p-marca { font-size:12px; font-weight:650; border:1px solid currentColor; border-radius:6px; padding:0 5px; color:var(--gris); white-space:nowrap; }
+#hoja .p-datos { display:flex; flex-wrap:wrap; gap:2px 16px; margin-top:3px; font-size:16px; color:var(--tinta); }
+#hoja .p-hora { font-weight:750; font-size:20px; white-space:nowrap; }
+#hoja .p-salto { border-top:1px solid var(--linea); padding:3px 12px; text-align:center; color:var(--gris); font-size:14px; }
 #hoja .p-cierre { font-size:15px; color:var(--gris); margin-top:2px; }
 #hoja .p-cierre.mal { color:var(--mal); font-weight:650; }
+/* 4.27: antes de la salida, velocidad, compartir, mapa del tiempo y recorrido animado */
+#ver-tiempo, #ver-animado { margin:4px 4px 4px 0; }
+#hoja .botones-empezar { display:flex; flex-wrap:wrap; gap:8px; }
+#hoja-texto > p:first-child { padding-right:46px; }
+#lbl-media { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; margin:10px 0; }
+#s-media { font-size:1rem; width:5em; padding:4px; }
+.wa-texto { white-space:pre-wrap; overflow-wrap:anywhere; background:#f3f4f6; border-radius:10px; padding:10px 12px; font-size:15px; }
+#wa-abrir { display:inline-block; text-decoration:none; }
+.tiempo-mapa { display:block; width:100%; height:auto; background:#f7f8f5; border:1px solid var(--linea); border-radius:10px; margin:6px 0; }
+#animado-dlg { width:100vw; height:100dvh; max-width:none; max-height:none; border:0; border-radius:0; padding:0; background:#111; overflow:hidden; }
+#animado { display:block; width:100%; height:calc(100dvh - 64px); }
+#animado-pie { height:64px; margin:0; display:flex; justify-content:center; align-items:center; gap:12px; }
 /* las demás rutas guardadas en el mapa (4.15) */
 #pantalla-ruta.todas #perfil-caja, #pantalla-ruta.todas #donde, #pantalla-ruta.todas #plan, #pantalla-ruta.todas #hoja { display:none; }
 .rotulo-tiempo.otra { border:2px solid #5b3fd1; }

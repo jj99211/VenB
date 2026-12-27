@@ -2,6 +2,16 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.27
+
+- **Página interactiva, «Llevar en el móvil» mejor explicado:** en el ordenador, al pasar el ratón por el botón, un rótulo cuenta para qué sirve VenB móvil: saber dónde estás, los siguientes controles y cómo vas de tiempo, también sin cobertura. Aclara que no registra el track. Para verlo en una ruta ya publicada, genérala y súbela de nuevo.
+- **VenB móvil, antes de la hora de salida:** el plan ya no da adelantos ni retrasos. Dice a qué hora empieza la ruta y cuánto falta, y pregunta si quieres empezar ya, también si estás a mitad de la ruta. En los brevets, los cierres siguen contando desde la hora oficial.
+- **VenB móvil, «Próximos puntos en la ruta»:** una tarjeta con los tres puntos siguientes, el próximo control y, siempre, el final.
+- **VenB móvil, velocidad media:** se cambia junto a la hora de salida y recalcula las horas de paso; un botón devuelve la original.
+- **VenB móvil, tiempo previsto:** un mapa sencillo del recorrido con el cielo, la hora y la temperatura en cada sitio, sin desplegar la previsión. El **PDF del tiempo** y la infografía sencilla se abren en el lector de PDF, no en el diálogo de impresión.
+- **VenB móvil, recorrido animado:** el track se dibuja solo sobre el mapa, con el perfil y los puntos con su nombre, en cualquier ruta guardada.
+- **VenB móvil, compartir por WhatsApp:** un mensaje con un enlace que abre la ruta, con tu hora de salida y tu velocidad, y las instrucciones para enviarla como archivo.
+
 ## 4.26
 
 - **Fichas de club con fondo claro:** si el color de fondo es blanco u otro muy claro, el logotipo va en color y los textos (hora, texto del QR, descripción, texto grande del pie y créditos), en oscuro. Antes iban siempre en blanco y no se veían. Un logotipo blanco va en oscuro sobre esos fondos. La vista previa de **Ajustes > Perfiles de club u organizador** lo muestra igual. Las fichas con fondo oscuro no cambian.

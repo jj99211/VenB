@@ -128,6 +128,11 @@ PLANTILLA = r"""<!doctype html>
   #vista-barra button.volver { background:var(--acento); color:#fff; }
   #vista-barra button[hidden] { display:none; }
   body.con-vista { overflow:hidden; }
+  /* rótulo flotante de «Llevar en el móvil»: solo con ratón (en pantallas táctiles, la explicación va en la ventana del botón) */
+  .con-rotulo { position:relative; display:inline-flex; }
+  .rotulo-movil { display:none; position:absolute; left:0; top:calc(100% + 8px); z-index:2000; width:min(440px, 80vw); padding:10px 14px; border-radius:8px;
+                  background:#222; color:#fff; font-size:15px; line-height:1.45; box-shadow:0 4px 14px rgba(0,0,0,.3); pointer-events:none; }
+  @media (hover:hover) and (pointer:fine) { .con-rotulo:hover #llevar:not([hidden]) + .rotulo-movil, #llevar:focus-visible + .rotulo-movil { display:block; } }
   dialog#movil { max-width:420px; border:1px solid #ccc; border-radius:12px; padding:18px 20px; text-align:center; }
   dialog#movil svg { width:240px; height:240px; }
   dialog#movil p { margin:8px 0; }
@@ -188,7 +193,7 @@ PLANTILLA = r"""<!doctype html>
   <p class="impreso" id="impreso"></p>
   <!-- primera fila: volver a la página de origen y llevar en el móvil (solo si hay alguno); segunda: lo demás -->
   <div class="acciones" id="acciones-sup" hidden>
-    <button type="button" class="boton secundario" id="llevar" hidden title="Abre la ruta en VenB móvil, la aplicación para el móvil: consulta dónde estás aunque no tengas cobertura"><span aria-hidden="true">📍</span> Llevar en el móvil</button>
+    <span class="con-rotulo"><button type="button" class="boton secundario" id="llevar" hidden aria-describedby="rotulo-movil"><span aria-hidden="true">📍</span> Llevar en el móvil</button><span class="rotulo-movil" id="rotulo-movil" role="tooltip">Si descargas la ruta en el móvil, podrás hacer consultas en cualquier punto del track, incluso sin cobertura, para saber dónde estás, cuáles son los siguientes controles y cómo vas de tiempo según la planificación que te proponemos. (No es una aplicación para registrar el track, solo para situarte con datos. ¡Pruébala!)</span></span>
   </div>
   <div class="acciones" id="acciones">
     <button type="button" class="boton principal" id="descargar-gpx" title="Track con los controles, la salida, la llegada y los demás puntos como waypoints (tipos de Garmin Connect)"><span aria-hidden="true">⬇</span> Descargar GPX con waypoints</button>

@@ -170,12 +170,16 @@
         <select id="s-h" aria-label="Hora"></select>:<select id="s-m" aria-label="Minutos"></select></span>
         <span class="botones-salida"><button type="button" class="boton discreto" id="s-ahora">Ahora</button> <button type="button" class="boton discreto" id="s-quitar">Quitar</button></span>
         <input type="hidden" id="salida"></div>
+      <div id="lbl-media"><label for="s-media">Velocidad media <small>(en movimiento)</small></label>
+        <span><input type="number" id="s-media" min="5" max="45" step="0.1" inputmode="decimal"> km/h</span>
+        <button type="button" class="boton discreto" id="s-media-orig" hidden></button></div>
       <p class="suave">Tu posición se calcula en el móvil y no se envía a ningún sitio.</p>
-      <p><button type="button" class="boton" id="ver-tiempo">🌦 Tiempo previsto a tu paso</button></p>
+      <p><button type="button" class="boton" id="ver-tiempo">🌦 Tiempo previsto a tu paso</button>
+        <button type="button" class="boton" id="ver-animado">🎬 Recorrido animado</button></p>
       <p class="botones-ruta"><button type="button" class="boton discreto" id="editar-ruta" hidden>✎ Editar la ruta</button>
         <button type="button" class="boton discreto" id="bajar-gpx">⬇ GPX con waypoints</button>
         <button type="button" class="boton discreto" id="compartir-ruta">↗ Compartir la ruta</button>
-        <button type="button" class="boton discreto" id="infografia-pdf">🖨 Infografía (PDF)</button>
+        <button type="button" class="boton discreto" id="infografia-pdf">📄 Infografía (PDF)</button>
         <button type="button" class="boton discreto" id="ficha-pdf" hidden>📄 Ficha de club (PDF)</button>
         <button type="button" class="boton discreto" id="enviar-garmin">⌚ Enviar a Garmin Connect</button></p>
       <div id="nombres-garmin" class="nombres-garmin" hidden>
@@ -192,7 +196,32 @@
 <dialog id="tiempo-dlg" class="tiempo">
   <h2>🌦 Tiempo previsto a tu paso</h2>
   <div id="tiempo-res" aria-live="polite"></div>
-  <p class="botones"><button type="button" class="boton discreto" id="tiempo-pdf" hidden>🖨 PDF del tiempo</button> <button type="button" class="boton discreto" onclick="this.closest('dialog').close()">Cerrar</button></p>
+  <p class="botones"><button type="button" class="boton discreto" id="tiempo-pdf" hidden>📄 PDF del tiempo</button> <button type="button" class="boton discreto" onclick="this.closest('dialog').close()">Cerrar</button></p>
+</dialog>
+
+<!-- Compartir la ruta (4.27) -->
+<dialog id="compartir-dlg">
+  <h2>↗ Compartir la ruta</h2>
+  <h3>Como archivo</h3>
+  <p>Envía la ruta completa, para usarla sin descargarla de ninguna web:</p>
+  <ol><li>Pulsa <b>Compartir archivo</b> y elige la aplicación (correo, Drive, mensajería…). Si el móvil no la ofrece, el archivo queda en <b>Descargas</b>: envíalo desde allí o, en WhatsApp, con <b>📎 › Documento</b>.</li>
+    <li>Quien lo reciba guarda el archivo, que termina en <b>.venb.json</b>.</li>
+    <li>En su VenB móvil, pulsa <b>＋ Añadir una ruta</b> y elige ese archivo.</li></ol>
+  <p><button type="button" class="boton" id="compartir-archivo">Compartir archivo</button></p>
+  <h3>Por WhatsApp</h3>
+  <div id="wa-caja">
+    <p>Se envía este mensaje, con un enlace que abre la ruta en VenB móvil. Elige después el contacto o el grupo:</p>
+    <p id="wa-texto" class="wa-texto"></p>
+    <p><a class="boton principal" id="wa-abrir" target="_blank" rel="noopener">Abrir WhatsApp</a></p>
+  </div>
+  <p id="wa-no" hidden>Esta ruta no está publicada en una web con enlace directo, así que no hay enlace que mandar por WhatsApp. Usa <b>Compartir archivo</b>.</p>
+  <p class="botones"><button type="button" class="boton discreto" onclick="this.closest('dialog').close()">Cerrar</button></p>
+</dialog>
+
+<!-- Recorrido animado (4.27) -->
+<dialog id="animado-dlg">
+  <canvas id="animado"></canvas>
+  <p id="animado-pie"><button type="button" class="boton discreto" id="animado-repetir">⟲ Repetir</button> <button type="button" class="boton discreto" id="animado-cerrar" onclick="this.closest('dialog').close()">✕ Cerrar</button></p>
 </dialog>
 
 <!-- Añadir una ruta -->
@@ -251,9 +280,10 @@
   <h2>Cómo se usa</h2>
   <ol class="pasos">
     <li><b>Guarda la ruta con conexión</b> (mejor con wifi): se guardan sus datos y el mapa a lo largo del track.</li>
-    <li>En ruta, pulsa <b>📍 Dónde estoy</b>: verás en qué km vas, cuánto falta y, en <b>⏱ Plan</b>, si vas adelantado o retrasado, el próximo punto y los cierres.</li>
+    <li>En ruta, pulsa <b>📍 Dónde estoy</b>: verás en qué km vas, cuánto falta y, en <b>⏱ Plan</b>, si vas adelantado o retrasado, los próximos puntos y los cierres. Antes de la hora de salida, el plan te la recuerda y te pregunta si quieres empezar ya.</li>
     <li><b>Sin cobertura también funciona.</b> Si la cobertura es mala y la aplicación tarda, pon el <b>modo avión</b>: la ubicación (GPS) sigue funcionando.</li>
     <li><b>🌦 Tiempo previsto a tu paso</b> (en ⏱ Plan): con cobertura, la previsión en cada punto a la hora a la que pasarás; sin cobertura, la última consultada.</li>
+    <li><b>↗ Compartir la ruta</b> (en ⏱ Plan): por WhatsApp, con un enlace, o como archivo.</li>
   </ol>
   <p><b>¿Grabar la salida?</b> Esta aplicación no graba el track. Grábalo con tu GPS o con una aplicación como <b>OsmAnd</b> u <b>OpenTracks</b>, que siguen grabando con la pantalla apagada (dales permiso de ubicación «todo el tiempo» y quítales el ahorro de batería), y usa VenB móvil solo para ubicarte y ver el plan.</p>
   <p><b>Si no te deja usar la ubicación:</b> abre <span class="dir" id="dir-app"></span> en Chrome (o Safari en el iPhone), pulsa el candado junto a la dirección y permite la ubicación. Después vuelve a abrir la aplicación.</p>
@@ -271,8 +301,9 @@
 <script src="tiempo.js"></script>
 <script src="planifica.js"></script>
 <script src="imprimir.js"></script>
+<script src="animado.js"></script>
 <script src="app.js"></script>
-<!-- documentos para imprimir o guardar en PDF (4.10): solo se ve al imprimir -->
-<div id="imprimir"></div>
+<!-- documentos en PDF (4.10): se componen aquí, fuera de la pantalla -->
+<div id="imprimir" aria-hidden="true"></div>
 </body>
 </html>

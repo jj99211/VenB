@@ -116,6 +116,47 @@ const VenBTiempo = (() => {
       + ` · rachas hasta ${coma(Math.max(...c.map(p => p.rachas || 0)))} km/h`;
   }
 
+  // mapa escueto (4.27): el track, sin fondo (vale sin cobertura), y en varios sitios el cielo, la hora de paso y la
+  // temperatura. trazo: [[lat, lon, km]…]. Los rótulos buscan sitio alrededor de su punto; el que no cabe no se pone
+  function mapa(prev, trazo) {
+    const c = prev.puntos.filter(p => !p.sin);
+    if (!c.length || !trazo || trazo.length < 2) return "";
+    const W = 400, M = 52, AN = 64, AL = 38, kx = Math.cos(trazo[0][0] * Math.PI / 180);
+    const xs = trazo.map(t => t[1] * kx), ys = trazo.map(t => -t[0]);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys), dx = Math.max(...xs) - x0, dy = Math.max(...ys) - y0;
+    const e = Math.min((W - 2 * M) / Math.max(dx, 1e-6), 340 / Math.max(dy, 1e-6)), H = Math.round(Math.max(190, dy * e + 2 * M));
+    const P = (lat, lon) => [(W - dx * e) / 2 + (lon * kx - x0) * e, (H - dy * e) / 2 + (-lat - y0) * e];
+    const linea = trazo.map(t => P(t[0], t[1])), ocupado = [], out = [], total = trazo[trazo.length - 1][2];
+    const poly = linea.map(q => q.map(v => v.toFixed(1)).join(",")).join(" ");
+    const choca = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    const n = Math.min(10, c.length), orden = [...new Set([...Array(n).keys()].map(i => Math.round(i * (c.length - 1) / Math.max(n - 1, 1))))];
+    orden.sort((a, b) => (b === 0 || b === c.length - 1) - (a === 0 || a === c.length - 1) || a - b);      // salida y final, primero
+    const puntos = orden.map(i => ({ p: c[i], q: P(c[i].lat, c[i].lon) }));
+    puntos.forEach(({ q }) => ocupado.push([q[0] - 5, q[1] - 5, q[0] + 5, q[1] + 5]));
+    for (const { p, q } of puntos) {
+      let mejor = null;
+      for (const r of [16, 32, 50]) for (let k = 0; k < 12; k++) {
+        const a = k * Math.PI / 6, cx = q[0] + Math.cos(a) * (AN / 2 + r), cy = q[1] + Math.sin(a) * (AL / 2 + r);
+        const b = [cx - AN / 2, cy - AL / 2, cx + AN / 2, cy + AL / 2];
+        if (b[0] < 2 || b[1] < 2 || b[2] > W - 2 || b[3] > H - 2 || ocupado.some(o => choca(b, o))) continue;
+        const pisa = linea.reduce((s, l) => s + (l[0] > b[0] && l[0] < b[2] && l[1] > b[1] && l[1] < b[3] ? 1 : 0), 0) / linea.length * 100 + r / 8;
+        if (!mejor || pisa < mejor.pisa) mejor = { b, pisa, cx, cy };
+      }
+      if (!mejor) continue;
+      const { b, cx, cy } = mejor, [ico, txt] = cielo(p.cod, p.dia), extremo = p === c[0] && p.km < 1 ? "Salida" : p === c[c.length - 1] && p.km > total - 1 ? "Final" : "";
+      ocupado.push(b);
+      out.push(`<line x1="${q[0].toFixed(1)}" y1="${q[1].toFixed(1)}" x2="${cx.toFixed(1)}" y2="${cy.toFixed(1)}" stroke="#555" stroke-width="1"/>`
+        + `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="4.5" fill="${extremo === "Salida" ? "#16855f" : extremo ? "#222" : "#fff"}" stroke="#222" stroke-width="1.5"/>`
+        + `<g><title>km ${coma(p.km)}: ${txt}</title><rect x="${b[0].toFixed(1)}" y="${b[1].toFixed(1)}" width="${AN}" height="${AL}" rx="7" fill="#fff" stroke="#999"/>`
+        + `<text x="${(b[0] + 4).toFixed(1)}" y="${(cy + 8).toFixed(1)}" font-size="21">${ico}</text>`
+        + `<text x="${(b[2] - 5).toFixed(1)}" y="${(cy - 3).toFixed(1)}" font-size="11.5" text-anchor="end" fill="#222">${hhmm(new Date(p.t))}</text>`
+        + `<text x="${(b[2] - 5).toFixed(1)}" y="${(cy + 12).toFixed(1)}" font-size="14" font-weight="700" text-anchor="end" fill="#222">${coma(p.T)}°</text></g>`);
+    }
+    return `<svg class="tiempo-mapa" viewBox="0 0 ${W} ${H}" role="img" aria-label="Mapa de la ruta con el tiempo previsto a la hora de paso" font-family="system-ui, sans-serif">`
+      + `<polyline points="${poly}" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round"/><polyline points="${poly}" fill="none" stroke="#d81b60" stroke-width="3.5" stroke-linejoin="round"/>`
+      + out.reverse().join("") + `<text x="${W - 6}" y="14" font-size="11" text-anchor="end" fill="#666">N ↑</text></svg>`;
+  }
+
   // HTML de la previsión: avisos, resumen y tabla (km, hora, cielo, temperatura, viento, lluvia)
   function html(prev, opciones = {}) {
     const pts = prev.puntos, consulta = new Date(prev.hora), avisos = [];
@@ -135,6 +176,7 @@ const VenBTiempo = (() => {
         + `<td class="num">${p.pp >= 5 ? coma(p.pp) + " %" + (p.mm >= 0.1 ? ` · ${coma(p.mm, 1)} mm` : "") : "—"}</td></tr>`;
     }).join("");
     return (avisos.length ? `<p class="tiempo-aviso">${avisos.join(" ")}</p>` : "")
+      + (opciones.trazo ? mapa(prev, opciones.trazo) : "")
       + `<p class="tiempo-resumen">${resumen(pts)}</p>`
       + `<details class="tiempo-detalle"${opciones.abierta ? " open" : ""}><summary>Ver la previsión punto a punto (${pts.length} puntos)</summary><div class="tiempo-tabla"><table><thead><tr><th class="num">km</th><th class="num">Hora</th><th>Cielo</th><th class="num">Temp. (sensación)</th><th>Viento respecto a la marcha</th><th class="num">Lluvia</th></tr></thead><tbody>${filas}</tbody></table></div></details>`
       + `<p class="tiempo-pie">${ATRIBUCION}, consultada el ${fecha(consulta)} a las ${hhmm(consulta)}, a la hora de paso prevista en cada punto. La flecha indica hacia dónde sopla, con el norte arriba (como en el mapa); su color, si sopla de cara, de costado o a favor.</p>`;
@@ -282,6 +324,6 @@ const VenBTiempo = (() => {
       + ` target="_blank" rel="noopener">👁 Ver en Street View</a>`;
   }
 
-  return { puntos, impedimento, consultar, html, resumen, relativo, enKm, corto, rotulo, streetView, cielo, sol, esNoche, noches,
+  return { puntos, impedimento, consultar, html, mapa, resumen, relativo, enKm, corto, rotulo, streetView, cielo, sol, esNoche, noches,
     flechasSentido, flechaSvg, flechasViento, panelFirme, pintarFirme, colorViento, LEYENDA_VIENTO, ATRIBUCION };
 })();

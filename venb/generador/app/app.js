@@ -404,7 +404,7 @@ async function guardar(fuente, D) {
   // anteriores, sin «horario», no la llevan)
   const conSalida = !!D.salida && (D.horario ? D.horario.salida !== false : !D.ficha);
   m.rutas[id] = { nombre: D.nombre, km: D.total_km, desnivel: D.total_asc, promotor: D.promotor || null, guardada: Date.now(),
-                  bytes, teselas: urls.length - fallos, faltan: fallos, zmax, salida: conSalida ? D.salida : null, datos: clave,
+                  bytes, teselas: urls.length - fallos, faltan: fallos, zmax, salida: fuente.salida || (conSalida ? D.salida : null), media: fuente.media || undefined, datos: clave,
                   web: fuente.web || (m.rutas[id] && m.rutas[id].web) || null };
   guardarMeta(m);
   return fallos;
@@ -443,7 +443,8 @@ function avisoDenegado() {
 }
 
 // ---------- cálculo de tiempos (el mismo que la página interactiva de VenB)
-function calcular(D, salida) {
+// oficial: hora desde la que cuentan los cierres, si no es la salida; ritmo: velocidad elegida / velocidad del plan (4.27)
+function calcular(D, salida, oficial, ritmo) {
   const V = D.velocidades, total = D.total_km, n = D.puntos.length;
   const velBase = p => { const t = V.tramos; for (let i = 0; i < t.length; i++) if (p < t[i][0] || (i === t.length - 1 && p <= t[i][0])) return t[i][1]; return V.resto; };
   const fatiga = f => 1 - Math.min(Math.floor(f / (V.fatiga_cada || 1) + 1e-6) * V.fatiga_pct, V.fatiga_max_pct) / 100;
@@ -452,13 +453,13 @@ function calcular(D, salida) {
     const r = Object.assign({}, p);
     if (!ant) { r.llegada = r.salida = salida; r.parada = 0; }
     else {
-      const v = velBase(p.pendiente) * fatiga(p.km / total) * (V.factor || 1);
+      const v = velBase(p.pendiente) * fatiga(p.km / total) * (V.factor || 1) * (ritmo || 1);
       r.llegada = new Date(ant.salida.getTime() + p.km_tramo / v * 3600e3);
       const par = p.parada === null ? ((p.control && i < n - 1) ? D.parada_defecto : 0) : p.parada;
       r.parada = par; r.salida = new Date(r.llegada.getTime() + par * 60e3);
     }
-    r.cierre = p.cierre_hoja ? new Date(p.cierre_hoja) : p.cierre_h != null ? new Date(salida.getTime() + p.cierre_h * 3600e3)
-      : new Date(salida.getTime() + p.km / total * D.limite_h * 3600e3);
+    r.cierre = p.cierre_hoja ? new Date(p.cierre_hoja) : p.cierre_h != null ? new Date((oficial || salida).getTime() + p.cierre_h * 3600e3)
+      : new Date((oficial || salida).getTime() + p.km / total * D.limite_h * 3600e3);
     ant = r; return r;
   });
 }
@@ -524,6 +525,7 @@ async function abrirRuta(id, apilar = true) {
   $("pantalla-lista").hidden = true; $("pie").hidden = true; $("pantalla-ruta").hidden = false; $("hoja").hidden = true;
   if (apilar) history[apilar === "cambiar" ? "replaceState" : "pushState"]({ ruta: id }, "", "?ruta=" + encodeURIComponent(id));
   ponerSalida(rm && rm.salida ? aLocal(new Date(rm.salida)) : "");
+  ponerMedia();
   $("seg-nombre").textContent = D.nombre;
   const logo = D.promotor && D.promotor.logo;
   $("seg-logo").hidden = !logo; if (logo) $("seg-logo").src = logo;
@@ -677,6 +679,7 @@ window.addEventListener("offline", () => { if (capaOrto && mapa && mapa.hasLayer
 window.addEventListener("online", () => { if ((D || todas) && localStorage.getItem(FONDO) === "orto") ponerFondo(true, true); });
 
 function cerrarRuta() {
+  clearTimeout(relojSalida);
   pararSeguir(); quiereSeguir = false; $("seguirme").checked = false;
   modoTodas(false); if (mapa) mapa.closePopup();
   $("pantalla-ruta").hidden = true; $("pantalla-lista").hidden = false; $("pie").hidden = false;
@@ -718,10 +721,30 @@ $("s-ahora").onclick = () => { const d = new Date(); d.setMinutes(Math.round(d.g
 $("s-quitar").onclick = () => { ponerSalida(""); $("salida").onchange(); };
 $("salida").onchange = () => {
   const m = meta(); if (!m.rutas[rutaId]) return;
-  m.rutas[rutaId].salida = $("salida").value ? new Date($("salida").value).toISOString() : null; guardarMeta(m);
-  if (ultimo) ubicar(ultimo.pos, true); else pintarPlan();
-  dibujarPerfil(); pintarInfoRuta();
+  m.rutas[rutaId].salida = $("salida").value ? new Date($("salida").value).toISOString() : null;
+  delete m.rutas[rutaId].salidaOficial; delete m.rutas[rutaId].empezada; guardarMeta(m);
+  refrescarPlan();
 };
+// velocidad media en movimiento (4.27): escala el plan entero (cuestas y fatiga incluidas); las paradas y los cierres no cambian
+function ponerMedia() {
+  const r = meta().rutas[rutaId] || {}, orig = Math.round(mediaOriginal(D) * 10) / 10;
+  $("s-media").value = r.media || orig;
+  $("s-media-orig").hidden = !r.media; $("s-media-orig").textContent = `Volver a ${String(orig).replace(".", ",")} km/h`;
+}
+function cambiarMedia(v) {
+  const m = meta(), r = m.rutas[rutaId]; if (!D || !r) return;
+  const orig = Math.round(mediaOriginal(D) * 10) / 10;
+  if (v && v !== orig) r.media = v; else delete r.media;
+  // empezada antes de hora: se sigue yendo en hora en el sitio donde se empezó
+  if (r.empezada) { guardarMeta(m); const s = new Date(r.salida); r.salida = new Date(r.empezada.t - (horaEnKm(planRuta(s), r.empezada.km) - s)).toISOString(); }
+  guardarMeta(m); ponerMedia(); if (r.salida) ponerSalida(aLocal(new Date(r.salida))); refrescarPlan();
+}
+$("s-media").onchange = () => {
+  const v = Math.round(parseFloat(String($("s-media").value).replace(",", ".")) * 10) / 10;
+  if (!(v >= 5 && v <= 45)) { ponerMedia(); return; }
+  cambiarMedia(v);
+};
+$("s-media-orig").onclick = () => cambiarMedia(null);
 // en la hoja del plan: el firme y los tramos de noche (4.10)
 // iconos del firme: track rojo con discontinua blanca (asfalto), con bordes marrones (tierra), solo (sin dato)
 const ICO_FIRME = (() => {
@@ -754,7 +777,7 @@ function pintarInfoRuta() {
 window.addEventListener("resize", () => { if (D) dibujarPerfil(); });
 
 // hoja del plan: solo con el botón; se cierra con ✕, el botón o «atrás»
-function abrirHoja() { pintarPlan(); $("hoja").hidden = false; history.pushState({ ruta: rutaId, hoja: true }, "", location.href); }
+function abrirHoja() { llegaLaHora(); $("hoja").hidden = false; history.pushState({ ruta: rutaId, hoja: true }, "", location.href); }
 function cerrarHoja() { if (history.state && history.state.hoja) history.back(); else $("hoja").hidden = true; }
 $("plan").onclick = () => $("hoja").hidden ? abrirHoja() : cerrarHoja();
 $("cerrar-hoja").onclick = cerrarHoja;
@@ -909,18 +932,30 @@ function enTrack(lat, lon) {
   }
   return { min, candidatos: grupos.map(g => g.mejor) };
 }
+// velocidad media en movimiento (km/h) del plan que trae la ruta, y el plan de la ruta abierta con la que se haya elegido (4.27)
+function mediaOriginal(R) {
+  const s0 = new Date(2000, 0, 1), r = calcular(R, s0), mov = r.reduce((a, p, i) => a + (i ? p.llegada - r[i - 1].salida : 0), 0);
+  return mov > 0 ? R.total_km / (mov / 3600e3) : 20;
+}
+function planRuta(salida) {
+  const r = meta().rutas[rutaId] || {};
+  return calcular(D, salida, r.salidaOficial ? new Date(r.salidaOficial) : null, r.media ? r.media / mediaOriginal(D) : 1);
+}
+// todavía no es la hora de salida: ni adelanto ni retraso, ni tiempos relativos (4.27)
+function antesDeSalir() { const { salida } = horario(); return !!salida && Date.now() < salida.getTime(); }
 const horario = () => ({ salida: (meta().rutas[rutaId] || {}).salida ? new Date(meta().rutas[rutaId].salida) : null,
   conLimite: !D.ficha && (!D.horario || D.horario.limite !== false) && !(D.horario && D.horario.objetivo) && !D.puerto });
 
 function ubicar(pos, recalcular) {
   if (!D) return;
   const lat = pos.coords.latitude, lon = pos.coords.longitude, ahora = recalcular && ultimo ? ultimo.ahora : new Date();
-  const { salida } = horario();
+  const { salida } = horario(), antes = antesDeSalir();
+  if (ultimo && ultimo.antes && !antes) ultimoKm = null;      // lo andado antes de la salida no cuenta como recorrido
   const { min, candidatos } = enTrack(lat, lon);
-  const res = calcular(D, salida || ahora);
-  const { c, dudosa } = elegirPasada(candidatos, salida, res, ahora), kmAntes = ultimoKm;
-  ultimoKm = c.km; ultimo = { pos, ahora, min, km: c.km, res, pasos: candidatos.map(x => x.km) };
-  const m = meta(); if (m.rutas[rutaId]) { m.rutas[rutaId].ultimoKm = c.km; m.rutas[rutaId].ultimoT = Date.now(); guardarMeta(m); }
+  const res = planRuta(salida || ahora);
+  const { c, dudosa } = elegirPasada(candidatos, salida, res, ahora, antes), kmAntes = ultimoKm;
+  ultimoKm = c.km; ultimo = { pos, ahora, min, km: c.km, res, antes, pasos: candidatos.map(x => x.km) };
+  const m = meta(); if (m.rutas[rutaId] && !antes) { m.rutas[rutaId].ultimoKm = c.km; m.rutas[rutaId].ultimoT = Date.now(); guardarMeta(m); }
   if (yo) capasRuta.removeLayer(yo);
   yo = L.marker([lat, lon], { icon: L.divIcon({ className: "yo" + (marcaKm != null ? " parpadea" : ""), iconSize: [22, 22] }), zIndexOffset: 2000 }).addTo(capasRuta);
   if (!libre) mapa.setView([lat, lon], Math.max(mapa.getZoom(), 14));
@@ -935,13 +970,14 @@ function ubicar(pos, recalcular) {
 // 4) si no, se pregunta (y la elección se recuerda). En la hoja del plan, siempre se puede cambiar.
 // No sirve el sentido de la marcha: se consulta parado y sin «Seguirme».
 const ELECCION_MS = 3 * 3600e3, SEPARA_MIN = 30;
-function elegirPasada(cands, salida, res, ahora) {
+function elegirPasada(cands, salida, res, ahora, antes) {
   if (cands.length < 2) return { c: cands[0], dudosa: false };
   const rm = meta().rutas[rutaId] || {}, el = rm.pasada;
   if (el && Date.now() - el.t < ELECCION_MS) {
     const sigue = cands.filter(x => x.km >= el.km - 0.5 && x.km <= el.km + 8);
     if (sigue.length) return { c: sigue[0], dudosa: false };
   }
+  if (antes) return { c: cands[0], dudosa: false };      // sin empezar: la primera; en la hoja del plan se puede cambiar
   if (ultimoKm != null && cands.some(x => x.km < ultimoKm - 0.5)) {
     const adelante = cands.filter(x => x.km >= ultimoKm - 0.5);
     return { c: adelante.length ? adelante[0] : cands[cands.length - 1], dudosa: false };
@@ -975,8 +1011,7 @@ function preguntarPasada() {
   if (!$("pasada-dlg").open) $("pasada-dlg").showModal();
 }
 
-// botón y hoja del plan (4.15): adelanto o retraso, los tres próximos controles (título, km, distancia, tiempo y hora
-// prevista) y el final. Al llegar al final, la ruta se da por terminada: se ven la hora de llegada y el tiempo real desde
+// botón y hoja del plan (4.15): adelanto o retraso y los próximos puntos (título, km, distancia, tiempo y hora prevista). Al llegar al final, la ruta se da por terminada: se ven la hora de llegada y el tiempo real desde
 // la salida, sin estimaciones. Se guarda (rutas[id].terminada) hasta que se pone una salida posterior o «No he terminado».
 const N_PROXIMOS = 3, FIN_KM = 0.25;        // km del final a partir de los que la ruta cuenta como terminada
 function terminada() {
@@ -1004,18 +1039,103 @@ function tiempoEn(km) {        // icono del cielo y temperatura de la última pr
   const [ico, txt] = VenBTiempo.cielo(p.cod, p.dia);
   return `<span title="${txt}">${ico}</span> ${String(Math.round(p.T))}°`;
 }
+// tarjeta «Próximos puntos en la ruta» (4.27): los tres siguientes de cualquier tipo, el próximo control si no está entre
+// ellos y, siempre, el final; en medio, cuántos se omiten. llegaA(p): hora de llegada (o null); enMin(p): minutos que
+// faltan, para las rutas sin hora de salida
+function tarjetaProximos(res, km, { salida, conLimite, llegaA, enMin }) {
+  const ultimoP = res[res.length - 1], resto = res.filter((p, i) => i > 0 && (p.km > km + 0.05 || p === ultimoP));
+  const ctrl = resto.find(p => p.control), ver = new Set(resto.slice(0, N_PROXIMOS).concat(ctrl || [], ultimoP));
+  let h = `<section class="proximos"><h3>Próximos puntos en la ruta</h3>`, saltados = 0;
+  for (const p of resto) {
+    if (!ver.has(p)) { saltados++; continue; }
+    if (saltados) { h += `<div class="p-salto">⋯ ${saltados} punto${saltados > 1 ? "s" : ""} más ⋯</div>`; saltados = 0; }
+    const esFinal = p === ultimoP, llega = salida ? llegaA(p) : null, tiempo = tiempoEn(p.km);
+    const titulo = esc((p.control ? p.control + " " : "") + p.nombre) || (esFinal ? "Final" : "Punto");
+    const ico = esFinal ? "🏁 " : p.tipo && ICONOS[p.tipo] ? ICONOS[p.tipo] + " " : "";
+    const cierre = conLimite && salida && p.control && llega ? (p.cierre - llega) / 60e3 : null;
+    h += `<div class="proximo${p.control ? " p-control" : ""}${esFinal ? " p-final" : ""}"><div class="p-titulo"><span>${ico}<b>${titulo}</b>`
+      + (esFinal && !/^(final|llegada|meta)$/i.test(p.nombre.trim()) ? ` <span class="p-marca">Final</span>` : p.control ? ` <span class="p-marca">Control</span>` : "") + `</span>`
+      + `<span class="p-hora">${llega ? diaHora(llega) : "en " + durHM(enMin(p))}</span></div>`
+      + `<div class="p-datos"><span>a <b>${kmTxt(Math.max(0, p.km - km))}</b> km</span><span>km ${kmTxt(p.km)}</span>${tiempo ? `<span>${tiempo}</span>` : ""}</div>`
+      + (cierre != null && cierre < 60 ? `<div class="p-cierre ${cierre < -TOLERANCIA ? "mal" : ""}">Cierre ${hhmm(p.cierre)}: margen ${dur(cierre, true)} h</div>` : "")
+      + `</div>`;
+  }
+  return h + `</section>`;
+}
+function htmlPasadas(km) {        // la ruta pasa varias veces por aquí: botones para elegir otra pasada
+  if (!ultimo || ultimo.min > 500 || !ultimo.pasos || ultimo.pasos.length < 2) return "";
+  return `<p class="suave">La ruta pasa ${ultimo.pasos.length === 2 ? "dos" : ultimo.pasos.length} veces por aquí: se toma el <b>km ${kmTxt(km)}</b>. ¿No es esa? Toca la tuya:</p><p class="pasadas">`
+    + ultimo.pasos.filter(x => Math.abs(x - km) > 0.05).map(x => `<button type="button" class="boton discreto" data-pasada="${x}">${textoPasada(x)}</button>`).join(" ") + "</p>";
+}
+function ponerHojaTexto(h) {
+  $("hoja-texto").innerHTML = h;
+  $("hoja-texto").querySelectorAll("[data-pasada]").forEach(x => { x.onclick = () => cambiarPasada(+x.dataset.pasada); });
+  const v = $("volver-oficial"); if (v) v.onclick = volverAlHorario;
+}
+// ---------- antes de la hora de salida (4.27): la hoja avisa de la hora y pregunta si se quiere empezar ya
+let relojSalida = null;
+function pintarAntes(b, salida, conLimite) {
+  const falta = Math.ceil((salida - Date.now()) / 60e3), hoy = salida.toDateString() === new Date().toDateString();
+  const cerca = ultimo && ultimo.min <= 500, lejos = ultimo && ultimo.min > 500, km = cerca ? ultimo.km : 0;
+  b.className = "neutro"; b.textContent = hoy ? `⏱ Sale ${hhmm(salida)}` : `⏱ Sale ${fechaTxt(salida).slice(0, 5)}`;
+  let h = `<p class="grande">La ruta empieza ${hoy ? "hoy" : "el " + fechaTxt(salida).slice(0, 10)} a las ${hhmm(salida)}</p>`
+    + `<p>${falta === 1 ? "Falta" : "Faltan"} <b>${falta < 60 ? falta + " min" : falta < 2880 ? durHM(falta) : Math.round(falta / 1440) + " días"}</b>.`;
+  if (lejos) h += ` Estás a ${ultimo.min < 1000 ? Math.round(ultimo.min) + " m" : kmTxt(ultimo.min / 1000) + " km"} del track.</p>`;
+  else {
+    h += cerca && km > 0.5 ? ` Estás en el <b>km ${kmTxt(km)}</b> de la ruta.` : "";
+    h += ` ¿Quieres empezar ya?</p>` + (cerca ? htmlPasadas(km) : "")
+      + `<p class="botones-empezar"><button type="button" class="boton principal" id="empezar-ya">▶ Empezar ahora</button> <button type="button" class="boton discreto" id="esperar">Esperar a la hora</button></p>`
+      + `<p class="suave">Si empiezas ahora, el plan cuenta desde este momento${cerca ? "" : " y desde la salida (si ya estás en la ruta, pulsa antes «Dónde estoy»)"}.${conLimite ? " Los cierres de los controles no cambian: cuentan desde la hora de salida oficial." : ""}</p>`;
+  }
+  const res = planRuta(salida);
+  ponerHojaTexto(h + tarjetaProximos(res, km, { salida, conLimite, llegaA: p => p.llegada }));
+  if ($("empezar-ya")) { $("empezar-ya").onclick = empezarYa; $("esperar").onclick = cerrarHoja; }
+  relojSalida = setTimeout(llegaLaHora, Math.min(60e3, Math.max(500, salida - Date.now() + 200)));
+}
+// cada minuto se pone al día la cuenta; al llegar la hora, el plan empieza solo
+function llegaLaHora() {
+  if (!D) return;
+  if (!antesDeSalir() && ultimo && ultimo.antes) {
+    if (Date.now() - ultimo.ahora < 5 * 60e3) { ubicar(ultimo.pos); return; }
+    ultimo = null; ultimoKm = null; pintarSeguimiento();      // posición antigua: hay que volver a pedirla
+  }
+  pintarPlan();
+}
+function empezarYa() {
+  const m = meta(), r = m.rutas[rutaId]; if (!r || !r.salida) return;
+  const ahora = new Date(), s = new Date(r.salida), km = ultimo && ultimo.min <= 500 ? ultimo.km : 0;
+  // la salida del plan se coloca de forma que aquí y ahora se vaya justo en hora
+  const nueva = new Date(ahora.getTime() - (horaEnKm(planRuta(s), km) - s));
+  r.salidaOficial = r.salidaOficial || r.salida; r.salida = nueva.toISOString(); r.empezada = { t: ahora.getTime(), km };
+  if (ultimo && ultimo.pasos.length > 1) r.pasada = { km, t: ahora.getTime() };
+  guardarMeta(m);
+  if (ultimo) ultimo.ahora = ahora;
+  ponerSalida(aLocal(nueva)); refrescarPlan();
+}
+function volverAlHorario() {
+  const m = meta(), r = m.rutas[rutaId]; if (!r || !r.salidaOficial) return;
+  r.salida = r.salidaOficial; delete r.salidaOficial; delete r.empezada; guardarMeta(m);
+  ponerSalida(aLocal(new Date(r.salida))); refrescarPlan();
+}
+// tras cambiar la hora de salida o la velocidad: plan, perfil, noche y previsión del tiempo
+function refrescarPlan() {
+  if (ultimo) ubicar(ultimo.pos, true); else pintarPlan();
+  dibujarPerfil(); pintarInfoRuta(); tiempoAlAbrir(true);
+}
 function pintarPlan() {
   const b = $("plan");
   const { salida, conLimite } = horario();
+  clearTimeout(relojSalida);
   $("lbl-salida").hidden = false;
   const fin = terminada();
   if (fin) {
-    const llegada = new Date(fin.t), total = salida ? (llegada - salida) / 60e3 : null;
+    const emp = (meta().rutas[rutaId] || {}).empezada, inicio = emp ? new Date(emp.t) : salida;
+    const llegada = new Date(fin.t), total = salida ? (llegada - inicio) / 60e3 : null;
     let h = `<p class="grande bien">🏁 Ruta terminada</p><table>`
       + `<tr><td>Llegada al final</td><td>${diaHora(llegada)}</td></tr>`;
     if (total != null) {
-      const plan = calcular(D, salida), previsto = (plan[plan.length - 1].llegada - salida) / 60e3, dif = total - previsto;
-      h += `<tr><td>Salida</td><td>${diaHora(salida, llegada)}</td></tr>`
+      const plan = planRuta(salida), previsto = (plan[plan.length - 1].llegada - inicio) / 60e3, dif = total - previsto;
+      h += `<tr><td>Salida${emp && emp.km > 0.5 ? ` (km ${kmTxt(emp.km)})` : ""}</td><td>${diaHora(inicio, llegada)}</td></tr>`
         + `<tr><td><b>Tiempo total</b></td><td><b>${durHM(total)}</b></td></tr>`
         + `<tr><td>Según el plan</td><td>${durHM(previsto)}</td></tr>`
         + `<tr><td></td><td class="${dif > TOLERANCIA ? "mal" : "bien"}">${Math.abs(dif) < 2 ? "justo como el plan" : durHM(Math.abs(dif)) + (dif < 0 ? " menos" : " más")}</td></tr>`;
@@ -1030,10 +1150,13 @@ function pintarPlan() {
     $("no-terminada").onclick = () => { const m = meta(); if (m.rutas[rutaId]) { delete m.rutas[rutaId].terminada; guardarMeta(m); } pintarPlan(); };
     return;
   }
+  if (antesDeSalir()) { pintarAntes(b, salida, conLimite); return; }
+  const adelantada = (meta().rutas[rutaId] || {}).salidaOficial;
+  const notaSalida = adelantada ? `<p class="suave">Empezaste antes de la hora de salida (${diaHora(new Date(adelantada))}). <button type="button" class="boton discreto" id="volver-oficial">Volver a esa hora</button></p>` : "";
   if (!ultimo) {
     b.className = "neutro"; b.textContent = "⏱ Plan";
-    $("hoja-texto").innerHTML = `<p class="grande">Plan</p><p>Pulsa <b>📍 Dónde estoy</b> para ver en qué punto del plan vas.</p>`
-      + (salida ? `<p class="suave">Salida: ${fechaTxt(salida)}</p>` : `<p class="suave">Pon la <b>hora de salida</b> (abajo) para saber si vas adelantado o retrasado.</p>`);
+    ponerHojaTexto( `<p class="grande">Plan</p><p>Pulsa <b>📍 Dónde estoy</b> para ver en qué punto del plan vas.</p>`
+      + (salida ? `<p class="suave">Salida: ${fechaTxt(salida)}</p>` : `<p class="suave">Pon la <b>hora de salida</b> (abajo) para saber si vas adelantado o retrasado.</p>`) + notaSalida);
     return;
   }
   const { ahora, min, km, res } = ultimo;
@@ -1043,13 +1166,11 @@ function pintarPlan() {
   if (min > 60) h += `<p class="${min > 500 ? "mal" : "suave"}">Estás a ${min < 1000 ? Math.round(min) + " m" : kmTxt(min / 1000) + " km"} del track.</p>`;
   if (salida && Math.abs(ahora - salida) > 2 * 864e5)
     h += `<p class="suave">La hora de salida guardada es del <b>${fechaTxt(salida)}</b>. Si sales otro día, cámbiala abajo.</p>`;
-  if (min <= 500 && ultimo.pasos && ultimo.pasos.length > 1)
-    h += `<p class="suave">La ruta pasa ${ultimo.pasos.length === 2 ? "dos" : ultimo.pasos.length} veces por aquí: se toma el <b>km ${kmTxt(km)}</b>. ¿No es esa? Toca la tuya:</p><p class="pasadas">`
-      + ultimo.pasos.filter(x => Math.abs(x - km) > 0.05).map(x => `<button type="button" class="boton discreto" data-pasada="${x}">${textoPasada(x)}</button>`).join(" ") + "</p>";
+  h += htmlPasadas(km);
   if (min > 500) {        // lejos del track: el adelanto o el retraso no tienen sentido (se medirían en el punto más cercano)
     h += `<p>El adelanto o el retraso sobre el plan se calculan cuando estés en la ruta.</p>`;
     b.className = "neutro"; b.textContent = "⏱ Plan";
-    $("hoja-texto").innerHTML = h;
+    ponerHojaTexto(h + notaSalida);
     return;
   }
   if (salida) {
@@ -1064,29 +1185,8 @@ function pintarPlan() {
     h += `<p class="suave">Pon la <b>hora de salida</b> (abajo) para ver la hora prevista en cada control.</p>`;
     b.className = "neutro"; b.textContent = "⏱ Plan";
   }
-  // los próximos controles (en rutas sin controles, los próximos puntos); el final siempre cuenta como uno
-  const resto = res.filter((p, i) => p.km > km + 0.05 && i > 0);
-  const hayControles = res.some((p, i) => i > 0 && p.control);
-  let prox = resto.filter((p, i) => !hayControles || p.control || p === res[res.length - 1]).slice(0, N_PROXIMOS);
-  h += `<div class="proximos">`;
-  for (const p of prox) {
-    const esFinal = p === res[res.length - 1], llega = salida ? llegaA(p) : null;
-    const titulo = esc((p.control ? p.control + " " : "") + p.nombre) || (esFinal ? "Final" : "Punto");
-    const ico = p.tipo && ICONOS[p.tipo] ? ICONOS[p.tipo] + " " : esFinal ? "🏁 " : "";
-    const cierre = conLimite && salida && p.control && llega ? (p.cierre - llega) / 60e3 : null;
-    h += `<div class="proximo"><div class="p-titulo">${ico}<b>${titulo}</b></div>`
-      + `<div class="p-datos"><span>km ${kmTxt(p.km)}</span><span>a <b>${kmTxt(p.km - km)}</b> km</span>`
-      + (tiempoEn(p.km) ? `<span>${tiempoEn(p.km)}</span>` : "")
-      + `<span class="p-hora">${llega ? "🕑 " + diaHora(llega) : "en " + durHM((p.llegada - previsto) / 60e3)}</span></div>`
-      + (cierre != null && cierre < 60 ? `<div class="p-cierre ${cierre < -TOLERANCIA ? "mal" : ""}">Cierre ${hhmm(p.cierre)}: margen ${dur(cierre, true)} h</div>` : "")
-      + `</div>`;
-  }
-  h += `</div>`;
-  const ultimoP = res[res.length - 1];
-  if (!prox.includes(ultimoP))
-    h += `<p class="suave">🏁 Final a ${kmTxt(Math.max(0, D.total_km - km))} km${salida ? " · llegada prevista " + diaHora(llegaA(ultimoP)) : ""}</p>`;
-  $("hoja-texto").innerHTML = h;
-  $("hoja-texto").querySelectorAll("[data-pasada]").forEach(x => { x.onclick = () => cambiarPasada(+x.dataset.pasada); });
+  h += tarjetaProximos(res, km, { salida, conLimite, llegaA, enMin: p => (p.llegada - previsto) / 60e3 });
+  ponerHojaTexto(h + notaSalida);
 }
 
 function errorPos(e) {
@@ -1166,8 +1266,9 @@ function hace(ms) {
 function pasoPrevisto() {
   const { salida } = horario();
   if (!salida) return null;
-  const res = calcular(D, salida);
-  if (ultimo && ultimo.min <= 500 && Date.now() - ultimo.ahora < 30 * 60e3) {
+  const res = planRuta(salida);
+  // antes de la hora de salida no hay adelanto que aplicar (4.27)
+  if (!antesDeSalir() && ultimo && !ultimo.antes && ultimo.min <= 500 && Date.now() - ultimo.ahora < 30 * 60e3) {
     const dif = ultimo.ahora - horaEnKm(res, ultimo.km);
     return { hora: km => new Date(horaEnKm(res, km).getTime() + dif), desde: ultimo.km };
   }
@@ -1182,12 +1283,12 @@ function puntosTiempo(pp) {
 }
 // al abrir una ruta con hora de salida, con cobertura y dentro del alcance de la previsión: se consulta sola (si la
 // guardada tiene más de una hora) para que las ventanas del mapa la enseñen
-async function tiempoAlAbrir() {
+async function tiempoAlAbrir(cambio) {      // cambio: otra hora de salida o velocidad, se consulta de nuevo
   const id = rutaId, g = tiempos()[id], pp = pasoPrevisto();
-  if (!pp || !navigator.onLine || (g && Date.now() - g.hora < 3600e3)) return;
+  if (!pp || !navigator.onLine || (!cambio && g && Date.now() - g.hora < 3600e3)) return;
   const pts = puntosTiempo(pp);
   if (VenBTiempo.impedimento(pts)) return;
-  try { const prev = await VenBTiempo.consultar(pts); if (rutaId === id) { guardarTiempo(id, prev); pintarTiempo(); } } catch (e) {}
+  try { const prev = await VenBTiempo.consultar(pts); if (rutaId === id) { guardarTiempo(id, prev); pintarTiempo(); pintarPlan(); } } catch (e) {}
 }
 // ventanas del mapa: un punto de la ruta o un sitio del track, con la hora de paso (con horario), el tiempo previsto
 // (el último consultado) y el enlace a Street View
@@ -1268,10 +1369,10 @@ async function verTiempo() {
   const out = $("tiempo-res"), guardada = tiempos()[rutaId];
   $("tiempo-dlg").showModal();
   const vieja = motivo => guardada
-    ? VenBTiempo.html(guardada, { antiguedad: `${motivo} Es la previsión consultada hace ${hace(guardada.hora)}.` })
+    ? VenBTiempo.html(guardada, { trazo: D.trazo, antiguedad: `${motivo} Es la previsión consultada hace ${hace(guardada.hora)}.` })
     : `<p class="tiempo-aviso">${motivo}</p>`;
   const pp = pasoPrevisto();
-  $("tiempo-pdf").hidden = !puedeTiempoPdf();
+  $("tiempo-pdf").hidden = !puedeTiempoPdf(); prepararBoton($("tiempo-pdf"), TXT_TIEMPO, pdfTiempo);
   if (!pp) { out.innerHTML = vieja("Pon la hora de salida (en ⏱ Plan, abajo) para saber a qué hora pasarás por cada punto."); return; }
   const desde = pp.desde, pts = puntosTiempo(pp);
   const imp = VenBTiempo.impedimento(pts);
@@ -1281,7 +1382,7 @@ async function verTiempo() {
   try {
     const prev = await VenBTiempo.consultar(pts);
     guardarTiempo(rutaId, prev); pintarTiempo();
-    out.innerHTML = (desde ? `<p class="suave">Desde donde estás (km ${kmTxt(desde)}), con tu adelanto o retraso sobre el plan.</p>` : "") + VenBTiempo.html(prev);
+    out.innerHTML = (desde ? `<p class="suave">Desde donde estás (km ${kmTxt(desde)}), con tu adelanto o retraso sobre el plan.</p>` : "") + VenBTiempo.html(prev, { trazo: D.trazo });
   } catch (e) { out.innerHTML = vieja("No se ha podido consultar la previsión (mala cobertura)."); }
 }
 $("ver-tiempo").onclick = verTiempo;
@@ -1292,21 +1393,37 @@ function puedeTiempoPdf() {
   const pp = pasoPrevisto();
   return !!pp && !VenBTiempo.impedimento(VenBTiempo.puntos(D.track, D.total_km, pp.hora, { min: 2, max: 60 }));
 }
-$("tiempo-pdf").onclick = async () => {
-  const { salida } = horario(), res = calcular(D, salida), hora = km => horaEnKm(res, km);
+const TXT_TIEMPO = "📄 PDF del tiempo", TXT_INFO = "📄 Infografía (PDF)";
+function prepararBoton(b, txt, hacer) { b.textContent = txt; b.disabled = false; b.onclick = () => hacer(b); }
+// hace el PDF en el móvil y lo abre en el lector, como los que trae la ruta (4.27). Si el navegador no deja abrirlo solo
+// (ha pasado demasiado tiempo desde el toque), el botón pasa a «Abrir el PDF»
+async function hacerPdf(b, txt, hacer, html, titulo) {
+  b.disabled = true; b.textContent = "Preparando el PDF…";
+  try {
+    const url = URL.createObjectURL(await VenBImprimir.pdf(html, titulo));
+    if (window.open(url, "_blank")) { prepararBoton(b, txt, hacer); return; }
+    b.disabled = false; b.textContent = "📄 Abrir el PDF";
+    b.onclick = () => { window.open(url, "_blank"); prepararBoton(b, txt, hacer); };
+  } catch (e) { prepararBoton(b, txt, hacer); alert("No se ha podido hacer el PDF: " + (e.message || e)); }
+}
+// capa del mapa para los documentos y el recorrido animado: los zooms que guardó la ruta y, con cobertura, otros más generales
+function fondoRuta() {
+  const c = CAPAS[D.base] ? CAPAS[D.base] : CAPAS.topo, z = D.total_km > 400 ? [10, 11, 12, 13] : [11, 12, 13, 14];
+  return { url: c.url, tms: c.tms, atrib: c.atrib, guardados: z, zooms: navigator.onLine ? [6, 7, 8, 9, 10].filter(x => x < z[0]).concat(z) : z };
+}
+async function pdfTiempo(b) {
+  const { salida } = horario(); if (!salida) return;
+  const res = planRuta(salida), hora = km => horaEnKm(res, km);
   const pts = VenBTiempo.puntos(D.track, D.total_km, hora, { min: 2, max: 60 });
   let prev = null;
   if (navigator.onLine) {
-    $("tiempo-pdf").textContent = "Consultando…";
+    b.disabled = true; b.textContent = "Consultando…";
     try { prev = await VenBTiempo.consultar(pts); } catch (e) {}
-    $("tiempo-pdf").textContent = "🖨 PDF del tiempo";
   }
   prev = prev || tiempos()[rutaId];
-  if (!prev) { alert("Sin conexión y sin previsión guardada: inténtalo con cobertura."); return; }
-  // de fondo, las teselas del mapa que guardó la ruta (los zooms de teselas())
-  const c = CAPAS[D.base] ? CAPAS[D.base] : CAPAS.topo, fondo = { url: c.url, tms: c.tms, atrib: c.atrib, zooms: D.total_km > 400 ? [10, 11, 12, 13] : [11, 12, 13, 14] };
-  VenBImprimir.imprimir(VenBImprimir.tiempo(D, prev, hora, VenBTiempo.noches(D.track, D.total_km, hora), fondo), "Tiempo - " + D.nombre);
-};
+  if (!prev) { prepararBoton(b, TXT_TIEMPO, pdfTiempo); alert("Sin conexión y sin previsión guardada: inténtalo con cobertura."); return; }
+  await hacerPdf(b, TXT_TIEMPO, pdfTiempo, VenBImprimir.tiempo(D, prev, hora, VenBTiempo.noches(D.track, D.total_km, hora), fondoRuta()), "Tiempo - " + D.nombre);
+}
 // infografía (4.10): la de VenB de escritorio (el PDF que trae la ruta, guardado en el móvil) o, en las rutas creadas en el
 // móvil, una sencilla sin mapa para imprimir
 // abre un PDF que trae la ruta (guardado en el móvil o, con conexión, de la web); false si no se puede
@@ -1324,16 +1441,18 @@ async function abrirPdfRuta(pdf) {
   if (navigator.onLine) { window.open(u, "_blank", "noopener"); return true; }
   return false;
 }
-$("infografia-pdf").onclick = async () => { if (!await abrirPdfRuta(D.infografia)) infografiaSencilla(); };
+async function pdfInfografia(b) { if (!await abrirPdfRuta(D.infografia)) await infografiaSencilla(b); }
+prepararBoton($("infografia-pdf"), TXT_INFO, pdfInfografia);
 // ficha «versión club» (4.19): solo en las rutas de VenB de escritorio que la llevan
 $("ficha-pdf").onclick = async () => {
   if (!await abrirPdfRuta(D.ficha_club)) alert("La ficha no está guardada en el móvil: ábrela con conexión.");
 };
-function infografiaSencilla() {
-  const { salida, conLimite } = horario(), s0 = salida || new Date(2000, 0, 1, 0, 0), res = calcular(D, s0);
+async function infografiaSencilla(b) {
+  const { salida, conLimite } = horario(), s0 = salida || new Date(2000, 0, 1, 0, 0), res = planRuta(s0);
   const ns = salida ? VenBTiempo.noches(D.track, D.total_km, km => horaEnKm(res, km)) : [];
-  VenBImprimir.imprimir(VenBImprimir.infografia(D, res, !!salida, conLimite && !!salida, ns, ICONOS), "Infografía - " + D.nombre);
-};
+  await hacerPdf(b, TXT_INFO, pdfInfografia, VenBImprimir.infografia(D, res, !!salida, conLimite && !!salida, ns, ICONOS), "Infografía - " + D.nombre);
+}
+$("ver-animado").onclick = () => { if (D) VenBAnimado.abrir(D, fondoRuta(), ICONOS); };
 
 // «← Web»: vuelve a la web desde la que se abrió la aplicación (se recuerda en la pestaña); si no se sabe, vivirenbici.es
 (() => {
@@ -1676,12 +1795,53 @@ $("compartir-garmin").onclick = () => {
   $("nombres-garmin").hidden = true;
   enviarGarmin(nombres);
 };
+// compartir (4.27): por WhatsApp, un texto con un enlace que abre la ruta en VenB móvil (solo las publicadas en una web:
+// una aplicación web no puede adjuntar ficheros en WhatsApp); el archivo .venb.json, con el menú de compartir del teléfono
+function enlaceRuta() {
+  const r = meta().rutas[rutaId], clave = claveDatos(rutaId, r), u = new URL(DIR_APP);
+  if (/^[fmw]-/.test(rutaId) || !/^https?:/.test(clave)) return null;      // archivo, creada en el móvil o recibida de una página
+  if (/^u-/.test(rutaId)) u.searchParams.set("url", clave); else u.searchParams.set("ruta", rutaId);
+  const s = r && (r.salidaOficial || r.salida);
+  if (s) u.searchParams.set("salida", aLocal(new Date(s)));
+  if (r && r.media) u.searchParams.set("media", r.media);
+  return u.href;
+}
+function textoCompartir(enlace) {
+  const r = meta().rutas[rutaId] || {}, s = r.salidaOficial || r.salida;
+  return `🚴 ${D.nombre}\n${kmTxt(D.total_km)} km · +${mTxt(D.total_asc)} m` + (s ? `\nSalida: ${fechaTxt(new Date(s))}` : "")
+    + (r.media ? `\nVelocidad media: ${String(r.media).replace(".", ",")} km/h` : "")
+    + `\n\nMapa, perfil y horas de paso, también sin cobertura, en VenB móvil:\n${enlace}`;
+}
 $("compartir-ruta").onclick = () => {
   if (!D) return;
-  const copia = Object.assign({}, D), rm = meta().rutas[rutaId];
-  if (rm && rm.salida) copia.salida = aLocal(new Date(rm.salida)) + ":00";      // con la hora de salida elegida aquí
+  const enlace = enlaceRuta();
+  $("wa-caja").hidden = !enlace; $("wa-no").hidden = !!enlace;
+  if (enlace) { const t = textoCompartir(enlace); $("wa-texto").textContent = t; $("wa-abrir").href = "https://wa.me/?text=" + encodeURIComponent(t); }
+  $("compartir-dlg").showModal();
+};
+$("wa-abrir").onclick = () => setTimeout(() => $("compartir-dlg").close(), 300);
+$("compartir-archivo").onclick = () => {
+  const copia = Object.assign({}, D), r = meta().rutas[rutaId] || {}, s = r.salidaOficial || r.salida;
+  if (s) copia.salida = aLocal(new Date(s)) + ":00";      // con la hora de salida y la velocidad elegidas aquí
+  if (r.media) copia.velocidades = Object.assign({}, D.velocidades, { factor: (D.velocidades.factor || 1) * r.media / mediaOriginal(D) });
+  $("compartir-dlg").close();
   entregar(slug(D.nombre) + ".venb.json", JSON.stringify(copia), "application/json");
 };
+// un enlace compartido trae la hora de salida y la velocidad de quien lo mandó
+function datosEnlace(q) {
+  const s = q.get("salida"), v = parseFloat(q.get("media")), d = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s || "") ? new Date(s) : null;
+  return { salida: d && !isNaN(d) ? d.toISOString() : null, media: v >= 5 && v <= 45 ? Math.round(v * 10) / 10 : null };
+}
+function abrirCompartida(id, enl) {      // ya estaba en el móvil: no se cambian sus datos sin preguntar
+  const m = meta(), r = m.rutas[id];
+  const otra = (enl.salida && (!r.salida || +new Date(enl.salida) !== +new Date(r.salidaOficial || r.salida))) || (enl.media && enl.media !== r.media);
+  if (otra && confirm(`Ya tienes «${r.nombre}» en el móvil. ¿Usar ${[enl.salida && "la hora de salida (" + fechaTxt(new Date(enl.salida)) + ")", enl.media && "la velocidad (" + String(enl.media).replace(".", ",") + " km/h)"].filter(Boolean).join(" y ")} del enlace?`)) {
+    if (enl.salida) { r.salida = enl.salida; delete r.salidaOficial; delete r.empezada; }
+    if (enl.media) r.media = enl.media;
+    guardarMeta(m);
+  }
+  abrirRuta(id);
+}
 $("editar-ruta").onclick = () => { if (!D || !D.movil) return; const d = D, id = rutaId; cerrarHoja(); setTimeout(() => { cerrarRuta(); abrirCarga(d, id); }, 50); };
 // contador anónimo (4.10): una instalación la primera vez y una apertura cada vez; sin datos del móvil, sin respuesta visible
 (function () {
@@ -1699,7 +1859,7 @@ window.VENB_OK = true;      // index.html avisa si no se llega aquí
   const q = new URLSearchParams(location.search);
   if (q.get("recibir")) recibirDeLaPagina();      // enseguida: la página espera
   await pintarLista();
-  const id = q.get("ruta"), url = q.get("url");
+  const id = q.get("ruta"), url = q.get("url"), enl = datosEnlace(q);
   if (id || url || q.get("compartido") || q.get("recibir")) history.replaceState(null, "", location.pathname);
   if (q.get("recibir")) {
     // ya escuchando
@@ -1718,9 +1878,9 @@ window.VENB_OK = true;      // index.html avisa si no se llega aquí
     if (u && /^https?:$/.test(u.protocol)) {
       if (!/\.json$/i.test(u.pathname)) u = new URL("ruta.json", u.href.endsWith("/") ? u.href : u.href + "/");
       const rid = "u-" + slug(u.pathname.split("/").slice(-2, -1)[0] || u.hostname) + "-" + hash(u.href);
-      if (meta().rutas[rid]) abrirRuta(rid); else proponerGuardar({ id: rid, url: u.href });
+      if (meta().rutas[rid]) abrirCompartida(rid, enl); else proponerGuardar({ id: rid, url: u.href, ...enl });
     }
   } else if (id) {
-    if (meta().rutas[id]) abrirRuta(id); else proponerGuardar({ id, url: urlDatos(id), otra: PROPUESTAS + encodeURIComponent(id) + "/ruta.json" });
+    if (meta().rutas[id]) abrirCompartida(id, enl); else proponerGuardar({ id, url: urlDatos(id), otra: PROPUESTAS + encodeURIComponent(id) + "/ruta.json", ...enl });
   }
 })();

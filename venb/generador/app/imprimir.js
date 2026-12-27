@@ -1,9 +1,11 @@
-// VenB móvil: documentos para imprimir o guardar en PDF desde el móvil (4.10), sin servidor:
+// VenB móvil: documentos en PDF hechos en el móvil (4.10), sin servidor:
 //   tiempo(...)      el tiempo previsto a tu paso, como el PDF del tiempo de VenB de escritorio (tiempo.py): resumen,
 //                    el viento sobre el track, temperatura con el cielo, viento respecto a la marcha, lluvia y perfil,
 //                    con los tramos de noche sombreados; el mapa lleva de fondo las teselas que guardó la ruta
 //   infografia(...)  la infografía simplificada, sin mapa: cifras, perfil con los puntos, noche y firme, y la tabla de paso
-// imprimir(html, titulo) lo pone en #imprimir y abre el diálogo de impresión del navegador («Guardar como PDF»).
+// pdf(html, titulo) → Blob (4.27; antes se abría el diálogo de impresión). El documento se compone en #imprimir, fuera de la
+// pantalla; cada página A4 se dibuja en un canvas (textos, tablas, gráficas y mapa) y va al PDF como imagen, con sus enlaces.
+// Así salen los iconos del tiempo y no hace falta ninguna biblioteca.
 // VenB © José A. Jiménez (https://www.vivirenbici.es). Licencia CC BY-NC-SA 4.0.
 "use strict";
 const VenBImprimir = (() => {
@@ -181,18 +183,127 @@ const VenBImprimir = (() => {
     return h;
   }
 
-  function imprimir(html, titulo) {
-    const caja = document.getElementById("imprimir"), antes = document.title;
-    caja.innerHTML = html;
-    document.body.classList.add("imprimiendo");
-    document.title = titulo;              // nombre que propone «Guardar como PDF»
-    const fin = () => { document.body.classList.remove("imprimiendo"); caja.innerHTML = ""; document.title = antes; window.removeEventListener("afterprint", fin); };
-    window.addEventListener("afterprint", fin);
-    // espera a que carguen las teselas del mapa (como mucho 6 s; sin conexión salen las guardadas)
-    const imgs = [...caja.querySelectorAll("image")];
-    const listas = imgs.map(im => new Promise(ok => { im.addEventListener("load", ok, { once: true }); im.addEventListener("error", ok, { once: true }); }));
-    Promise.race([Promise.all(listas), new Promise(ok => setTimeout(ok, 6000))]).then(() => setTimeout(() => window.print(), 100));
+  const PAG_W = 794, PAG_H = 1123, MARGEN = 45, NITIDEZ = 2.4;      // A4 en px de CSS (96 ppp)
+  const aDatos = b => new Promise((ok, mal) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = mal; l.readAsDataURL(b); });
+  // una tesela del mapa: la guardada con la ruta o, con cobertura, de la red; null si no se consigue
+  async function tesela(u) {
+    try {
+      let r = await caches.match(u);
+      if (!r && navigator.onLine) {
+        const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000);
+        try { r = await fetch(u, { mode: "cors", signal: ctl.signal }); } finally { clearTimeout(t); }
+      }
+      return r && r.ok ? await r.blob() : null;
+    } catch (e) { return null; }
+  }
+  // un SVG del documento como imagen: con sus estilos y sus teselas dentro (una imagen no puede cargar nada de fuera)
+  async function svgImagen(svg, w, h) {
+    const x = svg.cloneNode(true);
+    x.setAttribute("width", w); x.setAttribute("height", h); x.setAttribute("xmlns", "http://www.w3.org/2000/svg"); x.removeAttribute("style");
+    if (!x.getAttribute("viewBox")) x.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    await Promise.all([...x.querySelectorAll("image")].map(async im => {
+      const b = await tesela(im.getAttribute("href"));
+      if (b) im.setAttribute("href", await aDatos(b)); else im.remove();
+    }));
+    const st = document.createElementNS("http://www.w3.org/2000/svg", "style");
+    st.textContent = "text{font-family:system-ui,sans-serif}.ej{font-size:10px;fill:#666}.hm{font-size:10px;font-weight:700;fill:#222;paint-order:stroke;stroke:#fff;stroke-width:3px}.pn{font-size:10px;fill:#222}";
+    x.insertBefore(st, x.firstChild);
+    const im = new Image();
+    im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(x));
+    await im.decode();
+    return im;
+  }
+  async function pdf(html, titulo) {
+    const caja = document.getElementById("imprimir");
+    caja.innerHTML = html; caja.classList.add("midiendo");
+    try {
+      const R = caja.getBoundingClientRect(), util = PAG_H - 2 * MARGEN;
+      const rel = r => ({ x: r.left - R.left, y: r.top - R.top, w: r.width, h: r.height });
+      // cortes de página: entre bloques o filas de tabla, nunca por en medio; la cabecera de la tabla se repite
+      const cab = caja.querySelector("thead"), cabR = cab && rel(cab.getBoundingClientRect());
+      const trozos = [...caja.children].flatMap(e => e.tagName === "TABLE" ? [...e.querySelectorAll("tr")] : [e])
+        .map(e => ({ r: rel(e.getBoundingClientRect()), fila: !!e.closest("tbody") })).filter(t => t.r.h > 0);
+      const alto = Math.max(...trozos.map(t => t.r.y + t.r.h)), paginas = [{ ini: 0, fin: 0, cab: 0 }];
+      // si solo se pasa un poco de una hoja, se reduce para que quepa entera
+      const red = alto > util && alto <= util * 1.25 ? util / alto : 1, mx = (PAG_W - R.width * red) / 2;
+      for (const { r, fila } of trozos) {
+        let pg = paginas[paginas.length - 1];
+        if (r.y + r.h - pg.ini + pg.cab > util / red && pg.fin > pg.ini) { pg = { ini: r.y, fin: r.y, cab: fila && cabR ? cabR.h : 0 }; paginas.push(pg); }
+        pg.fin = Math.max(pg.fin, r.y + r.h);
+      }
+      // lo que hay que dibujar
+      const textos = [], lineas = [], enlaces = [], tw = document.createTreeWalker(caja, NodeFilter.SHOW_TEXT);
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        if (n.parentElement.closest("svg")) continue;
+        const st = getComputedStyle(n.parentElement), rango = document.createRange();
+        for (const m of n.data.matchAll(/\S+/g)) {
+          rango.setStart(n, m.index); rango.setEnd(n, m.index + m[0].length);
+          const q = rango.getClientRects()[0]; if (!q) continue;
+          textos.push(Object.assign(rel(q), { t: m[0], color: st.color, letra: `${st.fontStyle} ${st.fontWeight} ${st.fontSize} ${st.fontFamily}` }));
+        }
+      }
+      caja.querySelectorAll("th, td").forEach(e => { const r = rel(e.getBoundingClientRect()); lineas.push({ x: r.x, y: r.y + r.h, w: r.w }); });
+      caja.querySelectorAll("a[href]").forEach(a => { for (const q of a.getClientRects()) enlaces.push(Object.assign(rel(q), { u: a.href })); });
+      const dibujos = await Promise.all([...caja.querySelectorAll("svg")].map(async e => {
+        const r = rel(e.getBoundingClientRect()); return Object.assign(r, { im: await svgImagen(e, r.w, r.h) });
+      }));
+      const hojas = [];
+      for (const pg of paginas) {
+        const cv = document.createElement("canvas"); cv.width = Math.round(PAG_W * NITIDEZ); cv.height = Math.round(PAG_H * NITIDEZ);
+        const g = cv.getContext("2d");
+        g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+        g.setTransform(NITIDEZ * red, 0, 0, NITIDEZ * red, mx * NITIDEZ, MARGEN * NITIDEZ);
+        const pinta = (y0, y1, dy) => {      // lo que cae entre y0 e y1 del documento, desplazado dy
+          const dentro = e => e.y + (e.h || 0) / 2 >= y0 - 0.5 && e.y + (e.h || 0) / 2 <= y1 + 0.5;
+          for (const d of dibujos) if (dentro(d)) g.drawImage(d.im, d.x, d.y + dy, d.w, d.h);
+          g.fillStyle = "#ddd"; for (const l of lineas) if (l.y > y0 + 1 && l.y <= y1 + 1) g.fillRect(l.x, l.y + dy - 1, l.w, 1);
+          g.textBaseline = "alphabetic";
+          for (const t of textos) if (dentro(t)) {
+            g.font = t.letra; g.fillStyle = t.color;
+            const m = g.measureText(t.t), sube = m.fontBoundingBoxAscent, baja = m.fontBoundingBoxDescent;
+            g.fillText(t.t, t.x, t.y + dy + (t.h - (sube + baja)) / 2 + sube);
+          }
+        };
+        if (pg.cab) pinta(cabR.y, cabR.y + cabR.h, -cabR.y);
+        const dy = pg.cab - pg.ini;
+        pinta(pg.ini, pg.fin, dy);
+        const b = await new Promise(ok => cv.toBlob(ok, "image/jpeg", 0.9));
+        if (!b) throw new Error("falta memoria en el móvil");
+        hojas.push({ w: cv.width, h: cv.height, jpg: new Uint8Array(await b.arrayBuffer()),
+          enlaces: enlaces.filter(e => e.y >= pg.ini - 0.5 && e.y + e.h <= pg.fin + 0.5).map(e => ({ u: e.u, x: mx + e.x * red, y: MARGEN + (e.y + dy) * red, w: e.w * red, h: e.h * red })) });
+        cv.width = cv.height = 0;      // libera la memoria enseguida (iPhone)
+      }
+      return escribirPdf(hojas, titulo);
+    } finally { caja.classList.remove("midiendo"); caja.innerHTML = ""; }
+  }
+  // PDF mínimo: una imagen por página y sus enlaces
+  function escribirPdf(hojas, titulo) {
+    const W = 595.28, H = 841.89, k = W / PAG_W, cod = new TextEncoder(), partes = [], pos = [];
+    let largo = 0;
+    const pon = x => { const b = typeof x === "string" ? cod.encode(x) : x; partes.push(b); largo += b.length; };
+    const objeto = (n, dic, datos) => {
+      pos[n] = largo; pon(`${n} 0 obj\n${dic}\n`);
+      if (datos) { pon("stream\n"); pon(datos); pon("\nendstream\n"); }
+      pon("endobj\n");
+    };
+    const utf16 = t => "<FEFF" + [...Array(t.length).keys()].map(i => t.charCodeAt(i).toString(16).padStart(4, "0")).join("").toUpperCase() + ">";
+    const uri = u => u.replace(/[^\x21-\x7e]/g, encodeURIComponent).replace(/[\\()]/g, "\\$&");
+    pon("%PDF-1.4\n"); pon(new Uint8Array([37, 226, 227, 207, 211, 10]));
+    objeto(1, "<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /DisplayDocTitle true >> >>");
+    objeto(2, `<< /Type /Pages /Count ${hojas.length} /Kids [${hojas.map((_, i) => `${4 + i * 3} 0 R`).join(" ")}] >>`);
+    objeto(3, `<< /Title ${utf16(titulo)} /Creator ${utf16("VenB móvil")} >>`);
+    hojas.forEach((p, i) => {
+      const n = 4 + i * 3, cont = cod.encode(`q ${W} 0 0 ${H} 0 0 cm /I Do Q`);
+      const an = p.enlaces.map(e => `<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [${[e.x * k, H - (e.y + e.h) * k, (e.x + e.w) * k, H - e.y * k].map(v => v.toFixed(2)).join(" ")}] /A << /S /URI /URI (${uri(e.u)}) >> >>`);
+      objeto(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Contents ${n + 1} 0 R /Resources << /XObject << /I ${n + 2} 0 R >> >> /Annots [${an.join(" ")}] >>`);
+      objeto(n + 1, `<< /Length ${cont.length} >>`, cont);
+      objeto(n + 2, `<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpg.length} >>`, p.jpg);
+    });
+    const total = 4 + hojas.length * 3, ini = largo;
+    pon(`xref\n0 ${total}\n0000000000 65535 f \n` + pos.slice(1).map(v => String(v).padStart(10, "0") + " 00000 n \n").join(""));
+    pon(`trailer\n<< /Size ${total} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${ini}\n%%EOF\n`);
+    return new Blob(partes, { type: "application/pdf" });
   }
 
-  return { tiempo, infografia, imprimir };
+  return { tiempo, infografia, pdf, tesela };
 })();
