@@ -12,8 +12,8 @@
         .then(function (j) {
           if (j.valor !== undefined) s.value = j.valor;  // si quitas la tuya, vuelve la de Garmin Connect
           antes = s.value;
-          if (s.dataset.recargar) { location.reload(); return; }
           if (nota) { nota.textContent = j.aviso || ''; nota.hidden = !j.aviso; }
+          s.dispatchEvent(new CustomEvent('bici-cambiada', { bubbles: true }));  // el cierre del mes pone al día sus km
         })
         .catch(function (e) {
           s.value = antes;

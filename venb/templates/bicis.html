@@ -9,7 +9,7 @@
 {% if activas %}<section class="panel" id="mes">
   <p class="meses-nav"><a class="boton discreto" href="?mes={{ mes_ant }}#mes">‹ Mes anterior</a>{% if mes_sig %} <a class="boton discreto" href="?mes={{ mes_sig }}#mes">Mes siguiente ›</a>{% endif %} <a href="#meses-anteriores">Meses anteriores</a></p>
   <h2>{% if cerrado %}Editar{% elif cerrable %}Cerrar{% else %}Anotar{% endif %} {{ mes_txt }}{% if cerrado %} <span class="etiqueta">Cerrado</span>{% endif %}</h2>
-  <p class="suave">Las actividades registran en este mes {{ garmin.exterior|n }} km en exterior y {{ garmin.rodillo|n }} km en rodillo.{% if asignadas %} Ya tienen bici asignada: {% for n, km in asignadas %}{{ n }}, {{ km|n }} km{% if not loop.last %}; {% endif %}{% endfor %}{% if auto %} (en las casillas, sin guardar todavía){% endif %}.{% endif %}{% if rodillo_nombre %} El rodillo sin bici asignada aparece en {{ rodillo_nombre }}.{% endif %} Vaciar una casilla elimina ese dato.</p>
+  <p class="suave" id="mes-registro">Las actividades registran en este mes {{ garmin.exterior|n }} km en exterior y {{ garmin.rodillo|n }} km en rodillo.{% if asignadas %} Ya tienen bici asignada: {% for n, km in asignadas %}{{ n }}, {{ km|n }} km{% if not loop.last %}; {% endif %}{% endfor %}{% if auto %} (en las casillas, sin guardar todavía){% endif %}.{% endif %}{% if rodillo_nombre %} El rodillo sin bici asignada aparece en {{ rodillo_nombre }}.{% endif %} Vaciar una casilla elimina ese dato.</p>
   <form class="linea" method="post" action="{{ url_for('bicis_mes') }}" id="form-mes">
     <input type="hidden" name="mes" value="{{ mes }}">
     {% for b in activas %}
@@ -22,16 +22,16 @@
     <button>{% if cerrable and not cerrado %}Guardar y cerrar el mes{% else %}Guardar{% endif %}</button>
   </form>
   <div class="cuadro" id="reparto" data-total="{{ (garmin.exterior + garmin.rodillo - fuera)|round(0) }}" data-propuesta='{{ propuesta|tojson }}'>
-    <p><b>Total del mes: {{ (garmin.exterior + garmin.rodillo - fuera)|n }} km</b> ({{ garmin.exterior|n }} en exterior y {{ garmin.rodillo|n }} en rodillo{% if fuera >= 0.5 %}, sin contar {{ fuera|n }} km con otras bicis o con bicis retiradas{% endif %}). Asignado: <b id="asignado">–</b>. Pendiente de asignar: <b id="pendiente">–</b>.</p>
+    <p id="reparto-total"><b>Total del mes: {{ (garmin.exterior + garmin.rodillo - fuera)|n }} km</b> ({{ garmin.exterior|n }} en exterior y {{ garmin.rodillo|n }} en rodillo{% if fuera >= 0.5 %}, sin contar {{ fuera|n }} km con otras bicis o con bicis retiradas{% endif %}). Asignado: <b id="asignado">–</b>. Pendiente de asignar: <b id="pendiente">–</b>.</p>
     <p class="suave">Ajusta tú los km de cada bici, escribiéndolos o con − y + (de 5 en 5 km; manteniendo pulsado avanza solo). Lo más cómodo es indicar la bici de cada salida en la lista de abajo o en el Histórico: sus km pasan solos a su casilla. Puedes guardar aunque no cuadre con el total.</p>
-    {% if propuesta and libre_ext >= 0.5 %}<p><b>Estimación sin confirmar</b> para {{ libre_ext|n }} km de salidas sin bici, según cómo repartiste los meses anteriores: <span id="texto-propuesta"></span>.
-      <button type="button" class="discreto" id="aplicar-propuesta">Sumar la estimación</button></p>{% endif %}
+    <div id="reparto-estimacion">{% if propuesta and libre_ext >= 0.5 %}<p><b>Estimación sin confirmar</b> para {{ libre_ext|n }} km de salidas sin bici, según cómo repartiste los meses anteriores: <span id="texto-propuesta"></span>.
+      <button type="button" class="discreto" id="aplicar-propuesta">Sumar la estimación</button></p>{% endif %}</div>
     {% if salidas %}<details class="ver" {% if libre_ext >= 0.5 %}open{% endif %}><summary>Salidas en exterior de {{ mes_txt }} ({{ salidas|length }})</summary>
-      <p class="suave">Al elegir la bici de una salida, la página se recarga con la nueva propuesta (se pierde lo escrito sin guardar).{% if cerrado %} Este mes está cerrado: sus km guardados no cambian solos; corrígelos tú si hace falta.{% endif %}</p>
+      <p class="suave">Al elegir la bici de una salida se guarda al momento y sus km pasan a su casilla, salvo que hayas escrito tú en ella.{% if cerrado %} Este mes está cerrado: sus km guardados no cambian solos; corrígelos tú si hace falta.{% endif %}</p>
       <div class="tabla"><table>
       <tr><th>Fecha</th><th>Actividad</th><th class="num">km</th><th>Bici</th></tr>
       {% for x in salidas %}<tr><td class="f">{{ x.fecha|fecha }}</td><td>{{ x.titulo }}</td><td class="num">{{ x.km|n(1) }}</td>
-        <td>{% if x.id != 'nan' %}<select class="bici-actividad" data-url="{{ url_for('actividad_bici', aid=x.id) }}" data-recargar="1" aria-label="Bici de {{ x.titulo }}"><option value="">Sin asignar</option>{% for o in opciones_bici %}<option value="{{ o.valor }}" {% if o.valor == x.asignada %}selected{% endif %}>{{ o.texto }}</option>{% endfor %}</select> <span class="nota-bici aviso-linea" hidden></span>{% endif %}</td></tr>{% endfor %}
+        <td>{% if x.id != 'nan' %}<select class="bici-actividad" data-url="{{ url_for('actividad_bici', aid=x.id) }}" aria-label="Bici de {{ x.titulo }}"><option value="">Sin asignar</option>{% for o in opciones_bici %}<option value="{{ o.valor }}" {% if o.valor == x.asignada %}selected{% endif %}>{{ o.texto }}</option>{% endfor %}</select> <span class="nota-bici aviso-linea" hidden></span>{% endif %}</td></tr>{% endfor %}
     </table></div></details>{% endif %}
   </div>
   <p class="suave">Si este mes hubo alguna reparación, anótala abajo. VenB te lo recuerda del día {{ dia_inicio }} al día {{ dia_fin }} del mes siguiente.{% if sin_cerrar %} Meses sin cerrar: {% for m in sin_cerrar %}<a href="?mes={{ m }}#mes">{{ m }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
@@ -39,8 +39,8 @@
 </section>{% endif %}
 
 {% if hist_mes %}<details class="panel plegable" id="meses-anteriores"><summary>Meses anteriores</summary>
-  <p class="suave">Los km de cada bici mes a mes. «Ver» abre el mes arriba para revisarlo o corregirlo.</p>
-  <div class="tabla tabla-caja"><table>
+  <p class="suave">Los km de cada bici mes a mes: a la vista, los 12 últimos; para los anteriores, desplaza la lista. «Ver» abre el mes arriba para revisarlo o corregirlo.</p>
+  <div class="tabla tabla-caja doce-filas"><table>
     <tr><th>Mes</th>{% for b in activas %}<th class="num">{{ b.nombre }}</th>{% endfor %}<th>Estado</th><th></th></tr>
     {% for m in hist_mes %}<tr><td class="f">{{ m.txt }}</td>{% for v in m.bicis %}<td class="num">{{ v|n }}</td>{% endfor %}<td>{% if m.cerrado %}Cerrado{% endif %}</td><td><a href="?mes={{ m.txt }}#mes">Ver</a></td></tr>{% endfor %}
   </table></div>
@@ -132,11 +132,34 @@
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { btn.addEventListener(ev, para); });
     btn.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); paso(btn); } });
   });
-  var b = document.getElementById('aplicar-propuesta');
-  if (b) b.addEventListener('click', function () {
+  r.addEventListener('click', function (e) {
+    if (e.target.id !== 'aplicar-propuesta') return;
     var x = reparto();
     x.v.forEach(function (c) { if (x.salida[c.dataset.clave]) c.value = Math.round(num(c.value) + x.salida[c.dataset.clave]); });
     pinta();
+  });
+  // Al cambiar la bici de una salida se ponen al día los km sin recargar la página: la lista sigue abierta y donde estaba.
+  // Las casillas en las que has escrito no se tocan.
+  var vez = 0, mes = f.elements.mes.value;
+  r.addEventListener('bici-cambiada', function (e) {
+    var n = ++vez, nota = e.target.parentElement.querySelector('.nota-bici');
+    fetch(location.pathname + '?mes=' + mes.slice(5) + '/' + mes.slice(0, 4), { cache: 'no-store' })
+      .then(function (x) { if (!x.ok) throw new Error(); return x.text(); })
+      .then(function (t) {
+        if (n !== vez) return;                       // ya hay otro cambio posterior
+        var d = new DOMParser().parseFromString(t, 'text/html'), r2 = d.getElementById('reparto');
+        if (!r2) throw new Error();
+        casillas.forEach(function (c) {
+          var c2 = d.querySelector('#form-mes input[data-clave="' + CSS.escape(c.dataset.clave) + '"]');
+          if (!c2 || c.value !== (c.dataset.auto || '')) return;
+          c.value = c2.value;
+          if (c2.dataset.auto) c.dataset.auto = c2.dataset.auto; else delete c.dataset.auto;
+        });
+        ['mes-registro', 'reparto-total', 'reparto-estimacion'].forEach(function (id) { document.getElementById(id).innerHTML = d.getElementById(id).innerHTML; });
+        total = parseFloat(r2.dataset.total) || 0; prop = JSON.parse(r2.dataset.propuesta || '{}');
+        pinta();
+      })
+      .catch(function () { if (n === vez && nota) { nota.textContent = 'Bici guardada, pero no se han podido actualizar los km de arriba: recarga la página.'; nota.hidden = false; } });
   });
   pinta();
 })();

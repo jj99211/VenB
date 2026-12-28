@@ -2,6 +2,13 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.30
+
+- **VenB móvil, recalcular en ruta:** si vas adelantado o retrasado, el botón **↻ Recalcular desde aquí** (en la hoja de **⏱ Plan**) cuenta el resto del plan desde donde estás y a la hora que es, con las mismas velocidades y paradas, y dice la nueva hora de llegada y la que tenías. **Volver al plan inicial** lo deshace. Si estás en un punto con parada, pregunta si ya la has hecho. También actualiza la previsión del tiempo con las horas nuevas; sin cobertura, lo hace sola al recuperarla.
+- **VenB móvil, cierres de los brevets:** la hoja del plan avisa de todos los controles a los que llegarías fuera de cierre, no solo del próximo. Los cierres no cambian al recalcular.
+- **Cierre del mes, bici de cada salida:** al cambiarla, la página ya no se recarga ni se cierra la lista de salidas: se actualizan solo los km y puedes seguir con la siguiente. Lo que hayas escrito en las casillas se conserva.
+- **Cierre del mes, Meses anteriores:** la lista enseña los 12 últimos meses; los demás siguen ahí, desplazándola.
+
 ## 4.29
 
 - **VenB móvil, solo la ruta que abres:** con una ruta abierta, el mapa ya no enseña las demás guardadas (salían en morado, con sus horas). Para verlas juntas sigue el botón **🗺 Ver todas en el mapa**, debajo de Mis rutas.

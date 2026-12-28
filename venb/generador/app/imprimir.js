@@ -148,7 +148,7 @@ const VenBImprimir = (() => {
   // res: el plan de calcular(D, salida); conSalida: si hay hora de salida; conLimite: cierres; ns: tramos de noche
   function infografia(D, res, conSalida, conLimite, ns, ICONOS = {}) {
     const total = D.total_km, X = ejeX(total), fin = res[res.length - 1], s0 = res[0].salida;
-    const mov = res.reduce((a, r, i) => a + (i ? (r.llegada - res[i - 1].salida) / 60e3 : 0), 0), par = res.reduce((a, r) => a + (r.parada || 0), 0);
+    const mov = res.reduce((a, r, i) => a + (i ? (r.llegada - res[i - 1].salida) / 60e3 : 0), 0) - (res.rec ? res.rec.dif / 60e3 : 0), par = res.reduce((a, r) => a + (r.parada || 0), 0);
     const momento = d => conSalida ? hhmm(d) + (d.toDateString() !== s0.toDateString() ? ` (${fecha(d).slice(0, 5)})` : "") : "+" + durHM((d - s0) / 60e3);
     let h = `<h1>${esc(D.nombre)}</h1>` + (D.subtitulo ? `<p class="sub">${esc(D.subtitulo)}</p>` : "");
     h += `<div class="cifras"><div><b>${kmT(total)} km</b>distancia</div><div><b>+${Math.round(D.total_asc).toLocaleString("es")} m</b>desnivel</div>`

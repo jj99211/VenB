@@ -141,6 +141,7 @@ label.casilla { flex-direction:row; align-items:center; gap:6px; color:var(--tex
 /* caja con scroll a partir de ~15 filas; la cabecera queda fija dentro de la caja */
 /* Histórico: lista de actividades en una caja con scroll (unas 16 filas a la vista, sin pasar del 75 % de la pantalla), cabecera fija */
 .tabla-caja { max-height:min(52rem, 75vh); overflow:auto; border:1px solid var(--borde); border-radius:6px; }
+.doce-filas { max-height:calc(13 * 38px + 2px); }
 .tabla-caja th { position:sticky; top:0; background:var(--panel); z-index:1; box-shadow:0 1px 0 var(--borde); }
 .tabla-brevets { max-height:34rem; overflow-y:auto; overflow-x:hidden; border:1px solid var(--borde); border-radius:6px; }
 .tabla-brevets table { font-size:.85rem; table-layout:auto; }

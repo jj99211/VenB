@@ -467,7 +467,10 @@ function calcular(D, salida, oficial, ritmo) {
 function horaEnKm(res, km) {
   let i = 1; while (i < res.length - 1 && res[i].km < km) i++;
   const a = res[i - 1], b = res[i], f = Math.max(0, Math.min(1, (km - a.km) / Math.max(b.km - a.km, 1e-9)));
-  return new Date(a.salida.getTime() + f * (b.llegada - a.salida));
+  // plan recalculado en ruta: el tramo donde se recalculó tiene un extremo desplazado y el otro no
+  const rec = res.rec, mueve = k => rec && k > rec.km ? rec.dif : 0;
+  const sa = a.salida.getTime() - mueve(a.km), lb = b.llegada.getTime() - mueve(b.km);
+  return new Date(sa + f * (lb - sa) + (rec && km >= rec.km ? rec.dif : 0));
 }
 function interp(xs, ys, x) {
   let i = 1; while (i < xs.length - 1 && xs[i] < x) i++;
@@ -721,7 +724,7 @@ $("s-quitar").onclick = () => { ponerSalida(""); $("salida").onchange(); };
 $("salida").onchange = () => {
   const m = meta(); if (!m.rutas[rutaId]) return;
   m.rutas[rutaId].salida = $("salida").value ? new Date($("salida").value).toISOString() : null;
-  delete m.rutas[rutaId].salidaOficial; delete m.rutas[rutaId].empezada; guardarMeta(m);
+  delete m.rutas[rutaId].salidaOficial; delete m.rutas[rutaId].empezada; delete m.rutas[rutaId].recalculo; guardarMeta(m);
   refrescarPlan();
 };
 // velocidad media en movimiento (4.27): escala el plan entero (cuestas y fatiga incluidas); las paradas y los cierres no cambian
@@ -735,7 +738,7 @@ function cambiarMedia(v) {
   const orig = Math.round(mediaOriginal(D) * 10) / 10;
   if (v && v !== orig) r.media = v; else delete r.media;
   // empezada antes de hora: se sigue yendo en hora en el sitio donde se empezó
-  if (r.empezada) { guardarMeta(m); const s = new Date(r.salida); r.salida = new Date(r.empezada.t - (horaEnKm(planRuta(s), r.empezada.km) - s)).toISOString(); }
+  if (r.empezada) { guardarMeta(m); const s = new Date(r.salida); r.salida = new Date(r.empezada.t - (horaEnKm(planInicial(s), r.empezada.km) - s)).toISOString(); }
   guardarMeta(m); ponerMedia(); if (r.salida) ponerSalida(aLocal(new Date(r.salida))); refrescarPlan();
 }
 $("s-media").onchange = () => {
@@ -936,9 +939,25 @@ function mediaOriginal(R) {
   const s0 = new Date(2000, 0, 1), r = calcular(R, s0), mov = r.reduce((a, p, i) => a + (i ? p.llegada - r[i - 1].salida : 0), 0);
   return mov > 0 ? R.total_km / (mov / 3600e3) : 20;
 }
-function planRuta(salida) {
+function planInicial(salida) {
   const r = meta().rutas[rutaId] || {};
   return calcular(D, salida, r.salidaOficial ? new Date(r.salidaOficial) : null, r.media ? r.media / mediaOriginal(D) : 1);
+}
+// el plan vigente: el inicial o, si se recalculó en ruta (rutas[id].recalculo = {t, km, …}), el mismo con todo lo que
+// queda desde ese km desplazado para ir allí justo en hora. Velocidades, paradas y cierres no cambian; lo ya hecho, tampoco
+function planRuta(salida) {
+  const res = planInicial(salida), rec = (meta().rutas[rutaId] || {}).recalculo;
+  if (!rec) return res;
+  const dif = rec.t - horaEnKm(res, rec.km);
+  for (const p of res) if (p.km > rec.km) { p.llegada = new Date(p.llegada.getTime() + dif); p.salida = new Date(p.salida.getTime() + dif); }
+  res.rec = { km: rec.km, dif };
+  return res;
+}
+// junto al sitio donde se recalculó, el GPS baila: cuenta como ese mismo km
+const JUNTO_KM = 0.3;
+function kmDelPlan(km) {
+  const rec = (meta().rutas[rutaId] || {}).recalculo;
+  return rec && Math.abs(km - rec.km) <= JUNTO_KM ? rec.km : km;
 }
 // todavía no es la hora de salida: ni adelanto ni retraso, ni tiempos relativos (4.27)
 function antesDeSalir() { const { salida } = horario(); return !!salida && Date.now() < salida.getTime(); }
@@ -947,19 +966,21 @@ const horario = () => ({ salida: (meta().rutas[rutaId] || {}).salida ? new Date(
 
 function ubicar(pos, recalcular) {
   if (!D) return;
+  falloRecalculo = null;
   const lat = pos.coords.latitude, lon = pos.coords.longitude, ahora = recalcular && ultimo ? ultimo.ahora : new Date();
   const { salida } = horario(), antes = antesDeSalir();
   if (ultimo && ultimo.antes && !antes) ultimoKm = null;      // lo andado antes de la salida no cuenta como recorrido
   const { min, candidatos } = enTrack(lat, lon);
   const res = planRuta(salida || ahora);
-  const { c, dudosa } = elegirPasada(candidatos, salida, res, ahora, antes), kmAntes = ultimoKm;
-  ultimoKm = c.km; ultimo = { pos, ahora, min, km: c.km, res, antes, pasos: candidatos.map(x => x.km) };
-  const m = meta(); if (m.rutas[rutaId] && !antes) { m.rutas[rutaId].ultimoKm = c.km; m.rutas[rutaId].ultimoT = Date.now(); guardarMeta(m); }
+  const { c, dudosa } = elegirPasada(candidatos, salida, res, ahora, antes), kmAntes = ultimoKm, km = kmDelPlan(c.km);
+  ultimoKm = km; ultimo = { pos, ahora, min, km, res, antes, pasos: candidatos.map(x => x.km) };
+  const m = meta(); if (m.rutas[rutaId] && !antes) { m.rutas[rutaId].ultimoKm = km; m.rutas[rutaId].ultimoT = Date.now(); guardarMeta(m); }
   if (yo) capasRuta.removeLayer(yo);
   yo = L.marker([lat, lon], { icon: L.divIcon({ className: "yo" + (marcaKm != null ? " parpadea" : ""), iconSize: [22, 22] }), zIndexOffset: 2000 }).addTo(capasRuta);
   if (!libre) mapa.setView([lat, lon], Math.max(mapa.getZoom(), 14));
   comprobarFinal(kmAntes); dibujarPerfil(); pintarSeguimiento(); pintarPlan();
   if (dudosa && min <= 500) preguntarPasada();
+  if (!recalcular) reintentarTiempo();
 }
 
 // Tramos de ida y vuelta (4.06): la ruta pasa varias veces por aquí. Orden:
@@ -994,7 +1015,14 @@ function textoPasada(km) {         // «km 12,3 · hacia La Pandera (cima)»: el
 }
 function cambiarPasada(km) {
   if (!ultimo) return;
-  const m = meta(); if (m.rutas[rutaId]) { m.rutas[rutaId].pasada = { km, t: Date.now() }; guardarMeta(m); }
+  const m = meta(), r = m.rutas[rutaId];
+  if (r) {
+    r.pasada = { km, t: Date.now() };
+    const rehacer = r.recalculo && r.recalculo.t === ultimo.ahora.getTime();      // se recalculó en la pasada equivocada
+    if (rehacer) delete r.recalculo;
+    guardarMeta(m);
+    if (rehacer) { ultimo.km = km; fijarRecalculo(km, ultimo.ahora); return; }
+  }
   ultimoKm = km; ultimo.km = km;
   const m2 = meta(); if (m2.rutas[rutaId]) { m2.rutas[rutaId].ultimoKm = km; m2.rutas[rutaId].ultimoT = Date.now(); guardarMeta(m2); }
   dibujarPerfil(); pintarSeguimiento(); pintarPlan();
@@ -1064,12 +1092,15 @@ function tarjetaProximos(res, km, { salida, conLimite, llegaA, enMin }) {
 function htmlPasadas(km) {        // la ruta pasa varias veces por aquí: botones para elegir otra pasada
   if (!ultimo || ultimo.min > 500 || !ultimo.pasos || ultimo.pasos.length < 2) return "";
   return `<p class="suave">La ruta pasa ${ultimo.pasos.length === 2 ? "dos" : ultimo.pasos.length} veces por aquí: se toma el <b>km ${kmTxt(km)}</b>. ¿No es esa? Toca la tuya:</p><p class="pasadas">`
-    + ultimo.pasos.filter(x => Math.abs(x - km) > 0.05).map(x => `<button type="button" class="boton discreto" data-pasada="${x}">${textoPasada(x)}</button>`).join(" ") + "</p>";
+    + ultimo.pasos.filter(x => Math.abs(x - km) > JUNTO_KM + 0.05).map(x => `<button type="button" class="boton discreto" data-pasada="${x}">${textoPasada(x)}</button>`).join(" ") + "</p>";
 }
 function ponerHojaTexto(h) {
   $("hoja-texto").innerHTML = h;
   $("hoja-texto").querySelectorAll("[data-pasada]").forEach(x => { x.onclick = () => cambiarPasada(+x.dataset.pasada); });
   const v = $("volver-oficial"); if (v) v.onclick = volverAlHorario;
+  if ($("recalcular")) $("recalcular").onclick = recalcular;
+  if ($("volver-inicial")) $("volver-inicial").onclick = volverAlPlanInicial;
+  notaTiempo();
 }
 // ---------- antes de la hora de salida (4.27): la hoja avisa de la hora y pregunta si se quiere empezar ya
 let relojSalida = null;
@@ -1104,8 +1135,8 @@ function empezarYa() {
   const m = meta(), r = m.rutas[rutaId]; if (!r || !r.salida) return;
   const ahora = new Date(), s = new Date(r.salida), km = ultimo && ultimo.min <= 500 ? ultimo.km : 0;
   // la salida del plan se coloca de forma que aquí y ahora se vaya justo en hora
-  const nueva = new Date(ahora.getTime() - (horaEnKm(planRuta(s), km) - s));
-  r.salidaOficial = r.salidaOficial || r.salida; r.salida = nueva.toISOString(); r.empezada = { t: ahora.getTime(), km };
+  const nueva = new Date(ahora.getTime() - (horaEnKm(planInicial(s), km) - s));
+  r.salidaOficial = r.salidaOficial || r.salida; r.salida = nueva.toISOString(); delete r.recalculo; r.empezada = { t: ahora.getTime(), km };
   if (ultimo && ultimo.pasos.length > 1) r.pasada = { km, t: ahora.getTime() };
   guardarMeta(m);
   if (ultimo) ultimo.ahora = ahora;
@@ -1113,13 +1144,79 @@ function empezarYa() {
 }
 function volverAlHorario() {
   const m = meta(), r = m.rutas[rutaId]; if (!r || !r.salidaOficial) return;
-  r.salida = r.salidaOficial; delete r.salidaOficial; delete r.empezada; guardarMeta(m);
+  r.salida = r.salidaOficial; delete r.salidaOficial; delete r.empezada; delete r.recalculo; guardarMeta(m);
   ponerSalida(aLocal(new Date(r.salida))); refrescarPlan();
+}
+// ---------- recalcular en ruta: el resto del plan cuenta desde aquí y ahora, con las mismas velocidades y paradas
+const POS_VALE_MS = 60e3;                  // posición más antigua que esto: se pide otra antes de recalcular
+let falloRecalculo = null;                 // ruta en la que no se pudo obtener la posición: la hoja lo dice
+function recalcular() {
+  falloRecalculo = null;
+  if (ultimo && Date.now() - ultimo.ahora < POS_VALE_MS) { recalcularAqui(); return; }
+  if (!navigator.geolocation) { errorPos({}); return; }
+  const b = $("recalcular"), id = rutaId; b.disabled = true; b.textContent = "Buscando tu posición…";
+  navigator.geolocation.getCurrentPosition(p => {
+    if (!D || rutaId !== id) return;
+    ubicar(p);
+    if (!$("pasada-dlg").open) recalcularAqui();      // si no se sabe en qué pasada está, primero la elige
+  }, e => {
+    errorPos(e); if (!D || rutaId !== id) return;
+    falloRecalculo = rutaId; pintarPlan();
+  }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 });
+}
+function recalcularAqui() {
+  const { salida } = horario();
+  if (!D || !ultimo || !salida || ultimo.min > 500 || antesDeSalir() || terminada()) return;
+  // junto a un punto con parada, el GPS no dice si ya se ha hecho: se pregunta
+  const res = ultimo.res, p = res.find((q, i) => i > 0 && i < res.length - 1 && q.parada > 0 && Math.abs(q.km - ultimo.km) <= JUNTO_KM);
+  if (!p) { fijarRecalculo(ultimo.km); return; }
+  $("recalculo-caja").innerHTML = `<p>Estás en <b>${esc(p.nombre || "un punto con parada")}</b>, con una parada prevista de ${durHM(p.parada)}. ¿La has hecho ya?</p>`
+    + `<p class="botones-empezar"><button type="button" class="boton principal" id="parada-hecha">Sí, salgo ahora</button> <button type="button" class="boton principal" id="parada-falta">No, cuéntala</button></p>`;
+  $("parada-hecha").onclick = () => fijarRecalculo(p.km + 0.01);
+  $("parada-falta").onclick = () => fijarRecalculo(p.km - 0.01);
+}
+function fijarRecalculo(km, cuando) {
+  const m = meta(), r = m.rutas[rutaId]; if (!r || !r.salida || !ultimo) return;
+  const ahora = cuando || new Date(), ini = planInicial(new Date(r.salida));
+  r.recalculo = { t: ahora.getTime(), km, dif: (ahora - horaEnKm(ini, km)) / 60e3, final: ini[ini.length - 1].llegada.getTime() };
+  if (ultimo.pasos.length > 1) r.pasada = { km, t: ahora.getTime() };
+  guardarMeta(m);
+  ultimo.ahora = ahora; refrescarPlan();
+}
+function volverAlPlanInicial() {
+  const m = meta(), r = m.rutas[rutaId]; if (!r || !r.recalculo) return;
+  delete r.recalculo; guardarMeta(m); refrescarPlan();
+}
+// botón de recalcular y, si ya se hizo, desde dónde y qué ha cambiado
+function cajaRecalculo(res) {
+  const rec = (meta().rutas[rutaId] || {}).recalculo;
+  let h = `<div id="recalculo-caja">`;
+  if (rec) {
+    const d = Math.abs(rec.dif) < 2 ? "ibas en hora" : `llevabas ${durHM(Math.abs(rec.dif))} de ${rec.dif > 0 ? "retraso" : "adelanto"}`;
+    h += `<p>↻ Plan recalculado a las <b>${diaHora(new Date(rec.t))}</b> en el km ${kmTxt(rec.km)}: ${d}. Final según el plan: <b>${diaHora(res[res.length - 1].llegada)}</b> (antes, ${diaHora(new Date(rec.final))}).</p>`;
+  }
+  return h + `<p class="botones-empezar"><button type="button" class="boton ${rec ? "discreto" : "principal"}" id="recalcular">↻ Recalcular desde aquí</button>`
+    + (rec ? ` <button type="button" class="boton discreto" id="volver-inicial">Volver al plan inicial</button>` : "") + `</p>`
+    + `<p class="suave" id="recalculo-nota">${falloRecalculo === rutaId ? `<b class="mal">No se ha podido obtener tu posición: el plan no ha cambiado.</b>` : rec ? "" : "El resto del plan contará desde este punto y esta hora, con las mismas velocidades y paradas, y se actualizará la previsión del tiempo."}</p>`
+    + (rec ? `<p class="suave" id="recalculo-tiempo" aria-live="polite"></p>` : "") + `</div>`;
+}
+// brevets: controles que quedan a los que se llegaría fuera de cierre o, tras recalcular, el margen más justo
+function avisoCierres(res, km, llegaA) {
+  const cs = res.filter(p => p.control && p.km > km + 0.05).map(p => ({ p, m: (p.cierre - llegaA(p)) / 60e3 }));
+  if (!cs.length) return "";
+  const nombre = p => esc((p.control ? p.control + " " : "") + p.nombre), fuera = cs.filter(x => x.m < -TOLERANCIA);
+  if (fuera.length) return `<div class="aviso mal"><b>Fuera de cierre a este ritmo:</b><br>`
+    + fuera.map(({ p, m }) => `${nombre(p)}: llegas ${diaHora(llegaA(p))}, cierra ${diaHora(p.cierre)} (${durHM(-m)} tarde)`).join("<br>") + `</div>`;
+  if (!res.rec) return "";
+  const x = cs.reduce((a, b) => b.m < a.m ? b : a);
+  return `<div class="aviso bien">Llegas dentro del cierre a todos los controles que quedan. El más justo, ${nombre(x.p)}: ${x.m < 0 ? durHM(-x.m) + " tarde, dentro de la tolerancia" : "margen de " + durHM(x.m)}.</div>`;
 }
 // tras cambiar la hora de salida o la velocidad: plan, perfil, noche y previsión del tiempo
 function refrescarPlan() {
   if (ultimo) ubicar(ultimo.pos, true); else pintarPlan();
-  dibujarPerfil(); pintarInfoRuta(); tiempoAlAbrir(true);
+  dibujarPerfil(); pintarInfoRuta();
+  const m = meta(); if (m.rutas[rutaId]) { m.rutas[rutaId].planCambiado = Date.now(); guardarMeta(m); }
+  tiempoAlAbrir(true);
 }
 function pintarPlan() {
   const b = $("plan");
@@ -1133,7 +1230,7 @@ function pintarPlan() {
     let h = `<p class="grande bien">🏁 Ruta terminada</p><table>`
       + `<tr><td>Llegada al final</td><td>${diaHora(llegada)}</td></tr>`;
     if (total != null) {
-      const plan = planRuta(salida), previsto = (plan[plan.length - 1].llegada - inicio) / 60e3, dif = total - previsto;
+      const plan = planInicial(salida), previsto = (plan[plan.length - 1].llegada - inicio) / 60e3, dif = total - previsto;
       h += `<tr><td>Salida${emp && emp.km > 0.5 ? ` (km ${kmTxt(emp.km)})` : ""}</td><td>${diaHora(inicio, llegada)}</td></tr>`
         + `<tr><td><b>Tiempo total</b></td><td><b>${durHM(total)}</b></td></tr>`
         + `<tr><td>Según el plan</td><td>${durHM(previsto)}</td></tr>`
@@ -1180,6 +1277,7 @@ function pintarPlan() {
     h += `<p class="grande ${malo ? "mal" : "bien"}">${txt}</p>`;
     b.className = malo ? "mal" : "bien";
     b.textContent = "⏱ " + (Math.abs(delta) < 2 ? "En plan" : (delta < 0 ? "−" : "+") + durHM(Math.abs(delta)));
+    h += cajaRecalculo(res) + (conLimite ? avisoCierres(res, km, llegaA) : "");
   } else {
     h += `<p class="suave">Pon la <b>hora de salida</b> (abajo) para ver la hora prevista en cada control.</p>`;
     b.className = "neutro"; b.textContent = "⏱ Plan";
@@ -1271,7 +1369,8 @@ function pasoPrevisto() {
     const dif = ultimo.ahora - horaEnKm(res, ultimo.km);
     return { hora: km => new Date(horaEnKm(res, km).getTime() + dif), desde: ultimo.km };
   }
-  return { hora: km => horaEnKm(res, km), desde: 0 };
+  // recalculado y sin posición reciente: lo que queda, desde donde se recalculó
+  return { hora: km => horaEnKm(res, km), desde: res.rec ? res.rec.km : 0, recalculado: !!res.rec };
 }
 function puntosTiempo(pp) {
   const opc = { min: 10, max: 60 };      // cada 10 km (más en rutas de más de 600 km), para los rótulos del mapa
@@ -1282,12 +1381,38 @@ function puntosTiempo(pp) {
 }
 // al abrir una ruta con hora de salida, con cobertura y dentro del alcance de la previsión: se consulta sola (si la
 // guardada tiene más de una hora) para que las ventanas del mapa la enseñen
-async function tiempoAlAbrir(cambio) {      // cambio: otra hora de salida o velocidad, se consulta de nuevo
-  const id = rutaId, g = tiempos()[id], pp = pasoPrevisto();
-  if (!pp || !navigator.onLine || (!cambio && g && Date.now() - g.hora < 3600e3)) return;
+// Si el plan cambia y no hay cobertura, la previsión guardada es de las horas de antes: queda pendiente y se consulta
+// sola al recuperarla (evento «online» o, si el navegador no avisa, con la siguiente posición).
+let vezTiempo = 0, consultandoTiempo = false, intentoTiempo = 0;
+function tiempoPendiente() {
+  const r = meta().rutas[rutaId] || {}, g = tiempos()[rutaId];
+  return !!r.planCambiado && (!g || g.hora < r.planCambiado);
+}
+async function tiempoAlAbrir(cambio) {      // cambio: otra hora de salida, velocidad o plan recalculado, se consulta de nuevo
+  const id = rutaId, g = tiempos()[id], pp = pasoPrevisto(), vez = ++vezTiempo;
+  consultandoTiempo = false;
+  if (!pp || !navigator.onLine || (!cambio && g && Date.now() - g.hora < 3600e3 && !tiempoPendiente())) { notaTiempo(); return; }
   const pts = puntosTiempo(pp);
   if (VenBTiempo.impedimento(pts)) return;
-  try { const prev = await VenBTiempo.consultar(pts); if (rutaId === id) { guardarTiempo(id, prev); pintarTiempo(); pintarPlan(); } } catch (e) {}
+  consultandoTiempo = true; intentoTiempo = Date.now(); notaTiempo();
+  let prev = null;
+  try { prev = await VenBTiempo.consultar(pts); } catch (e) {}
+  if (vez !== vezTiempo || rutaId !== id) return;      // hay otra consulta posterior: esta ya no vale
+  consultandoTiempo = false;
+  if (prev) { guardarTiempo(id, prev); pintarTiempo(); if (!$("parada-hecha")) pintarPlan(); }
+  notaTiempo();
+}
+function reintentarTiempo() {
+  if (D && navigator.onLine && !consultandoTiempo && tiempoPendiente() && Date.now() - intentoTiempo > 120e3) tiempoAlAbrir(true);
+}
+window.addEventListener("online", () => { intentoTiempo = 0; reintentarTiempo(); });
+// tras recalcular, la hoja dice si la previsión es ya la de las horas nuevas
+function notaTiempo() {
+  const el = $("recalculo-tiempo"); if (!el) return;
+  const g = tiempos()[rutaId];
+  el.textContent = consultandoTiempo ? "🌦 Actualizando la previsión con las horas nuevas…"
+    : !tiempoPendiente() ? (g ? `🌦 Previsión actualizada a las ${diaHora(new Date(g.hora))}.` : "")
+    : (g ? "🌦 No se ha podido actualizar la previsión: la que ves es de las horas de antes." : "🌦 No se ha podido consultar la previsión.") + " Se actualizará sola al recuperar la cobertura.";
 }
 // ventanas del mapa: un punto de la ruta o un sitio del track, con la hora de paso (con horario), el tiempo previsto
 // (el último consultado) y el enlace a Street View
@@ -1433,7 +1558,7 @@ async function verTiempo() {
   try {
     const prev = await VenBTiempo.consultar(pts);
     guardarTiempo(rutaId, prev); pintarTiempo();
-    out.innerHTML = (desde ? `<p class="suave">Desde donde estás (km ${kmTxt(desde)}), con tu adelanto o retraso sobre el plan.</p>` : "") + VenBTiempo.html(prev, { trazo: D.trazo });
+    out.innerHTML = (desde ? `<p class="suave">${pp.recalculado ? `Desde el km ${kmTxt(desde)}, donde recalculaste el plan.` : `Desde donde estás (km ${kmTxt(desde)}), con tu adelanto o retraso sobre el plan.`}</p>` : "") + VenBTiempo.html(prev, { trazo: D.trazo });
   } catch (e) { out.innerHTML = vieja("No se ha podido consultar la previsión (mala cobertura)."); }
 }
 $("ver-tiempo").onclick = verTiempo;
@@ -1887,7 +2012,7 @@ function abrirCompartida(id, enl) {      // ya estaba en el móvil: no se cambia
   const m = meta(), r = m.rutas[id];
   const otra = (enl.salida && (!r.salida || +new Date(enl.salida) !== +new Date(r.salidaOficial || r.salida))) || (enl.media && enl.media !== r.media);
   if (otra && confirm(`Ya tienes «${r.nombre}» en el móvil. ¿Usar ${[enl.salida && "la hora de salida (" + fechaTxt(new Date(enl.salida)) + ")", enl.media && "la velocidad (" + String(enl.media).replace(".", ",") + " km/h)"].filter(Boolean).join(" y ")} del enlace?`)) {
-    if (enl.salida) { r.salida = enl.salida; delete r.salidaOficial; delete r.empezada; }
+    if (enl.salida) { r.salida = enl.salida; delete r.salidaOficial; delete r.empezada; delete r.recalculo; }
     if (enl.media) r.media = enl.media;
     guardarMeta(m);
   }
