@@ -28,8 +28,8 @@
 {% if request.args.error %}<div class="aviso alto">{{ request.args.error }}</div>{% endif %}
 {% if a.avisos %}<div class="aviso medio"><b>Avisos:</b><ul class="lista">{% for x in a.avisos %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
 
-<section class="panel">
-  <h2>Datos de la ruta</h2>
+<details class="panel plegable" id="t-datos-de-la-ruta" open>
+  <summary><h2>Datos de la ruta</h2></summary>
   <div class="linea-campos">
     <label>Nombre<input id="nombre" maxlength="80" size="28" data-guardar="{{ url_for('plan_nombre', pid=e.id) }}" aria-describedby="nombre-aviso"> <span id="nombre-aviso" class="suave" aria-live="polite"></span></label>
     <label>Subtítulo <span class="suave">(opcional)</span><input id="subtitulo" maxlength="120" size="28" placeholder="Madrid · Gijón · Madrid"></label>
@@ -37,10 +37,10 @@
   <p class="suave" id="origen-hoja">{{ a.puntos|length }} puntos de la hoja, {{ a.puntos|selectattr('control')|list|length }} controles.
     {% if a.anclas %}Controles colocados con {{ a.anclas }} waypoints del GPX.{% endif %}
     {% if a.salida %}La salida y el límite vienen de la hoja de ruta.{% else %}La hoja no trae salida ni límite: rellénalos en «Planificación temporal».{% endif %}</p>
-</section>
+</details>
 
-<section class="panel" id="panel-horario">
-  <h2>Planificación temporal</h2>
+<details class="panel plegable" id="panel-horario" open>
+  <summary><h2>Planificación temporal</h2></summary>
   {% if p and p.aviso_migracion %}<div class="aviso medio">{{ p.aviso_migracion }}</div>{% endif %}
   <div class="linea-campos">
     <label class="casilla"><input type="checkbox" id="sin-salida"> Sin hora de salida concreta</label>
@@ -77,10 +77,10 @@
       <p class="suave">«Aplicar» pone cada parada en la tabla de Previsión como punto de tipo «Dormir» con su descanso (si ya hay un punto a menos de 1 km, se usa ese) y vuelve a calcular la ruta.</p>
     </div>
   </div>
-</section>
+</details>
 
-<section class="panel">
-  <h2>Velocidad y paradas</h2>
+<details class="panel plegable" id="t-velocidad-y-paradas" open>
+  <summary><h2>Velocidad y paradas</h2></summary>
   <div class="linea-campos">
     <label>Velocidad media en movimiento (km/h)
       <span class="ajuste"><input id="velocidad" inputmode="decimal" size="6">
@@ -93,10 +93,10 @@
   <p><button type="button" class="discreto" id="ajustar-objetivo" hidden>Ajustar la velocidad al tiempo objetivo</button></p>
   <p class="suave" id="vel-nota"></p>
   {% if reciente %}<p class="suave">Tu media reciente sale de {{ reciente.n }} salidas en exterior de {{ reciente.km_min }} km o más del último año (tiempo en movimiento). La de partida es la de la tabla por defecto, según el perfil de esta ruta.</p>{% endif %}
-</section>
+</details>
 
-<section class="panel">
-  <h2>Previsión</h2>
+<details class="panel plegable" id="t-prevision" open>
+  <summary><h2>Previsión</h2></summary>
   <div class="cifras" id="resumen"></div>
   <div class="graf" id="perfil" aria-label="Perfil de la ruta"></div>
   <p>Aquí puedes completar la ruta con puntos de paso o de control. En cada punto, 📍 lo sitúa en el mapa; indica la parada en minutos (si la dejas vacía, se usa la de «Velocidad y paradas») y elige su tipo. Cuando termines, pulsa <b>Actualizar los puntos</b>: VenB los ordena por km, renumera los controles y recalcula la ruta.</p>
@@ -115,7 +115,7 @@
     </tr></thead><tbody></tbody></table>
   </div>
 
-</section>
+</details>
 
 <section class="panel" id="documentos">
   <details class="plegable" id="pleg-documentos" open><summary><h2>Documentos</h2></summary>

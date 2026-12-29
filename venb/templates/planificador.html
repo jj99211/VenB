@@ -6,8 +6,8 @@
   <div class="botones-nav"><a class="boton-nav" href="{{ url_for('puertos') }}">⛰ Ver perfiles de puertos de rutas analizadas</a></div></div>
 <p class="suave">Sube el track y la hoja de ruta de una prueba: VenB calcula a qué hora pasarás por cada punto según la pendiente de cada tramo y tus paradas, y genera la tabla de tiempos, la infografía «Plan de Ruta», los mapas ilustrados y una página interactiva.</p>
 {% if error %}<div class="aviso alto">{{ error }}</div>{% endif %}
-<section class="panel">
-  <h2>Nueva ruta</h2>
+<details class="panel plegable" id="t-nueva-ruta" open>
+  <summary><h2>Nueva ruta</h2></summary>
   <form class="linea" method="post" action="{{ url_for('plan_nuevo') }}" enctype="multipart/form-data">
     <label>Track (GPX)<input type="file" name="gpx" accept=".gpx" required></label>
     <label>Hoja de ruta (PDF, ODT, ODS, XLSX o CSV; opcional)<input type="file" name="hoja" accept="{{ ext_hoja|replace(' ', '') }}"></label>
@@ -40,9 +40,9 @@
     <p>Las pruebas de 1200 km o más se planifican como «Super Brevet» (de 1200 a 2000 km): las de 1300 km o más tienen otras medias mínimas para toda la prueba (12 km/h hasta 1899 km y 10 km/h desde 1900 km). El tiempo límite oficial no se cambia; para planificar a tu ritmo, pon un tiempo objetivo. Reglamentos: <a href="https://www.randonneursmondiaux.org/files/Rules_2019.pdf" target="_blank" rel="noopener">Randonneurs Mondiaux</a> (pruebas de 1200 km o más) y <a href="https://www.audax-club-parisien.com/wp-content/uploads/2026/02/Rules-for-organizer-2026.pdf" target="_blank" rel="noopener">Audax Club Parisien</a> (BRM de hasta 1000 km, reglas para organizadores; en inglés).</p>
     <p>Después de subir la ruta puedes elegir si es un brevet (con su distancia), una Super Randonnée, un Super Brevet o un recorrido libre, para el que indicas tú el tiempo que quieres emplear. En las pruebas oficiales el tiempo límite es el del reglamento; para planificar a tu ritmo, pon un tiempo objetivo.</p>
   </details>
-</section>
-<section class="panel">
-  <h2>Tus rutas</h2>
+</details>
+<details class="panel plegable" id="t-tus-rutas" open>
+  <summary><h2>Tus rutas</h2></summary>
   {% if planes %}<div class="tabla"><table>
     <thead><tr><th>Ruta</th><th>Salida</th><th class="num">km</th><th class="num">Desnivel</th><th>Estado</th><th></th></tr></thead>
     <tbody>{% for x in planes %}<tr>
@@ -54,5 +54,5 @@
     </tr>{% endfor %}</tbody>
   </table></div>
   {% else %}<p class="suave">Todavía no has planificado ninguna ruta.</p>{% endif %}
-</section>
+</details>
 {% endblock %}

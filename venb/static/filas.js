@@ -5,5 +5,6 @@ document.querySelectorAll('.fila-mapas').forEach(fila => {
   const flechas = () => { izq.hidden = carril.scrollLeft < 4; der.hidden = carril.scrollLeft + carril.clientWidth >= carril.scrollWidth - 4; };
   fila.querySelectorAll('.fila-flecha').forEach(b => b.addEventListener('click', () => carril.scrollBy({ left: +b.dataset.fila * carril.clientWidth * 0.9 })));
   carril.addEventListener('scroll', flechas, { passive: true }); addEventListener('resize', flechas); flechas();
+  document.addEventListener('toggle', e => { if (e.target.contains(fila)) flechas(); }, true);      // plegada no tiene ancho
   carril.querySelectorAll('img').forEach(im => im.addEventListener('load', flechas));
 });

@@ -17,4 +17,5 @@ Puedes copiar, distribuir y modificar VenB si:
 ## Quedan fuera de esta licencia
 
 - Los datos personales de cada usuario, guardados en `VenB-datos`, que no forman parte de la aplicación.
+- La tipografía IBM Plex Sans Condensed (`static/fuentes/`), © IBM Corp., con licencia SIL Open Font License 1.1 (`static/fuentes/OFL.txt`).
 - Las dependencias (Flask, pandas y otras), que conservan sus propias licencias.

@@ -287,18 +287,22 @@
     const caja = $('g-juegos');
     caja.replaceChildren();
     D.por_juegos.forEach(b => {
-      const p = document.createElement('section'), h = document.createElement('h2'), g = document.createElement('div');
+      const p = document.createElement('details'), tit = document.createElement('summary'), h = document.createElement('h2'), g = document.createElement('div');
       const det = document.createElement('details'), res = document.createElement('summary'), tab = document.createElement('div');
-      p.className = 'panel';
+      p.className = 'panel plegable'; p.open = true;
+      p.id = 'juegos-' + b.nombre.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      tit.append(h);
       h.textContent = `${b.nombre}: kilómetros por juego de ruedas`;
       g.className = 'graf';
       det.className = 'ver';
       res.textContent = 'Ver datos';
       tab.className = 'tabla';
       det.append(res, tab);
-      p.append(h, g, det);
+      p.append(tit, g, det);
       caja.appendChild(p);
-      apiladas(g, { nombre: h.textContent, cats: b.cats, series: b.series.map((s, i) => ({ ...s, c: c[i] })) });
+      if (window.venbRecordarPlegable) venbRecordarPlegable(p);
+      const dibuja = () => apiladas(g, { nombre: h.textContent, cats: b.cats, series: b.series.map((s, i) => ({ ...s, c: c[i] })) });
+      dibuja(); p.addEventListener('toggle', () => { if (p.open) dibuja(); });      // plegada no tiene ancho
     });
   }
 
@@ -475,16 +479,16 @@
         document.querySelectorAll('details.plegable').forEach(d => d.addEventListener('toggle', () => { if (d.open) pinta(); }));
         let ancho = innerWidth;
         addEventListener('resize', () => { if (innerWidth !== ancho) { ancho = innerWidth; pinta(); } });
-        matchMedia('(prefers-color-scheme: dark)').addEventListener('change', pinta);
       });
       return;
     }
     if ($('g-temporadas')) {
       fetch('/datos/bicis.json').then(r => r.json()).then(D => {
         pintarBicis(D);
+        const caja = $('g-temporadas').closest('details');
+        if (caja) caja.addEventListener('toggle', () => { if (caja.open) pintarBicis(D); });
         let ancho = innerWidth;
         addEventListener('resize', () => { if (innerWidth !== ancho) { ancho = innerWidth; pintarBicis(D); } });
-        matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => pintarBicis(D));
       });
       return;
     }
@@ -520,7 +524,6 @@
         clearTimeout(espera);
         espera = setTimeout(todo, 150);
       });
-      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', todo);
     }).catch(() => {
       document.querySelectorAll('[data-grafica]').forEach(e => {
         e.textContent = 'Aún no hay datos para esta gráfica.';

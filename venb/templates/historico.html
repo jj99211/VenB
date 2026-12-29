@@ -6,48 +6,43 @@
 <p class="suave">Del {{ primero|fecha }} al {{ ultimo|fecha }}. {{ dups|n }} grabaciones de bici solapadas descartadas: se conserva la más larga.</p>
 {{ tarjetas_analisis('historico') }}
 
-<details class="plegable" id="por-anio" open>
+<details class="panel plegable" id="por-anio" open>
   <summary><h2>Kilómetros de bici por {{ 'año' if temporada_txt == 'Año' else 'temporada' }}</h2></summary>
-  <section class="panel">
-    <p class="suave">{% if temporada_txt != 'Año' %}Por temporadas: la {{ anual[0].fecha }} va {{ desc_temporada(anual[0].fecha)|lower }} (el mes de inicio se cambia en Ajustes). {% endif %}{% if temporada_txt == 'Año' %}El año en curso está incompleto. Pulsa un año{% else %}La temporada en curso está incompleta. Pulsa una{% endif %} para ver sus salidas.</p>
+      <p class="suave">{% if temporada_txt != 'Año' %}Por temporadas: la {{ anual[0].fecha }} va {{ desc_temporada(anual[0].fecha)|lower }} (el mes de inicio se cambia en Ajustes). {% endif %}{% if temporada_txt == 'Año' %}El año en curso está incompleto. Pulsa un año{% else %}La temporada en curso está incompleta. Pulsa una{% endif %} para ver sus salidas.</p>
     <div class="graf" id="g-anual" data-grafica></div>
     <div class="tabla"><table>
       <tr><th>{{ temporada_txt }}</th><th class="num">Salidas</th><th class="num">km</th><th class="num">Horas</th><th class="num">Desnivel (m)</th><th class="num">Salida más larga (km)</th></tr>
       {% for a in anual %}<tr><td><a href="?anio={{ a.fecha }}&tipo=bici#actividades" title="{{ desc_temporada(a.fecha) }}">{{ a.fecha }}</a></td><td class="num">{{ a.n|n }}</td><td class="num">{{ a.km|n }}</td><td class="num">{{ a.h|hm }}</td><td class="num">{{ a.desnivel|n }}</td><td class="num">{{ a.maximo|n }}</td></tr>{% endfor %}
     </table></div>
-  </section>
 </details>
 
-<details class="plegable" id="todo">
+<details class="panel plegable" id="todo">
   <summary><h2>Todo tu histórico</h2></summary>
   <div class="rejilla dos bloque">
-    <section class="panel">
-      <h3>Kilómetros acumulados en {{ 'el año' if temporada_txt == 'Año' else 'la temporada' }}</h3>
+    <details class="panel plegable" id="t-kilometros-acumulados-en" open>
+      <summary><h3>Kilómetros acumulados en {{ 'el año' if temporada_txt == 'Año' else 'la temporada' }}</h3></summary>
       <p class="suave">{% if temporada_txt == 'Año' %}El año actual frente al anterior; en gris, los cuatro previos, más claros cuanto más antiguos, con su total al final.{% else %}La temporada actual frente a la anterior; en gris, las cuatro previas, más claras cuanto más antiguas, con su total al final.{% endif %}</p>
       <div class="graf" id="g-acum" data-grafica></div>
       <details class="ver"><summary>Ver datos</summary><div class="tabla"></div></details>
-    </section>
-    <section class="panel">
-      <h3>Salidas según su distancia</h3>
+    </details>
+    <details class="panel plegable" id="t-salidas-segun-su-distancia" open>
+      <summary><h3>Salidas según su distancia</h3></summary>
       <p class="suave">Número de salidas de bici por tramo, en kilómetros.</p>
       <div class="graf" id="g-dist" data-grafica></div>
       <details class="ver"><summary>Ver datos</summary><div class="tabla"></div></details>
-    </section>
+    </details>
   </div>
 </details>
 
-<details class="plegable" id="por-mes">
+<details class="panel plegable" id="por-mes">
   <summary><h2>Kilómetros por mes</h2></summary>
-  <section class="panel">
-    <p class="suave">Cuanto más oscuro, más kilómetros. Se ven de un vistazo tus temporadas.</p>
+      <p class="suave">Cuanto más oscuro, más kilómetros. Se ven de un vistazo tus temporadas.</p>
     <div class="graf" id="g-mapa" data-grafica></div>
-  </section>
 </details>
 
-<details class="plegable" id="actividades" open{% if request.args %} data-abrir{% endif %}>
+<details class="panel plegable" id="actividades" open{% if request.args %} data-abrir{% endif %}>
   <summary><h2>Actividades</h2></summary>
-  <section class="panel">
-  <form class="linea" method="get" action="#actividades">
+    <form class="linea" method="get" action="#actividades">
     <label>Buscar en el título <input name="q" value="{{ q }}"></label>
     <label>{{ temporada_txt }} <select name="anio"><option value="">Todos</option>{% for a in anios %}<option {% if a|string == anio %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></label>
     <label>Tipo <select name="tipo"><option value="">Todos</option><option value="bici" {% if tipo == 'bici' %}selected{% endif %}>Toda la bici</option>{% for t in tipos %}<option {% if t == tipo %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
@@ -66,7 +61,6 @@
       <td>{% if a.bici and a.km >= km_prueba %}{% if a.id|string in en_brevets %}<span class="etiqueta" title="Ya está en la lista de brevets (o es una etapa de una prueba registrada)">En la lista</span>{% else %}<a class="boton-enlace" href="{{ url_for('brevets', actividad=a.id) }}#formulario" title="Abre el formulario de Brevets con los datos de esta actividad">Incluir en la lista de brevets</a>{% endif %}{% endif %}</td>
       <td>{% if a.id|string != 'nan' %}<button type="button" class="discreto ver-resumen" data-url="{{ url_for('actividad_resumen', aid=a.id) }}" title="Resumen: perfil y datos principales" aria-label="Resumen de {{ a.titulo or 'la actividad' }} del {{ a.fecha|fecha }}" aria-haspopup="dialog"><svg class="icono" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="m3 16 5-7 4 4 3-5 6 8"/></svg></button>{% endif %}</td></tr>{% endfor %}
   </table></div>
-  </section>
 </details>
 <script src="{{ url_for('static', filename='bici_actividad.js') }}"></script>
 {% include '_resumen_actividad.html' %}

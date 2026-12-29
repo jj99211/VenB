@@ -11,8 +11,8 @@
 <form method="post" id="form-ajustes">
 <div class="ajustes-rejilla">
 {% if not rutas %}
-  <section class="panel">
-    <h2>Temporada y bicis</h2>
+  <details class="panel plegable" id="t-temporada-y-bicis" open>
+    <summary><h2>Temporada y bicis</h2></summary>
     <div class="campo"><label for="c-mes">La temporada empieza en</label>
       <span class="control"><select id="c-mes" name="mes_inicio_temporada">{% for n, m in meses_temporada %}<option value="{{ n }}" {% if mes_inicio == n %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></span>
       <span class="ayuda">Todas las cuentas anuales van por temporadas: kilómetros por año, acumulados y por mes del Histórico, brevets y bicis. La temporada lleva el año en que se disputa: si empieza entre septiembre y diciembre, esos meses ya cuentan para el año siguiente (con noviembre, del 01/11/2026 al 31/10/2027 es la temporada 2027); si empieza entre febrero y abril, los meses anteriores son de la temporada del año anterior (con abril, el 31/03/2027 cierra la temporada 2026). Con enero, coincide con el año natural. Al cambiarlo se recalcula todo tu historial.</span></div>
@@ -22,42 +22,42 @@
       <span class="control"><input id="c-manda" type="checkbox" name="rodillo_manda" value="1" {% if a.rodillo_manda %}checked{% endif %}></span></div>
     {{ numero('cierre_dia_inicio', 'Recordar el cierre del mes desde el día', min=15, max=28) }}
     {{ numero('cierre_dia_fin', 'hasta el día del mes siguiente', min=1, max=14) }}
-  </section>
+  </details>
 {% endif %}
 {% if not rutas %}
-  <section class="panel">
-    <h2>Avisos de Inicio</h2>
+  <details class="panel plegable" id="t-avisos-de-inicio" open>
+    <summary><h2>Avisos de Inicio</h2></summary>
     {{ numero('dias_sin_actividad', 'Avisar tras días sin actividades', min=1, max=365, unidad='días') }}
     {{ numero('dias_sin_salud', 'Avisar tras días sin datos de salud', min=1, max=365, unidad='días') }}
     {{ numero('dias_sin_peso', 'Avisar tras días sin anotar peso', min=1, max=365, unidad='días') }}
     {{ numero('sueno_referencia_h', 'Referencia de sueño', min=1, max=12, paso=0.5, unidad='h') }}
-  </section>
+  </details>
 {% endif %}
 {% if not rutas %}
-  <section class="panel">
-    <h2>Sensores</h2>
+  <details class="panel plegable" id="t-sensores" open>
+    <summary><h2>Sensores</h2></summary>
     {{ numero('sensores_pct_aviso', 'Avisar si falta un sensor durante más del', ayuda='Porcentaje del tiempo de la sesión con el sensor sin datos o congelado (pulsómetro, potencia, cadencia, velocidad, GPS).', min=1, max=100, unidad='%') }}
     {{ numero('sensores_dias_aviso', 'Revisar las sesiones de los últimos', min=1, max=60, unidad='días') }}
     <div class="campo"><span class="etiqueta-campo">Sensores que se vigilan</span>
       <span class="control casillas">{% for k, t in sensores.items() %}<label class="casilla"><input type="checkbox" name="sensores_vigilar" value="{{ k }}" {% if k in a.sensores_vigilar %}checked{% endif %}> {{ t }}</label>{% endfor %}</span></div>
-  </section>
+  </details>
 {% endif %}
 {% if not rutas %}
-  <section class="panel">
-    <h2>Brevets e Histórico</h2>
+  <details class="panel plegable" id="t-brevets-e-historico" open>
+    <summary><h2>Brevets e Histórico</h2></summary>
     {{ numero('km_aviso_prueba', 'Preguntar por las salidas de más de', ayuda='Las salidas en bici de esta distancia o más que no están en Brevets se ofrecen para registrarlas.', min=50, max=2000, unidad='km') }}
     {{ numero('dias_aviso_prueba', 'Preguntar en Inicio por las de los últimos', ayuda='Las anteriores, en «Salidas largas por clasificar».', min=1, max=3650, unidad='días') }}
     {{ numero('km_enlace_garmin', 'Enlazar a Garmin Connect las actividades de más de', ayuda='En el Histórico, el título abre la actividad en Garmin Connect. 0: todas.', min=0, max=10000, unidad='km') }}
-  </section>
+  </details>
 {% endif %}
 {% if not rutas %}
-  <section class="panel">
-    <h2>Descargas de Garmin</h2>
+  <details class="panel plegable" id="t-descargas-de-garmin" open>
+    <summary><h2>Descargas de Garmin</h2></summary>
     {{ numero('horas_descarga_garmin', 'Traer lo nuevo de Garmin cada', ayuda='Mientras VenB está abierta, al abrir Inicio. Además, al arrancar y con el botón «Traer lo nuevo de Garmin».', min=1, max=48, unidad='h') }}
-  </section>
+  </details>
 {% endif %}
-  <section class="panel">
-    <h2>Planificador</h2>
+  <details class="panel plegable" id="t-planificador" open>
+    <summary><h2>Planificador</h2></summary>
     <div class="campo"><label for="c-base">Mapa de la infografía</label>
       <span class="control"><select id="c-base" name="plan_mapa_base">{% for k, t in estilos_infografia.items() %}<option value="{{ k }}" {% if a.plan_mapa_base == k %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></span></div>
     {{ numero('plan_parada_min', 'Parada en cada control', min=0, max=600, unidad='min') }}
@@ -73,10 +73,10 @@
     <div class="campo"><label for="c-pdf">Comprimir los PDF generados</label>
       <span class="control"><input id="c-pdf" type="checkbox" name="comprimir_pdf" value="1" {% if a.comprimir_pdf %}checked{% endif %}></span>
       <span class="ayuda">{% if ghostscript %}Infografías, fichas y mapas en PDF pasan de unos 10 MB a 1 MB, sin diferencia visible en pantalla ni al imprimir en A4: mejor para publicarlos o mandarlos al móvil. Desmárcalo si los quieres sin tocar para una imprenta.{% else %}Necesita Ghostscript, que no está instalado{% if windows %}: descárgalo de <a href="https://ghostscript.com/releases/gsdnld.html" target="_blank" rel="noopener">ghostscript.com</a> (gratuito) e instálalo; VenB lo usará la próxima vez que generes{% else %} (en Linux, el paquete <code>ghostscript</code>){% endif %}. Sin él, los PDF se guardan tal cual.{% endif %}</span></div>
-  </section>
+  </details>
 {% if not rutas %}
-  <section class="panel">
-    <h2>Peso</h2>
+  <details class="panel plegable" id="t-peso" open>
+    <summary><h2>Peso</h2></summary>
     {% if error_peso %}<div class="aviso medio">No se ha podido cambiar la configuración de la descarga de Garmin. El origen del peso sigue como estaba.</div>{% endif %}
     <div class="campo"><label for="c-peso">Origen del peso</label>
       <span class="control"><select id="c-peso" name="origen_peso" {% if not garmindb or not usar_garmin %}disabled{% endif %}>
@@ -85,11 +85,11 @@
       <span class="ayuda">{% if not usar_garmin %}Garmin Connect está desactivado (ver abajo): el peso se anota a mano en Inicio.
       {% elif garmindb %}Con «Garmin», el peso registrado en Garmin Connect llega con la siguiente descarga. Lo que anotes a mano en Inicio tiene prioridad ese día. Volver a «A mano» no borra los pesos ya descargados.
       {% else %}Para traer el peso de Garmin, antes hay que <a href="{{ url_for('ayuda', capitulo='garmin') }}">instalar la descarga automática</a>.{% endif %}</span></div>
-  </section>
+  </details>
 {% endif %}
 {% if not rutas %}
-  <section class="panel">
-    <h2>Calendario</h2>
+  <details class="panel plegable" id="t-calendario" open>
+    <summary><h2>Calendario</h2></summary>
     <div class="campo"><label for="c-cal">Mi calendario de Google (dirección iCal)</label>
       <span class="control"><input id="c-cal" type="password" name="calendario_url" size="24" maxlength="500" autocomplete="off" placeholder="{{ 'Déjala en blanco para no cambiarla' if conectado else 'https://…ics' }}"></span>
       <span class="ayuda">{% if conectado %}Añadido. {% endif %}En Google Calendar: <b>Configuración</b>, elige el calendario y copia su dirección en formato iCal (termina en <code>.ics</code>; no sirve el enlace para compartir). Es secreta: no la compartas. Se guarda solo en esta instalación y no entra en las copias.</span></div>
@@ -97,14 +97,14 @@
     <div class="campo"><label for="c-rand">Mostrar las pruebas de «{{ a.calendario_defecto_nombre }}»</label>
       <span class="control"><input id="c-rand" type="checkbox" name="calendario_defecto_ver" {% if a.calendario_defecto_ver %}checked{% endif %}></span>
       <span class="ayuda">También se ocultan o muestran en la propia página Calendario.</span></div>
-  </section>
+  </details>
 {% endif %}
 </div>
   <p class="botones"><button>Guardar ajustes</button>
     <button type="submit" class="discreto" formaction="{{ url_for('ajustes_defecto') }}" onclick="return confirm('¿Volver a los valores por defecto de estos apartados? No cambia la temporada, la bici del rodillo, tu calendario, el origen del peso ni la cuenta de Garmin.')">Valores por defecto</button></p>
 </form>
-<section class="panel" id="clubes">
-  <h2>Perfiles de club u organizador</h2>
+<details class="panel plegable" id="clubes" open>
+  <summary><h2>Perfiles de club u organizador</h2></summary>
   <p>Cada perfil guarda el nombre, la web, el texto de la marca y uno o varios logotipos de un club u organizador. Puedes tener <b>todos los perfiles que quieras</b>: al generar los documentos de una ruta, en el Planificador, eliges cuál usar. Su marca va en los mapas, la infografía y la página interactiva, siempre junto a la de VenB. Los colores y los puntos por puerto se usan en la <b>ficha «versión club»</b>, con el logotipo en blanco.</p>
   {% if error_club %}<div class="aviso medio">{{ error_club }}</div>{% endif %}
   {% if ok_club %}<div class="aviso">{{ ok_club }}</div>{% endif %}
@@ -166,10 +166,10 @@
   </details>
   {% else %}<p><a class="boton-enlace" href="{{ url_for('ajustes', nuevo=1, _anchor='club-nuevo') }}">＋ Añadir otro club u organizador</a> <span class="suave">(deja de editar «{{ c.nombre }}»)</span></p>{% endif %}
   </div>
-</section>
+</details>
 {% if not rutas %}
-<section class="panel" id="garmin">
-  <h2>Garmin Connect</h2>
+<details class="panel plegable" id="garmin" open>
+  <summary><h2>Garmin Connect</h2></summary>
   {% if error_garmin %}<div class="aviso medio">{{ error_garmin }}</div>{% endif %}
   {% if ok_garmin %}<div class="aviso">{{ ok_garmin }}</div>{% endif %}
   {% if remoto %}<p>{{ 'Se usa Garmin Connect.' if usar_garmin else 'Garmin Connect está desactivado: solo actividades subidas a mano.' }}</p>
@@ -205,10 +205,10 @@
   {% endif %}
   {% endif %}
   {% endif %}
-</section>
+</details>
 {% endif %}
-<section class="panel" id="copia">
-  <h2>Copia de seguridad e importación</h2>
+<details class="panel plegable" id="copia" open>
+  <summary><h2>Copia de seguridad e importación</h2></summary>
   {% if remoto %}<p class="suave">Solo desde el ordenador donde está instalada VenB.</p>{% else %}
   {% if error_copia %}<div class="aviso medio">{{ error_copia }} No se ha cambiado nada.</div>{% endif %}
   {% if importado %}<div class="aviso">
@@ -227,10 +227,10 @@
   </form>
   <p class="suave">Sirve para dos cosas: <b>restaurar una copia de VenB</b>, que sustituye tus datos por los de la copia, o <b>importar la exportación de tu cuenta de Garmin</b>, que añade tu historial completo (ver <a href="{{ url_for('ayuda', capitulo='garmin') }}">Ayuda</a>). Antes de cambiar nada, VenB guarda el estado actual en <code>VenB-datos/copias/</code>. Puede tardar varios minutos con ficheros grandes.</p>
 {% endif %}
-</section>
+</details>
 {% if not remoto %}
-<section class="panel" id="red">
-  <h2>Acceso desde el móvil o la tablet</h2>
+<details class="panel plegable" id="red" open>
+  <summary><h2>Acceso desde el móvil o la tablet</h2></summary>
   {% if error_red %}<div class="aviso medio">{{ error_red }}</div>{% endif %}
   {% if red.reiniciar %}<div class="aviso medio">Cierra VenB y vuelve a abrirla para aplicar el cambio.</div>{% endif %}
   <p>Permite abrir VenB desde otros equipos conectados a tu misma red (la wifi de casa), con una clave. Solo funciona mientras VenB está abierta en este ordenador.</p>
@@ -244,7 +244,7 @@
   <p>Dirección para el móvil o la tablet: {% if red.direccion %}<b><code>{{ red.direccion }}</code></b>{% else %}la IP de este ordenador seguida de <code>:{{ a.puerto }}</code> (no se ha podido averiguar la IP){% endif %}
   <br><span class="suave">{% if red.abierta and not red.reiniciar %}Acceso abierto: ya puedes usarla.{% elif red.pedido %}Funcionará cuando cierres VenB y vuelvas a abrirla.{% else %}Funcionará cuando actives el acceso y reinicies VenB.{% endif %} Es la IP de este momento: si el router se la cambia al ordenador, aquí aparecerá la nueva.</span></p>
   <p class="suave">Desde otro equipo se puede consultar y anotar todo, pero no cerrar VenB, cambiar la cuenta de Garmin, hacer copias ni cambiar este apartado. Tras 5 claves erróneas seguidas, la entrada se bloquea 10 minutos. No lo actives en redes públicas: la conexión no va cifrada. Al cambiar la clave, los equipos que ya habían entrado tendrán que escribirla de nuevo.</p>
-</section>
+</details>
 {% endif %}
 <script>
 (function () {
@@ -255,11 +255,12 @@
     var compactar = function () {
       rej.classList.add('compacta');
       rej.querySelectorAll(':scope > .panel').forEach(function (p) {
-        p.style.gridRowEnd = 'span ' + Math.ceil((p.getBoundingClientRect().height + 16) / 8);
+        p.style.gridRowEnd = 'span ' + Math.ceil((p.getBoundingClientRect().height + 12) / 8);
       });
     };
     compactar();
     window.addEventListener('resize', compactar);
+    rej.addEventListener('toggle', compactar, true);      // al plegar o desplegar una tarjeta
     window.addEventListener('load', compactar);
     if (document.fonts) document.fonts.ready.then(compactar);
   }

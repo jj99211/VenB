@@ -527,7 +527,7 @@ async function abrirRuta(id, apilar = true) {
   prepararPerfil();
   $("pantalla-lista").hidden = true; $("pie").hidden = true; $("pantalla-ruta").hidden = false; $("hoja").hidden = true;
   if (apilar) history[apilar === "cambiar" ? "replaceState" : "pushState"]({ ruta: id }, "", "?ruta=" + encodeURIComponent(id));
-  ponerSalida(rm && rm.salida ? aLocal(new Date(rm.salida)) : "");
+  mostrarSalida();
   ponerMedia();
   $("seg-nombre").textContent = D.nombre;
   const logo = D.promotor && D.promotor.logo;
@@ -721,6 +721,8 @@ function leerSalida() {
 SAL.forEach(id => { $(id).onchange = () => { const v = leerSalida(); if (v || SAL.every(i => $(i).value === "")) { $("salida").value = v; $("salida").onchange(); } }; });
 $("s-ahora").onclick = () => { const d = new Date(); d.setMinutes(Math.round(d.getMinutes() / 5) * 5, 0, 0); ponerSalida(aLocal(d)); $("salida").onchange(); };
 $("s-quitar").onclick = () => { ponerSalida(""); $("salida").onchange(); };
+// la hora que enseña el bloque «El plan»: la establecida, aunque se empezara antes con «Empezar ahora» (4.31)
+function mostrarSalida() { const r = meta().rutas[rutaId] || {}, s = r.salidaOficial || r.salida; ponerSalida(s ? aLocal(new Date(s)) : ""); }
 $("salida").onchange = () => {
   const m = meta(); if (!m.rutas[rutaId]) return;
   m.rutas[rutaId].salida = $("salida").value ? new Date($("salida").value).toISOString() : null;
@@ -731,7 +733,6 @@ $("salida").onchange = () => {
 function ponerMedia() {
   const r = meta().rutas[rutaId] || {}, orig = Math.round(mediaOriginal(D) * 10) / 10;
   $("s-media").value = r.media || orig;
-  $("s-media-orig").hidden = !r.media; $("s-media-orig").textContent = `Volver a ${String(orig).replace(".", ",")} km/h`;
 }
 function cambiarMedia(v) {
   const m = meta(), r = m.rutas[rutaId]; if (!D || !r) return;
@@ -739,14 +740,41 @@ function cambiarMedia(v) {
   if (v && v !== orig) r.media = v; else delete r.media;
   // empezada antes de hora: se sigue yendo en hora en el sitio donde se empezó
   if (r.empezada) { guardarMeta(m); const s = new Date(r.salida); r.salida = new Date(r.empezada.t - (horaEnKm(planInicial(s), r.empezada.km) - s)).toISOString(); }
-  guardarMeta(m); ponerMedia(); if (r.salida) ponerSalida(aLocal(new Date(r.salida))); refrescarPlan();
+  guardarMeta(m); ponerMedia(); mostrarSalida(); refrescarPlan();
 }
 $("s-media").onchange = () => {
   const v = Math.round(parseFloat(String($("s-media").value).replace(",", ".")) * 10) / 10;
   if (!(v >= 5 && v <= 45)) { ponerMedia(); return; }
-  cambiarMedia(v);
+  // en ruta (4.31), la velocidad nueva es para lo que queda: primero se recalcula desde aquí y ahora
+  if (enRuta()) recalcular(() => cambiarMedia(v)); else cambiarMedia(v);
 };
-$("s-media-orig").onclick = () => cambiarMedia(null);
+const enRuta = () => !!horario().salida && !antesDeSalir() && !terminada() && !!ultimo && !ultimo.antes && ultimo.min <= 500;
+// 4.31: deshace lo cambiado en ruta (recálculo, velocidad y salida adelantada) y deja el plan como se diseñó
+$("restablecer").onclick = () => {
+  const m = meta(), r = m.rutas[rutaId]; if (!D || !r) return;
+  if (r.salidaOficial) r.salida = r.salidaOficial;
+  delete r.salidaOficial; delete r.empezada; delete r.recalculo; delete r.media; falloRecalculo = null;
+  guardarMeta(m); mostrarSalida(); ponerMedia(); refrescarPlan();
+};
+// lo que cambia en los bloques de la hoja además del texto del plan
+function pintarBloques() {
+  const r = meta().rutas[rutaId] || {}, orig = String(Math.round(mediaOriginal(D) * 10) / 10).replace(".", ",");
+  $("media-plan").innerHTML = `Velocidad media: <b>${orig} km/h</b> <small>(en movimiento)</small>`;
+  // la salida con la que se diseñó la ruta, si aquí se ha puesto otra
+  const d = D.salida && (D.horario ? D.horario.salida !== false : !D.ficha) ? new Date(D.salida) : null, s = r.salidaOficial || r.salida;
+  const otra = !!d && !isNaN(d) && (!s || Math.abs(new Date(s) - d) >= 60e3);
+  $("salida-orig").hidden = !otra;
+  if (otra) {
+    $("salida-orig").innerHTML = `La original de la ruta: ${fechaTxt(d)}. <button type="button" class="enlace" id="volver-salida">Volver a ella</button>`;
+    $("volver-salida").onclick = () => { ponerSalida(aLocal(d)); $("salida").onchange(); };
+  }
+  if (!buscando) $("aqui-estado").textContent = ultimo && ultimo.min <= 500 ? `km ${kmTxt(ultimo.km)}, a las ${hhmm(ultimo.ahora)}. Púlsalo otra vez para actualizar tu posición.`
+    : "Tu posición se calcula en el móvil y no se envía a ningún sitio.";
+  $("lbl-media").hidden = !!terminada();
+  $("media-nota").textContent = (enRuta() ? "Si la cambias ahora, vale para lo que queda: el plan se recalcula desde donde estás." : r.recalculo ? "Si la cambias, vale desde donde recalculaste el plan." : "Si la cambias, vale para toda la ruta.")
+    + (r.media ? ` La del plan original: ${orig} km/h.` : "");
+  $("restablecer-caja").hidden = !(r.recalculo || r.media || r.salidaOficial);
+}
 // en la hoja del plan: el firme y los tramos de noche (4.10)
 // iconos del firme: track rojo con discontinua blanca (asfalto), con bordes marrones (tierra), solo (sin dato)
 const ICO_FIRME = (() => {
@@ -1033,10 +1061,12 @@ function preguntarPasada() {
   const b = $("pasada-botones"); b.innerHTML = "";
   for (const km of pasos) {
     const x = document.createElement("button"); x.type = "button"; x.className = "boton principal bloque"; x.innerHTML = textoPasada(km);
-    x.onclick = () => { $("pasada-dlg").close(); cambiarPasada(km); }; b.appendChild(x);
+    x.onclick = () => { const f = trasPasada; trasPasada = null; $("pasada-dlg").close(); cambiarPasada(km); if (f) f(); }; b.appendChild(x);
   }
   if (!$("pasada-dlg").open) $("pasada-dlg").showModal();
 }
+
+$("pasada-dlg").addEventListener("close", () => { trasPasada = null; if (D) ponerMedia(); });
 
 // botón y hoja del plan (4.15): adelanto o retraso y los próximos puntos (título, km, distancia, tiempo y hora prevista). Al llegar al final, la ruta se da por terminada: se ven la hora de llegada y el tiempo real desde
 // la salida, sin estimaciones. Se guarda (rutas[id].terminada) hasta que se pone una salida posterior o «No he terminado».
@@ -1094,12 +1124,10 @@ function htmlPasadas(km) {        // la ruta pasa varias veces por aquí: botone
   return `<p class="suave">La ruta pasa ${ultimo.pasos.length === 2 ? "dos" : ultimo.pasos.length} veces por aquí: se toma el <b>km ${kmTxt(km)}</b>. ¿No es esa? Toca la tuya:</p><p class="pasadas">`
     + ultimo.pasos.filter(x => Math.abs(x - km) > JUNTO_KM + 0.05).map(x => `<button type="button" class="boton discreto" data-pasada="${x}">${textoPasada(x)}</button>`).join(" ") + "</p>";
 }
-function ponerHojaTexto(h) {
-  $("hoja-texto").innerHTML = h;
+function ponerHojaTexto(h, proximos) {
+  $("hoja-texto").innerHTML = h; $("hoja-proximos").innerHTML = proximos || "";
   $("hoja-texto").querySelectorAll("[data-pasada]").forEach(x => { x.onclick = () => cambiarPasada(+x.dataset.pasada); });
-  const v = $("volver-oficial"); if (v) v.onclick = volverAlHorario;
-  if ($("recalcular")) $("recalcular").onclick = recalcular;
-  if ($("volver-inicial")) $("volver-inicial").onclick = volverAlPlanInicial;
+  if ($("recalcular")) $("recalcular").onclick = () => recalcular();
   notaTiempo();
 }
 // ---------- antes de la hora de salida (4.27): la hoja avisa de la hora y pregunta si se quiere empezar ya
@@ -1115,10 +1143,10 @@ function pintarAntes(b, salida, conLimite) {
     h += cerca && km > 0.5 ? ` Estás en el <b>km ${kmTxt(km)}</b> de la ruta.` : "";
     h += ` ¿Quieres empezar ya?</p>` + (cerca ? htmlPasadas(km) : "")
       + `<p class="botones-empezar"><button type="button" class="boton principal" id="empezar-ya">▶ Empezar ahora</button> <button type="button" class="boton discreto" id="esperar">Esperar a la hora</button></p>`
-      + `<p class="suave">Si empiezas ahora, el plan cuenta desde este momento${cerca ? "" : " y desde la salida (si ya estás en la ruta, pulsa antes «Dónde estoy»)"}.${conLimite ? " Los cierres de los controles no cambian: cuentan desde la hora de salida oficial." : ""}</p>`;
+      + `<p class="suave">Si empiezas ahora, el plan cuenta desde este momento${cerca ? "" : " y desde la salida (si ya estás en la ruta, pulsa antes «Estoy aquí»)"}.${conLimite ? " Los cierres de los controles no cambian: cuentan desde la hora de salida oficial." : ""}</p>`;
   }
   const res = planRuta(salida);
-  ponerHojaTexto(h + tarjetaProximos(res, km, { salida, conLimite, llegaA: p => p.llegada }));
+  ponerHojaTexto(h, tarjetaProximos(res, km, { salida, conLimite, llegaA: p => p.llegada }));
   if ($("empezar-ya")) { $("empezar-ya").onclick = empezarYa; $("esperar").onclick = cerrarHoja; }
   relojSalida = setTimeout(llegaLaHora, Math.min(60e3, Math.max(500, salida - Date.now() + 200)));
 }
@@ -1140,40 +1168,38 @@ function empezarYa() {
   if (ultimo && ultimo.pasos.length > 1) r.pasada = { km, t: ahora.getTime() };
   guardarMeta(m);
   if (ultimo) ultimo.ahora = ahora;
-  ponerSalida(aLocal(nueva)); refrescarPlan();
-}
-function volverAlHorario() {
-  const m = meta(), r = m.rutas[rutaId]; if (!r || !r.salidaOficial) return;
-  r.salida = r.salidaOficial; delete r.salidaOficial; delete r.empezada; delete r.recalculo; guardarMeta(m);
-  ponerSalida(aLocal(new Date(r.salida))); refrescarPlan();
+  mostrarSalida(); refrescarPlan();
 }
 // ---------- recalcular en ruta: el resto del plan cuenta desde aquí y ahora, con las mismas velocidades y paradas
 const POS_VALE_MS = 60e3;                  // posición más antigua que esto: se pide otra antes de recalcular
 let falloRecalculo = null;                 // ruta en la que no se pudo obtener la posición: la hoja lo dice
-function recalcular() {
+let trasPasada = null;                     // lo que falta por hacer cuando se elija la pasada
+function recalcular(despues) {             // despues: qué hacer una vez recalculado (cambiar la velocidad)
   falloRecalculo = null;
-  if (ultimo && Date.now() - ultimo.ahora < POS_VALE_MS) { recalcularAqui(); return; }
+  if (ultimo && Date.now() - ultimo.ahora < POS_VALE_MS) { recalcularAqui(despues); return; }
   if (!navigator.geolocation) { errorPos({}); return; }
   const b = $("recalcular"), id = rutaId; b.disabled = true; b.textContent = "Buscando tu posición…";
   navigator.geolocation.getCurrentPosition(p => {
     if (!D || rutaId !== id) return;
     ubicar(p);
-    if (!$("pasada-dlg").open) recalcularAqui();      // si no se sabe en qué pasada está, primero la elige
+    if ($("pasada-dlg").open) trasPasada = () => recalcularAqui(despues);      // si no se sabe en qué pasada está, primero la elige
+    else recalcularAqui(despues);
   }, e => {
     errorPos(e); if (!D || rutaId !== id) return;
-    falloRecalculo = rutaId; pintarPlan();
+    falloRecalculo = rutaId; ponerMedia(); pintarPlan();
   }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 });
 }
-function recalcularAqui() {
-  const { salida } = horario();
-  if (!D || !ultimo || !salida || ultimo.min > 500 || antesDeSalir() || terminada()) return;
+function recalcularAqui(despues) {
+  if (!D) return;
+  if (!enRuta()) { ponerMedia(); return; }
+  const fijar = km => { fijarRecalculo(km); if (despues) despues(); };
   // junto a un punto con parada, el GPS no dice si ya se ha hecho: se pregunta
   const res = ultimo.res, p = res.find((q, i) => i > 0 && i < res.length - 1 && q.parada > 0 && Math.abs(q.km - ultimo.km) <= JUNTO_KM);
-  if (!p) { fijarRecalculo(ultimo.km); return; }
+  if (!p) { fijar(ultimo.km); return; }
   $("recalculo-caja").innerHTML = `<p>Estás en <b>${esc(p.nombre || "un punto con parada")}</b>, con una parada prevista de ${durHM(p.parada)}. ¿La has hecho ya?</p>`
     + `<p class="botones-empezar"><button type="button" class="boton principal" id="parada-hecha">Sí, salgo ahora</button> <button type="button" class="boton principal" id="parada-falta">No, cuéntala</button></p>`;
-  $("parada-hecha").onclick = () => fijarRecalculo(p.km + 0.01);
-  $("parada-falta").onclick = () => fijarRecalculo(p.km - 0.01);
+  $("parada-hecha").onclick = () => fijar(p.km + 0.01);
+  $("parada-falta").onclick = () => fijar(p.km - 0.01);
 }
 function fijarRecalculo(km, cuando) {
   const m = meta(), r = m.rutas[rutaId]; if (!r || !r.salida || !ultimo) return;
@@ -1183,10 +1209,6 @@ function fijarRecalculo(km, cuando) {
   guardarMeta(m);
   ultimo.ahora = ahora; refrescarPlan();
 }
-function volverAlPlanInicial() {
-  const m = meta(), r = m.rutas[rutaId]; if (!r || !r.recalculo) return;
-  delete r.recalculo; guardarMeta(m); refrescarPlan();
-}
 // botón de recalcular y, si ya se hizo, desde dónde y qué ha cambiado
 function cajaRecalculo(res) {
   const rec = (meta().rutas[rutaId] || {}).recalculo;
@@ -1195,8 +1217,7 @@ function cajaRecalculo(res) {
     const d = Math.abs(rec.dif) < 2 ? "ibas en hora" : `llevabas ${durHM(Math.abs(rec.dif))} de ${rec.dif > 0 ? "retraso" : "adelanto"}`;
     h += `<p>↻ Plan recalculado a las <b>${diaHora(new Date(rec.t))}</b> en el km ${kmTxt(rec.km)}: ${d}. Final según el plan: <b>${diaHora(res[res.length - 1].llegada)}</b> (antes, ${diaHora(new Date(rec.final))}).</p>`;
   }
-  return h + `<p class="botones-empezar"><button type="button" class="boton ${rec ? "discreto" : "principal"}" id="recalcular">↻ Recalcular desde aquí</button>`
-    + (rec ? ` <button type="button" class="boton discreto" id="volver-inicial">Volver al plan inicial</button>` : "") + `</p>`
+  return h + `<p class="botones-empezar"><button type="button" class="boton ${rec ? "discreto" : "principal"}" id="recalcular">↻ Recalcular desde aquí</button></p>`
     + `<p class="suave" id="recalculo-nota">${falloRecalculo === rutaId ? `<b class="mal">No se ha podido obtener tu posición: el plan no ha cambiado.</b>` : rec ? "" : "El resto del plan contará desde este punto y esta hora, con las mismas velocidades y paradas, y se actualizará la previsión del tiempo."}</p>`
     + (rec ? `<p class="suave" id="recalculo-tiempo" aria-live="polite"></p>` : "") + `</div>`;
 }
@@ -1218,7 +1239,8 @@ function refrescarPlan() {
   const m = meta(); if (m.rutas[rutaId]) { m.rutas[rutaId].planCambiado = Date.now(); guardarMeta(m); }
   tiempoAlAbrir(true);
 }
-function pintarPlan() {
+function pintarPlan() { pintarTextoPlan(); pintarBloques(); }
+function pintarTextoPlan() {
   const b = $("plan");
   const { salida, conLimite } = horario();
   clearTimeout(relojSalida);
@@ -1237,22 +1259,22 @@ function pintarPlan() {
         + `<tr><td></td><td class="${dif > TOLERANCIA ? "mal" : "bien"}">${Math.abs(dif) < 2 ? "justo como el plan" : durHM(Math.abs(dif)) + (dif < 0 ? " menos" : " más")}</td></tr>`;
       b.textContent = "🏁 " + durHM(total);
     } else {
-      h += `<tr><td colspan="2" class="suave">Pon la <b>hora de salida</b> (abajo) para ver el tiempo total.</td></tr>`;
+      h += `<tr><td colspan="2" class="suave">Pon la <b>hora de salida</b> (arriba) para ver el tiempo total.</td></tr>`;
       b.textContent = "🏁 Terminada";
     }
     h += `</table><p class="suave">${kmTxt(D.total_km)} km · +${mTxt(D.total_asc)} m. <button type="button" class="boton discreto" id="no-terminada">No he terminado</button></p>`;
     b.className = "bien";
-    $("hoja-texto").innerHTML = h;
+    ponerHojaTexto(h);
     $("no-terminada").onclick = () => { const m = meta(); if (m.rutas[rutaId]) { delete m.rutas[rutaId].terminada; guardarMeta(m); } pintarPlan(); };
     return;
   }
   if (antesDeSalir()) { pintarAntes(b, salida, conLimite); return; }
-  const adelantada = (meta().rutas[rutaId] || {}).salidaOficial;
-  const notaSalida = adelantada ? `<p class="suave">Empezaste antes de la hora de salida (${diaHora(new Date(adelantada))}). <button type="button" class="boton discreto" id="volver-oficial">Volver a esa hora</button></p>` : "";
+  const emp = (meta().rutas[rutaId] || {}).empezada;
+  const notaSalida = emp ? `<p class="suave">Empezaste antes de la hora de salida: a las ${diaHora(new Date(emp.t))}${emp.km > 0.5 ? `, en el km ${kmTxt(emp.km)}` : ""}.</p>` : "";
   if (!ultimo) {
     b.className = "neutro"; b.textContent = "⏱ Plan";
-    ponerHojaTexto( `<p class="grande">Plan</p><p>Pulsa <b>📍 Dónde estoy</b> para ver en qué punto del plan vas.</p>`
-      + (salida ? `<p class="suave">Salida: ${fechaTxt(salida)}</p>` : `<p class="suave">Pon la <b>hora de salida</b> (abajo) para saber si vas adelantado o retrasado.</p>`) + notaSalida);
+    ponerHojaTexto( `<p>Pulsa <b>📍 Estoy aquí</b> para ver en qué punto del plan vas${salida ? " y recalcular lo que queda" : ""}.</p>`
+      + (salida ? "" : `<p class="suave">Pon la <b>hora de salida</b> (arriba) para saber si vas adelantado o retrasado.</p>`) + notaSalida);
     return;
   }
   const { ahora, min, km, res } = ultimo;
@@ -1261,7 +1283,7 @@ function pintarPlan() {
   let h = "";
   if (min > 60) h += `<p class="${min > 500 ? "mal" : "suave"}">Estás a ${min < 1000 ? Math.round(min) + " m" : kmTxt(min / 1000) + " km"} del track.</p>`;
   if (salida && Math.abs(ahora - salida) > 2 * 864e5)
-    h += `<p class="suave">La hora de salida guardada es del <b>${fechaTxt(salida)}</b>. Si sales otro día, cámbiala abajo.</p>`;
+    h += `<p class="suave">La hora de salida guardada es del <b>${fechaTxt(salida)}</b>. Si sales otro día, cámbiala arriba.</p>`;
   h += htmlPasadas(km);
   if (min > 500) {        // lejos del track: el adelanto o el retraso no tienen sentido (se medirían en el punto más cercano)
     h += `<p>El adelanto o el retraso sobre el plan se calculan cuando estés en la ruta.</p>`;
@@ -1279,17 +1301,17 @@ function pintarPlan() {
     b.textContent = "⏱ " + (Math.abs(delta) < 2 ? "En plan" : (delta < 0 ? "−" : "+") + durHM(Math.abs(delta)));
     h += cajaRecalculo(res) + (conLimite ? avisoCierres(res, km, llegaA) : "");
   } else {
-    h += `<p class="suave">Pon la <b>hora de salida</b> (abajo) para ver la hora prevista en cada control.</p>`;
+    h += `<p class="suave">Pon la <b>hora de salida</b> (arriba) para ver la hora prevista en cada control.</p>`;
     b.className = "neutro"; b.textContent = "⏱ Plan";
   }
-  h += tarjetaProximos(res, km, { salida, conLimite, llegaA, enMin: p => (p.llegada - previsto) / 60e3 });
-  ponerHojaTexto(h + notaSalida);
+  ponerHojaTexto(h + notaSalida, tarjetaProximos(res, km, { salida, conLimite, llegaA, enMin: p => (p.llegada - previsto) / 60e3 }));
 }
 
+const TEXTO_POS = e => ({ 1: "Sin permiso para usar la ubicación.", 2: "No hay señal de GPS (¿ubicación desactivada en el móvil?).",
+  3: "El GPS tarda demasiado: inténtalo de nuevo al aire libre." }[e && e.code] || "No se ha podido obtener la posición.");
 function errorPos(e) {
   if (e && e.code === 1) { pararSeguir(); quiereSeguir = false; $("seguirme").checked = false; }
-  const t = { 1: "Sin permiso para usar la ubicación.", 2: "No hay señal de GPS (¿ubicación desactivada en el móvil?).",
-              3: "El GPS tarda demasiado: inténtalo de nuevo al aire libre." }[e && e.code] || "No se ha podido obtener la posición.";
+  const t = TEXTO_POS(e);
   pintarSeguimiento(`<b class="mal">${t}</b>`);
   if (e && e.code === 1) { $("lista-texto").innerHTML = avisoDenegado(); $("lista-ok").textContent = "Cerrar"; $("lista-ok").onclick = () => $("lista-dlg").close(); $("lista-dlg").showModal(); }
   setTimeout(() => { if (D) pintarSeguimiento(); }, 8000);
@@ -1301,6 +1323,17 @@ $("donde").onclick = () => {
   pintarSeguimiento("Buscando tu posición…");
   if (ultimo && Date.now() - ultimo.ahora < 5000) { mapa.setView([ultimo.pos.coords.latitude, ultimo.pos.coords.longitude], Math.max(mapa.getZoom(), 14)); pintarSeguimiento(); return; }
   navigator.geolocation.getCurrentPosition(p => ubicar(p), errorPos, { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 });
+};
+
+// «Estoy aquí» (4.31): lo mismo desde la hoja del plan, que sigue abierta y se pone al día
+let buscando = false;
+$("aqui").onclick = () => {
+  if (!navigator.geolocation) { errorPos({}); $("aqui-estado").textContent = "Este navegador no da la ubicación."; return; }
+  if (buscando) return;
+  const id = rutaId, fin = t => { buscando = false; $("aqui").disabled = false; if (D && rutaId === id) { pintarBloques(); if (t) $("aqui-estado").innerHTML = `<b class="mal">${t}</b>`; } };
+  libre = false; quitarMarca(); buscando = true; $("aqui").disabled = true; $("aqui-estado").textContent = "Buscando tu posición…";
+  navigator.geolocation.getCurrentPosition(p => { if (D && rutaId === id) ubicar(p); fin(); }, e => { if (D && rutaId === id) errorPos(e); fin(TEXTO_POS(e)); },
+    { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 });
 };
 
 // Seguirme: se para al apagar la pantalla (el navegador no da posiciones con ella apagada) y se reanuda al volver
@@ -1549,7 +1582,7 @@ async function verTiempo() {
     : `<p class="tiempo-aviso">${motivo}</p>`;
   const pp = pasoPrevisto();
   $("tiempo-pdf").hidden = !puedeTiempoPdf(); prepararBoton($("tiempo-pdf"), TXT_TIEMPO, pdfTiempo);
-  if (!pp) { out.innerHTML = vieja("Pon la hora de salida (en ⏱ Plan, abajo) para saber a qué hora pasarás por cada punto."); return; }
+  if (!pp) { out.innerHTML = vieja("Pon la hora de salida (en ⏱ Plan) para saber a qué hora pasarás por cada punto."); return; }
   const desde = pp.desde, pts = puntosTiempo(pp);
   const imp = VenBTiempo.impedimento(pts);
   if (imp) { out.innerHTML = vieja(imp); return; }
@@ -1642,7 +1675,14 @@ $("ver-animado").onclick = () => { if (D) VenBAnimado.abrir(D, fondoRuta(), ICON
 })();
 // ---------- 4.1: fila de botones, eventos y propuestas, y «Cargar tu propio track»
 const durHM = min => { min = Math.max(0, Math.round(min)); return `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}m`; };
-const irA = id => { const el = $(id); if (el && !el.hidden) el.scrollIntoView({ behavior: "smooth", block: "start" }); };
+const irA = id => { const el = $(id); if (el && !el.hidden) { if (el.tagName === "DETAILS") el.open = true; el.scrollIntoView({ behavior: "smooth", block: "start" }); } };
+// 4.31: «Mis rutas» y «Rutas propuestas» se pliegan con su triángulo; el móvil recuerda cómo se dejaron
+const PLEGADOS = "venb-plegados";
+for (const id of ["panel-mis", "panel-propuestas"]) {
+  const leer = () => { try { return JSON.parse(localStorage.getItem(PLEGADOS)) || {}; } catch (e) { return {}; } }, el = $(id);
+  if (leer()[id]) el.open = false;
+  el.addEventListener("toggle", () => { const g = leer(); if (el.open) delete g[id]; else g[id] = 1; try { localStorage.setItem(PLEGADOS, JSON.stringify(g)); } catch (e) {} });
+}
 $("ir-mis").onclick = () => irA("panel-mis");
 const irAPanel = (id, que) => {
   if (!$(id).hidden) irA(id);

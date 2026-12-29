@@ -21,14 +21,12 @@
   </table></div>
   {% else %}<p><b>No queda ninguna salida por clasificar.</b></p>{% endif %}
 </section>
-<details class="plegable" id="marcadas">
+<details class="panel plegable" id="marcadas">
 <summary><h2>Marcadas como no prueba ({{ marcadas|length }})</h2></summary>
-<section class="panel">
   {% if marcadas %}<div class="tabla"><table>
     <tr><th>Fecha</th><th>Título</th><th class="num">km</th><th></th></tr>
     {% for a in marcadas %}<tr><td class="f">{{ a.fecha|fecha }}</td><td>{{ a.titulo }}</td><td class="num">{{ a.km|n(1) }}</td>
       <td><form class="en-linea" method="post" action="{{ url_for('brevets_recuperar') }}"><input type="hidden" name="id" value="{{ a.id }}"><button class="discreto" title="Vuelve a la lista de salidas por clasificar">Recuperar</button></form></td></tr>{% endfor %}
   </table></div>{% else %}<p class="suave">Ninguna.</p>{% endif %}
-</section>
 </details>
 {% endblock %}

@@ -2,6 +2,16 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.31
+
+- **Aspecto nuevo:** fondo azul verdoso oscuro, con el logotipo difuminado detrás, y tarjetas claras con letra más compacta (IBM Plex Sans Condensed, incluida en el programa). Es el mismo con el tema claro o el oscuro del sistema.
+- **Todas las tarjetas con título se pliegan** con su triángulo, en todas las páginas, y VenB recuerda cómo las dejaste. Los avisos siguen siempre a la vista. Si al guardar falta un dato en una tarjeta plegada, se despliega sola.
+- **VenB móvil, los mismos colores:** los bloques de rutas conservan su color, en un tono que se distingue mejor del fondo nuevo.
+- **VenB móvil, plegar:** Mis rutas y Rutas propuestas se pliegan con el triángulo de su cabecera, y el móvil lo recuerda.
+- **VenB móvil, la hoja ⏱ Plan, en cuatro bloques:** el plan (hora de salida y velocidad de la ruta), en ruta, tiempo y recorrido, y la ruta (editar, GPX, compartir, infografía, Garmin Connect).
+- **VenB móvil, 📍 Estoy aquí:** toma tu posición sin salir de la hoja del plan.
+- **VenB móvil, cambiar la velocidad en ruta:** vale para lo que queda, desde donde estás; antes cambiaba también lo ya hecho. **↺ Restablecer el plan original** deshace el recálculo, la velocidad y la salida adelantada.
+
 ## 4.30
 
 - **VenB móvil, recalcular en ruta:** si vas adelantado o retrasado, el botón **↻ Recalcular desde aquí** (en la hoja de **⏱ Plan**) cuenta el resto del plan desde donde estás y a la hora que es, con las mismas velocidades y paradas, y dice la nueva hora de llegada y la que tenías. **Volver al plan inicial** lo deshace. Si estás en un punto con parada, pregunta si ya la has hecho. También actualiza la previsión del tiempo con las horas nuevas; sin cobertura, lo hace sola al recuperarla.

@@ -19,10 +19,9 @@
   </a>
 </nav>
 
-<details class="plegable" id="nota" open>
+<details class="panel plegable" id="nota" open>
   <summary><h2>{% if e %}Editar nota{% else %}Escribir una nota{% endif %}</h2></summary>
-  <section class="panel">
-    <form method="post" action="{{ url_for('diario_guardar') }}">
+      <form method="post" action="{{ url_for('diario_guardar') }}">
       {% if e %}<input type="hidden" name="id" value="{{ e.id }}">{% endif %}
       <div class="linea-campos">
         <label>Fecha <input name="fecha" value="{{ e.fecha|iso_fecha if e else hoy }}" placeholder="DD/MM/AAAA" pattern="\d{2}/\d{2}/\d{4}" size="11" required></label>
@@ -30,28 +29,25 @@
       <label>Nota <textarea class="nota" name="texto" rows="6" maxlength="20000" required>{{ e.texto if e else '' }}</textarea></label>
       <p><button>Guardar</button>{% if e %} <a href="{{ url_for('informes') }}">Cancelar</a>{% endif %}</p>
     </form>
-  </section>
 </details>
 
-<details class="plegable" id="notas" open>
+<details class="panel plegable" id="notas" open>
   <summary><h2>Notas del Diario</h2></summary>
-  <section class="panel">
-    {% for n in notas %}<article class="nota-diario">
+      {% for n in notas %}<article class="nota-diario">
       <div class="nota-cab"><b class="f">{{ n.fecha|iso_fecha }}</b>
         <span class="acciones"><a href="?editar={{ n.id }}#nota">Editar</a><form method="post" action="{{ url_for('diario_borrar', nid=n.id) }}" onsubmit="return confirm('¿Borrar esta nota?')"><button class="discreto">Borrar</button></form></span></div>
       <p>{{ n.texto }}</p>
     </article>{% else %}<p class="suave">Todavía no hay notas. Es opcional: escribe solo cuando quieras.</p>{% endfor %}
-  </section>
 </details>
 
-<details class="plegable" id="informes" open>
+<details class="panel plegable" id="informes" open>
   <summary><h2>Informes</h2></summary>
   <section class="panel">
     <p class="suave">Cada lunes, VenB prepara el informe de la semana anterior (de lunes a domingo) en PDF: resumen de actividades, gráficas y las notas del Diario de esa semana. Si has añadido actividades o notas después, rehazlo con el botón.</p>
     {% if informe_hecho %}<p class="suave">Informe rehecho.</p>{% elif error_informe %}<div class="aviso medio">No se ha podido preparar el informe: todavía no hay actividades.</div>{% endif %}
     <form method="post" action="{{ url_for('informes_generar') }}"><button>Rehacer el informe de la última semana</button></form>
   </section>
-  {% for i in informes %}<details class="panel informe" {% if loop.first %}open{% endif %}>
+  {% for i in informes %}<details class="panel plegable informe" {% if loop.first %}open{% endif %}>
     <summary><b>{{ i.titulo }}</b></summary>
     {% for p in i.pdf %}<p><a href="/informes/{{ i.carpeta }}/{{ p }}" target="_blank" rel="noopener">Abrir el informe en PDF</a>{% if i.pdf|length > 1 %} ({{ p }}){% endif %}</p>{% endfor %}
     {% if i.svg %}<details><summary>Gráficas</summary><div class="graficas">

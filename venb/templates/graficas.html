@@ -2,12 +2,12 @@
 {% from '_iconos.html' import tarjetas_analisis %}
 {% block titulo %}VenB: Análisis{% endblock %}
 {% macro grafica(id, titulo, nota='') %}
-<section class="panel">
-  <h2 id="t-{{ id }}">{{ titulo }}</h2>
+<details class="panel plegable" id="c-{{ id }}" open>
+  <summary><h2 id="t-{{ id }}">{{ titulo }}</h2></summary>
   {% if nota %}<p class="suave">{{ nota }}</p>{% endif %}
   <div class="graf" id="g-{{ id }}" data-grafica></div>
   <details class="ver"><summary>Ver datos</summary><div class="tabla"></div></details>
-</section>
+</details>
 {% endmacro %}
 {% block cuerpo %}
 {{ tarjetas_analisis('graficas') }}

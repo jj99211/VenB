@@ -22,14 +22,14 @@
 {% if request.args.error %}<div class="aviso alto">{{ request.args.error }}</div>{% endif %}
 {% if a.avisos %}<div class="aviso medio"><ul class="lista">{% for x in a.avisos %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
 
-<section class="panel">
-  <h2>Perfil de la ruta</h2>
+<details class="panel plegable" id="t-perfil-de-la-ruta" open>
+  <summary><h2>Perfil de la ruta</h2></summary>
   <svg id="perfil-ruta" class="perfil-ruta" viewBox="0 0 1000 220" role="img" aria-label="Perfil de la ruta con los puertos marcados"></svg>
   <p class="suave">Las subidas marcadas son las que tienen categoría de puerto. Pasa el ratón por el perfil para ver el km y la altitud: te ayuda a elegir el pie y la cima de un tramo.</p>
-</section>
+</details>
 
-<section class="panel" id="lista-puertos">
-  <h2>Puertos</h2>
+<details class="panel plegable" id="lista-puertos" open>
+  <summary><h2>Puertos</h2></summary>
   {% if not puertos %}<p class="suave">No hay subidas con categoría de puerto (coeficiente 15 o más) en este track. Puedes añadir un tramo a mano.</p>{% endif %}
   <p class="suave">Marca los puertos de los que quieres documentos. Puedes cambiar el nombre, el pie y la cima (en km del track) y los puntos de paso; al guardar se recalculan las cifras. Con 📍 eliges el pie, la cima o un punto pulsando en el mapa; un punto nuevo sin nombre toma el de la localidad. Los puntos de cada puerto salen numerados en el mapa y en el perfil.</p>
   {% for p in puertos %}
@@ -70,10 +70,10 @@
       <button type="button" id="nuevo-tramo">Añadir tramo</button></div>
   </details>
   {% include '_coeficiente.html' %}
-</section>
+</details>
 
-<section class="panel" id="documentos">
-  <h2>Documentos</h2>
+<details class="panel plegable" id="documentos" open>
+  <summary><h2>Documentos</h2></summary>
   <p class="suave">Se generan para cada puerto marcado, en una carpeta propia.</p>
   <fieldset class="casillas">{% for k, v in salidas.items() %}
     <label class="casilla"><input type="checkbox" class="salida" value="{{ k }}" {% if k in par.salidas %}checked{% endif %}> {{ v }}</label>{% endfor %}
@@ -125,7 +125,7 @@
   </details>
   {% endfor %}
   {% endif %}
-</section>
+</details>
 {% endif %}
 <div class="botones-nav pie"><a class="boton-nav" href="#">↑ Subir</a>{% if plan %}<a class="boton-nav" href="{{ url_for('plan_ver', pid=plan) }}">← Volver a la ruta</a>{% endif %}<a class="boton-nav" href="{{ url_for('puertos') }}">⛰ Perfiles de puertos</a><a class="boton-nav" href="{{ url_for('planificador') }}">Volver al listado de rutas</a></div>
 <dialog id="dialogo-mapa" aria-labelledby="titulo-mapa">

@@ -6,9 +6,9 @@
 {% if not resumen %}
 <div class="aviso">Todavía no hay bicis. Da de alta la primera para llevar sus kilómetros y sus piezas.</div>
 {% else %}
-{% if activas %}<section class="panel" id="mes">
+{% if activas %}<details class="panel plegable" id="mes" open>
+  <summary><h2>{% if cerrado %}Editar{% elif cerrable %}Cerrar{% else %}Anotar{% endif %} {{ mes_txt }}{% if cerrado %} <span class="etiqueta">Cerrado</span>{% endif %}</h2></summary>
   <p class="meses-nav"><a class="boton discreto" href="?mes={{ mes_ant }}#mes">‹ Mes anterior</a>{% if mes_sig %} <a class="boton discreto" href="?mes={{ mes_sig }}#mes">Mes siguiente ›</a>{% endif %} <a href="#meses-anteriores">Meses anteriores</a></p>
-  <h2>{% if cerrado %}Editar{% elif cerrable %}Cerrar{% else %}Anotar{% endif %} {{ mes_txt }}{% if cerrado %} <span class="etiqueta">Cerrado</span>{% endif %}</h2>
   <p class="suave" id="mes-registro">Las actividades registran en este mes {{ garmin.exterior|n }} km en exterior y {{ garmin.rodillo|n }} km en rodillo.{% if asignadas %} Ya tienen bici asignada: {% for n, km in asignadas %}{{ n }}, {{ km|n }} km{% if not loop.last %}; {% endif %}{% endfor %}{% if auto %} (en las casillas, sin guardar todavía){% endif %}.{% endif %}{% if rodillo_nombre %} El rodillo sin bici asignada aparece en {{ rodillo_nombre }}.{% endif %} Vaciar una casilla elimina ese dato.</p>
   <form class="linea" method="post" action="{{ url_for('bicis_mes') }}" id="form-mes">
     <input type="hidden" name="mes" value="{{ mes }}">
@@ -36,9 +36,9 @@
   </div>
   <p class="suave">Si este mes hubo alguna reparación, anótala abajo. VenB te lo recuerda del día {{ dia_inicio }} al día {{ dia_fin }} del mes siguiente.{% if sin_cerrar %} Meses sin cerrar: {% for m in sin_cerrar %}<a href="?mes={{ m }}#mes">{{ m }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
   <form class="linea" method="get"><label>Ver otro mes <input name="mes" placeholder="MM/AAAA" pattern="\d{2}/\d{4}" size="9" required></label><button class="discreto">Abrir</button></form>
-</section>{% endif %}
+</details>{% endif %}
 
-{% if hist_mes %}<details class="panel plegable" id="meses-anteriores"><summary>Meses anteriores</summary>
+{% if hist_mes %}<details class="panel plegable" id="meses-anteriores"><summary><h2>Meses anteriores</h2></summary>
   <p class="suave">Los km de cada bici mes a mes: a la vista, los 12 últimos; para los anteriores, desplaza la lista. «Ver» abre el mes arriba para revisarlo o corregirlo.</p>
   <div class="tabla tabla-caja doce-filas"><table>
     <tr><th>Mes</th>{% for b in activas %}<th class="num">{{ b.nombre }}</th>{% endfor %}<th>Estado</th><th></th></tr>
@@ -46,7 +46,7 @@
   </table></div>
 </details>{% endif %}
 
-{% if usar_garmin and (garmin_listo or equipo.bicis) %}<details class="panel" id="garmin" {% if error_equipo or (equipo.bicis and not equipo.correspondencia.values()|select|list) %}open{% endif %}><summary>Bicis de Garmin Connect</summary>
+{% if usar_garmin and (garmin_listo or equipo.bicis) %}<details class="panel plegable" id="garmin" data-sin-memoria {% if error_equipo or (equipo.bicis and not equipo.correspondencia.values()|select|list) %}open{% endif %}><summary><h2>Bicis de Garmin Connect</h2></summary>
   {% if error_equipo %}<div class="aviso medio">No se han podido leer las bicis de Garmin Connect: {{ error_equipo }}</div>{% endif %}
   <p class="suave">Garmin Connect guarda la bici de cada actividad si la eliges en su «Equipo». Indica a qué bici de VenB corresponde cada una: sus actividades quedan asignadas a ella (lo que elijas tú en VenB manda). Una bici de Garmin sin correspondencia deja sus actividades pendientes de asignar.{% if equipo.fecha %} Leídas el {{ equipo.fecha[8:10] }}/{{ equipo.fecha[5:7] }}/{{ equipo.fecha[:4] }} a las {{ equipo.fecha[11:16] }}; VenB las vuelve a leer una vez al día al abrir esta página.{% endif %}{% if leyendo_equipo %} <b>Leyendo ahora de Garmin Connect…</b>{% endif %}</p>
   {% if equipo.bicis %}<form method="post" action="{{ url_for('bicis_garmin_corresponder') }}"><div class="tabla"><table>
@@ -59,8 +59,8 @@
 
 
 
-{% if activas %}<section class="panel" id="pieza">
-  <h2>Anotar mecánico o pieza cambiada</h2>
+{% if activas %}<details class="panel plegable" id="pieza" open>
+  <summary><h2>Anotar mecánico o pieza cambiada</h2></summary>
   <form method="post" action="{{ url_for('bicis_pieza') }}">
     <div class="linea-campos">
       <label>Fecha <input name="fecha" value="{{ hoy }}" placeholder="DD/MM/AAAA" pattern="\d{2}/\d{2}/\d{4}" size="11" required></label>
@@ -79,7 +79,7 @@
     </div>
   </form>
   <p class="suave">Si eliges una pieza, su contador vuelve a cero en esa fecha.</p>
-</section>
+</details>
 <script>
 (function () {
   var r = document.getElementById('reparto'), f = document.getElementById('form-mes');
@@ -177,18 +177,18 @@
 })();
 </script>{% endif %}
 
-<section class="panel">
-  <h2>Kilómetros por temporada</h2>
+<details class="panel plegable" id="t-kilometros-por-temporada" open>
+  <summary><h2>Kilómetros por temporada</h2></summary>
   <p class="suave">{{ desc_temporada }}</p>
   <div class="graf" id="g-temporadas" data-bicis></div>
   <details class="ver"><summary>Ver datos</summary><div class="tabla"></div></details>
-</section>
+</details>
 <div id="g-juegos"></div>
 
 <div class="rejilla dos bloque">
 {% for b in resumen if b.activa %}
-  <section class="panel">
-    <h2>{{ b.nombre }} <a class="editar-bici" href="{{ url_for('bici_editar', bid=b.id) }}">Editar</a></h2>
+  <details class="panel plegable" id="bici-{{ b.id }}" open>
+    <summary><h2>{{ b.nombre }} <a class="editar-bici" href="{{ url_for('bici_editar', bid=b.id) }}">Editar</a></h2></summary>
     <p><b>{{ b.total|n }} km</b> en total, {{ b.temporada|n }} km esta temporada{% for j in b.km_juegos %}{% if loop.first %}. Por ruedas: {% else %}, {% endif %}{{ j.km|n }} km de {{ j.nombre }}{% endfor %}.</p>
     {% if b.comps %}<div class="tabla"><table class="piezas">
       <tr><th>Pieza</th><th class="num">km desde el cambio</th><th>Último cambio</th></tr>
@@ -197,22 +197,22 @@
     <details class="ver"><summary>Ficha técnica</summary>
       <p class="suave">Nº de serie: {{ b.serie or '–' }}. Platos: {{ b.platos|join('-') or '–' }}.{% for p in b.pinones %}<br>Piñones{% if p.nombre %} ({{ p.nombre }}){% endif %}: {{ p.dientes|join('-') }}.{% endfor %}</p>
     </details>
-  </section>
+  </details>
 {% endfor %}
 </div>
 
-{% if piezas %}<section class="panel">
-  <h2>Historial de mecánico y piezas</h2>
+{% if piezas %}<details class="panel plegable" id="t-historial-de-mecanico-y-piezas" open>
+  <summary><h2>Historial de mecánico y piezas</h2></summary>
   <div class="tabla ver-alto"><table>
     <tr><th>Fecha</th><th>Bici</th><th>Pieza o trabajo</th><th>Quién</th><th class="num">Coste</th><th>Notas</th><th></th></tr>
     {% for p in piezas %}<tr><td class="f">{{ p|fecha_pieza }}</td><td>{{ nombres.get(p.bici, 'Sin asignar') }}</td><td>{{ p.pieza }}{% if p.km_cambio %} <span class="suave">({{ p.km_cambio|int|n }} km)</span>{% endif %}</td><td>{{ visitas.get(p.visita, '') }}{% if p.taller %}, {{ p.taller }}{% endif %}</td><td class="num">{% if p.coste %}{{ p.coste }} €{% endif %}</td><td>{{ p.notas }}</td>
       <td class="acciones"><a href="{{ url_for('bicis_pieza_editar', pid=p.id) }}">Editar</a><form method="post" action="{{ url_for('bicis_pieza_borrar', pid=p.id) }}" onsubmit="return confirm('¿Borrar este registro?')"><button class="discreto" aria-label="Borrar {{ p.pieza }}">Borrar</button></form></td></tr>{% endfor %}
   </table></div>
   {% if hay_importados %}<p class="suave">Los registros importados solo indican el mes y pueden tener imprecisiones. Editarlos o borrarlos corrige el historial, no el contador de la pieza.</p>{% endif %}
-</section>{% endif %}
+</details>{% endif %}
 
 {% set antiguas = resumen|rejectattr('activa')|list %}
-{% if antiguas %}<details class="panel"><summary>Bicis descatalogadas</summary>
+{% if antiguas %}<details class="panel plegable" id="descatalogadas"><summary><h2>Bicis descatalogadas</h2></summary>
   <ul class="lista">{% for b in antiguas %}<li><b>{{ b.nombre }}</b>{% if b.total %}: {{ b.total|n }} km{% endif %}. Nº de serie: {{ b.serie or '–' }}{% if b.platos %}. Platos: {{ b.platos|join('-') }}{% endif %}{% for p in b.pinones %}. Piñones: {{ p.dientes|join('-') }}{% endfor %}. <a href="{{ url_for('bici_editar', bid=b.id) }}">Editar</a></li>{% endfor %}</ul>
 </details>{% endif %}
 {% endif %}
