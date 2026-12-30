@@ -746,8 +746,9 @@ def exportar_web(pid, ficha=True):
     carpeta = carpeta_web(pid)
     app = url_app(pid) if es_sitio_app() else None    # enlace directo (?ruta=) solo junto a la aplicación; si no, postMessage
     pagina = url_pagina(pid)
+    video = 'video_ruta.mp4' if os.path.isfile(os.path.join(d, 'salida', 'video_ruta.mp4')) else None
     if MARCA_APP in html:     # botón «Llevar en el móvil» (con QR de la página para abrirla desde el ordenador si se sabe la dirección)
-        html = html.replace(MARCA_APP, 'const APP = ' + json.dumps({'base': APP_EN_RUTA, 'url': app, 'pagina': pagina,
+        html = html.replace(MARCA_APP, 'const APP = ' + json.dumps({'base': APP_EN_RUTA, 'url': app, 'pagina': pagina, 'video': video,
                                                                     'qr': _qr_svg(pagina) if pagina else None})
                             .replace('</', '<\\/') + ';', 1)
     pdf = re.search(r'"infografia": "([^"]+\.pdf)"', html)
@@ -764,6 +765,7 @@ def exportar_web(pid, ficha=True):
              'con el alto fijo del código.\n\n'
              'Si generaste la infografía o las fichas (de club y básica), sus PDF van en la misma carpeta (botones «Infografía (PDF)», '
              '«Ficha de club (PDF)» y «Ficha básica (PDF)» de la página): súbelos con ella. '
+             'Si generaste el vídeo animado en MP4, va también (video_ruta.mp4): VenB móvil lo enseña junto a la ruta guardada. '
              f'La carpeta lleva también el track ({carpeta}.gpx) y los mapas en PDF que generaste, para descargarlos, y '
              '«cabecera.html»: un bloque para poner encima de la ruta en tu página (datos técnicos y botones Mapa interactivo, '
              'Descargar y Subidas de la ruta). Abre cabecera.html con un editor de texto, copia todo y pégalo en un bloque '
@@ -781,6 +783,8 @@ def exportar_web(pid, ficha=True):
     datos_ruta = _datos_app(html, ficha)
     if datos_ruta is not None and not datos_ruta.get('ficha_club') and os.path.isfile(os.path.join(d, 'salida', 'ficha_club.pdf')):
         datos_ruta['ficha_club'] = 'ficha_club.pdf'    # páginas generadas antes de la 4.19: VenB móvil y la lista de eventos
+    if datos_ruta is not None and video:     # 4.32: VenB móvil lo guarda con la ruta
+        datos_ruta['video'] = video
     publicadas = _publicadas(carpeta, datos_ruta) if datos_ruta and es_sitio_app() else None
     ruta = os.path.join(d, f'web_{carpeta}.zip')
     with zipfile.ZipFile(ruta, 'w', zipfile.ZIP_DEFLATED) as z0:
@@ -802,8 +806,9 @@ def exportar_web(pid, ficha=True):
             if f.endswith('.pdf') and os.path.isfile(os.path.join(d, 'salida', f)):
                 z.write(os.path.join(d, 'salida', f), f'{carpeta}/{f}')
         # 4.1: el vídeo de la ruta en MP4 (el que se ve en Android y iPhone), para las listas de eventos y propuestas
-        if os.path.isfile(os.path.join(d, 'salida', 'video_ruta.mp4')):
-            z.write(os.path.join(d, 'salida', 'video_ruta.mp4'), f'{carpeta}/video_ruta.mp4')
+        # y (4.32) «Mis rutas» de VenB móvil
+        if video:
+            z.write(os.path.join(d, 'salida', video), f'{carpeta}/{video}')
         z.writestr(f'{carpeta}/cabecera.html', cabecera_web(pid))
         z.write(os.path.join(os.path.dirname(__file__), 'generador', SCRIPT_INSERTAR), SCRIPT_INSERTAR)
     return ruta

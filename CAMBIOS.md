@@ -2,6 +2,12 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.32
+
+- **VenB móvil, el vídeo en Mis rutas:** si la ruta trae su vídeo animado, se guarda con ella y se ve en bucle en **Mis rutas**, también sin cobertura, como en los eventos y las propuestas. Si no lo trae, no sale nada en su lugar. Una ruta que ya tenías en el móvil hay que guardarla de nuevo.
+- **Ruta para una web:** el botón **Llevar en el móvil** envía también el vídeo en MP4, si lo generaste. En una ruta ya publicada, genérala y súbela de nuevo.
+- **VenB móvil, corregido:** en una ruta a la que le faltaban imágenes del mapa, el botón **Abrir** proponía borrarla y **Borrar** no hacía nada.
+
 ## 4.31
 
 - **Aspecto nuevo:** fondo azul verdoso oscuro, con el logotipo difuminado detrás, y tarjetas claras con letra más compacta (IBM Plex Sans Condensed, incluida en el programa). Es el mismo con el tema claro o el oscuro del sistema.
