@@ -806,35 +806,24 @@ if (!PUERTO) {
 // ---------- llevar en el móvil (VenB móvil): en el móvil, botón que abre la aplicación y le pasa la ruta; en el
 // ordenador, un código QR de ESTA página (en el móvil se pulsa aquí el botón). Desde la 4.02 la ruta viaja de la página a
 // la aplicación con postMessage, sin que la aplicación tenga que leer nada de esta web (sirve en cualquier alojamiento,
-// sin .htaccess). Protocolo con versión: la aplicación, abierta con ?recibir=1, avisa {tipo: "venb-app", version: 1,
-// estado: "lista"}; la página responde {tipo: "venb-datos-ruta", version: 1, datos, video}; la aplicación confirma "recibida".
+// sin configurar nada). Protocolo con versión: la aplicación, abierta con ?recibir=1, avisa {tipo: "venb-app", version: 1,
+// estado: "lista"}; la página responde {tipo: "venb-datos-ruta", version: 1, datos}; la aplicación confirma "recibida".
 // En vivirenbici.es (la misma web que la aplicación), el enlace directo ?ruta=. Siempre, el archivo .venb.json por si acaso.
 const ORIGEN_APP = APP && APP.base ? new URL(APP.base).origin : null;
 const datosMovil = () => { const d = Object.assign({}, D, { ficha: FICHA }); delete d.gpx; return d; };
-// El vídeo animado (4.32) va con la ruta: la aplicación no puede leerlo de otra web, así que lo lee esta página, al abrir
-// el diálogo. null: la ruta no tiene; undefined: no se ha podido leer (la ruta se envía igual).
-let videoMovil = null;
-function leerVideo() {
-  if (videoMovil) return videoMovil;
-  if (!APP.video) return videoMovil = Promise.resolve(null);
-  const leer = fetch(APP.video).then(r => r.ok ? r.arrayBuffer() : r.status === 404 ? null : undefined).catch(() => undefined);
-  return videoMovil = Promise.race([leer, new Promise(si => setTimeout(si, 10000))]);
-}
 function enviarAlMovil() {
   const nota = document.getElementById("movil-envio");
   if (APP.url && APP.url.includes("?ruta=")) { window.open(APP.url, "_blank"); return; }
-  // 4.33: va también la dirección de ruta.json, por si el móvil abre la aplicación instalada sin relación con esta página
+  // 4.33: va también la dirección de ruta.json, por si el móvil abre la aplicación instalada sin relación con esta página (4.34: la lee con movil.php)
   const datos = /^https?:$/.test(location.protocol) ? "&url=" + encodeURIComponent(new URL("ruta.json", location.href.split(/[?#]/)[0]).href) : "";
   const w = window.open(APP.base + "?recibir=1" + datos, "_blank");
   if (!w) { nota.textContent = "El navegador no ha dejado abrir la aplicación. Usa «Descarga el archivo de la ruta», aquí abajo."; nota.hidden = false; return; }
   nota.textContent = "Abriendo VenB móvil… (con poca cobertura puede tardar un poco)"; nota.hidden = false;
-  let enviada = false, enviando = false;
-  const video = leerVideo();
+  let enviada = false;
   const oir = e => {
     if (e.source !== w || e.origin !== ORIGEN_APP || !e.data || e.data.tipo !== "venb-app" || e.data.version !== 1) return;
-    if (e.data.estado === "lista" && !enviada && !enviando) {
-      enviando = true;
-      video.then(v => { w.postMessage({ tipo: "venb-datos-ruta", version: 1, datos: datosMovil(), video: v }, ORIGEN_APP); enviando = false; });
+    if (e.data.estado === "lista" && !enviada) {
+      w.postMessage({ tipo: "venb-datos-ruta", version: 1, datos: datosMovil() }, ORIGEN_APP);
     } else if (e.data.estado === "recibida") {
       enviada = true; window.removeEventListener("message", oir);
       nota.textContent = "✓ Ruta enviada a VenB móvil: guárdala allí.";
@@ -858,7 +847,6 @@ if (APP && APP.base) {
     document.getElementById("movil-envio").hidden = true;
     document.getElementById("movil-qr").innerHTML = APP.qr || "";
     document.getElementById("movil-url").textContent = APP.qr ? (APP.pagina || "") : "Abre esta página en el móvil y pulsa «Llevar en el móvil».";
-    if (movil && !(APP.url && APP.url.includes("?ruta="))) leerVideo();
     document.getElementById("movil").showModal();
   };
   b.onclick = abrirDialogo;

@@ -556,10 +556,9 @@ MARCA_APP = 'const APP = null;'                                  # en generador/
 # VenB móvil (PWA): una sola aplicación, en la web de VenB; las rutas de otras webs las lee por su dirección (?url=)
 APP_EN_RUTA = 'https://www.vivirenbici.es/uploads/rutas/app/'
 SITIO_APP = 'vivirenbici.es/uploads/rutas'        # rutas publicadas junto a la aplicación: ?ruta=<carpeta> y rutas.json
-HTACCESS_RUTA = (
-    '# VenB: permite que VenB móvil (la aplicación para el móvil de vivirenbici.es) lea los datos de esta ruta.\n'
-    '# Solo afecta a ruta.json y a su vídeo. Necesita un servidor Apache (o compatible) con mod_headers, lo habitual.\n'
-    '<FilesMatch "^(ruta\\.json|video_ruta\\.mp4)$">\n  <IfModule mod_headers.c>\n    Header set Access-Control-Allow-Origin "*"\n  </IfModule>\n</FilesMatch>\n')
+# 4.34: movil.php, en la carpeta de la ruta, da a VenB móvil ruta.json con permiso para leerlo desde otra web (antes, un
+# .htaccess: con AllowOverride None o nginx delante no hace nada, y si no se permite «Header» da error 500 en la carpeta)
+MOVIL_PHP = 'movil.php'                           # en generador/
 
 
 def _normal(url):
@@ -748,7 +747,7 @@ def exportar_web(pid, ficha=True):
     pagina = url_pagina(pid)
     video = 'video_ruta.mp4' if os.path.isfile(os.path.join(d, 'salida', 'video_ruta.mp4')) else None
     if MARCA_APP in html:     # botón «Llevar en el móvil» (con QR de la página para abrirla desde el ordenador si se sabe la dirección)
-        html = html.replace(MARCA_APP, 'const APP = ' + json.dumps({'base': APP_EN_RUTA, 'url': app, 'pagina': pagina, 'video': video,
+        html = html.replace(MARCA_APP, 'const APP = ' + json.dumps({'base': APP_EN_RUTA, 'url': app, 'pagina': pagina, 
                                                                     'qr': _qr_svg(pagina) if pagina else None})
                             .replace('</', '<\\/') + ';', 1)
     pdf = re.search(r'"infografia": "([^"]+\.pdf)"', html)
@@ -765,7 +764,7 @@ def exportar_web(pid, ficha=True):
              'con el alto fijo del código.\n\n'
              'Si generaste la infografía o las fichas (de club y básica), sus PDF van en la misma carpeta (botones «Infografía (PDF)», '
              '«Ficha de club (PDF)» y «Ficha básica (PDF)» de la página): súbelos con ella. '
-             'Si generaste el vídeo animado en MP4, va también (video_ruta.mp4): VenB móvil lo enseña junto a la ruta guardada. '
+             'Si generaste el vídeo animado en MP4, va también (video_ruta.mp4), por si quieres ponerlo en tu web. '
              f'La carpeta lleva también el track ({carpeta}.gpx) y los mapas en PDF que generaste, para descargarlos, y '
              '«cabecera.html»: un bloque para poner encima de la ruta en tu página (datos técnicos y botones Mapa interactivo, '
              'Descargar y Subidas de la ruta). Abre cabecera.html con un editor de texto, copia todo y pégalo en un bloque '
@@ -773,9 +772,11 @@ def exportar_web(pid, ficha=True):
              'La página lleva además el botón «Llevar en el móvil», que abre la ruta en VenB móvil, la aplicación para el '
              f'móvil ({APP_EN_RUTA}): sirve para saber dónde estás y cuánto falta, también sin cobertura. La página le pasa '
              'la ruta directamente a la aplicación. En algunos móviles con VenB móvil instalada eso no es posible, y la '
-             'aplicación la lee de tu web: para eso están «ruta.json» y «.htaccess» en la carpeta. Súbelos con lo demás '
-             '(algunos programas de FTP no muestran los ficheros que empiezan por punto). Si tu servidor no admite .htaccess, '
-             'pide a tu alojamiento que envíe la cabecera Access-Control-Allow-Origin: * con ruta.json y video_ruta.mp4. Si algo falla, la página ofrece además descargar el archivo de la ruta '
+             'aplicación la lee de tu web: para eso están «ruta.json» y «movil.php» en la carpeta. Súbelos con lo demás. '
+             'Hacen falta un alojamiento con PHP (lo habitual) y una dirección https. La carpeta de rutas puede llamarse como '
+             'quieras, pero en WordPress no la pongas dentro de «wp-content/uploads»: muchas webs bloquean ahí el PHP. Para '
+             f'comprobarlo, abre https://tu-web/rutas/{carpeta}/movil.php: deben salir los datos de la ruta (mucho texto). '
+             'Si algo falla, la página ofrece además descargar el archivo de la ruta '
              'para abrirlo en la aplicación. Con la dirección de tu web en Ajustes de VenB, el botón muestra en el '
              'ordenador un código QR que abre esta página en el móvil.\n\n'
              'La página es un único fichero: el track, los puntos y el logo van dentro. El mapa base se carga de los servidores '
@@ -783,15 +784,13 @@ def exportar_web(pid, ficha=True):
     datos_ruta = _datos_app(html, ficha)
     if datos_ruta is not None and not datos_ruta.get('ficha_club') and os.path.isfile(os.path.join(d, 'salida', 'ficha_club.pdf')):
         datos_ruta['ficha_club'] = 'ficha_club.pdf'    # páginas generadas antes de la 4.19: VenB móvil y la lista de eventos
-    if datos_ruta is not None and video:     # 4.32: VenB móvil lo guarda con la ruta
-        datos_ruta['video'] = video
     publicadas = _publicadas(carpeta, datos_ruta) if datos_ruta and es_sitio_app() else None
     ruta = os.path.join(d, f'web_{carpeta}.zip')
     with zipfile.ZipFile(ruta, 'w', zipfile.ZIP_DEFLATED) as z0:
         z = _ZipWeb(z0)
         if datos_ruta:     # VenB móvil: datos de la ruta y permiso para leerlos desde la aplicación
             z.writestr(f'{carpeta}/ruta.json', json.dumps(datos_ruta, ensure_ascii=False, separators=(',', ':')))
-            z.writestr(f'{carpeta}/.htaccess', HTACCESS_RUTA)
+            z.write(os.path.join(os.path.dirname(__file__), 'generador', MOVIL_PHP), f'{carpeta}/{MOVIL_PHP}')
         if publicadas:     # junto a la aplicación: la lista de rutas que ofrece
             z.writestr('rutas.json', json.dumps(publicadas, ensure_ascii=False, indent=0))
         z.writestr(f'{carpeta}/index.html', html)
@@ -805,8 +804,8 @@ def exportar_web(pid, ficha=True):
         for f, _ in MAPAS_WEB:
             if f.endswith('.pdf') and os.path.isfile(os.path.join(d, 'salida', f)):
                 z.write(os.path.join(d, 'salida', f), f'{carpeta}/{f}')
-        # 4.1: el vídeo de la ruta en MP4 (el que se ve en Android y iPhone), para las listas de eventos y propuestas
-        # y (4.32) «Mis rutas» de VenB móvil
+        # 4.1: el vídeo de la ruta en MP4, si se generó, para la página de eventos y propuestas del blog (VenB móvil no
+        # lo usa desde la 4.34: dibuja sus miniaturas)
         if video:
             z.write(os.path.join(d, 'salida', video), f'{carpeta}/{video}')
         z.writestr(f'{carpeta}/cabecera.html', cabecera_web(pid))

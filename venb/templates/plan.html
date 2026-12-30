@@ -324,6 +324,7 @@
     <p class="suave" id="web-codigo-ayuda">Código para insertarla en una página, una vez subida la carpeta <code>{{ carpeta_web }}/</code>{% if not aj.plan_web_base %} (pon la dirección de tu web en <a href="{{ url_for('ajustes') }}">Ajustes</a> para que salga completa){% endif %}:</p>
     <textarea readonly rows="3" aria-labelledby="web-codigo-ayuda" onclick="this.select()">{{ iframe }}</textarea>
     <p class="suave">Sube también <code>venb-insertar.js</code> (viene en el ZIP) a la misma carpeta que las rutas, una sola vez: hace que la ruta ocupe en la página el alto que necesita, sin barra de desplazamiento dentro. Con cada versión nueva de VenB, sustitúyelo.</p>
+    <p class="suave">Sube la carpeta de la ruta completa, con <code>movil.php</code>: algunos móviles lo necesitan para abrir la ruta en VenB móvil. Hace falta un alojamiento con PHP y dirección <code>https</code>. La carpeta donde subas las rutas puede llamarse como quieras, pero en WordPress no la pongas dentro de <code>wp-content/uploads</code>: muchas webs bloquean ahí el PHP.</p>
   </article>
   {% endif %}
   {% endif %}

@@ -3,7 +3,7 @@
 // Las rutas llegan de cuatro formas: de esta misma web (?ruta=<carpeta>), de la página de la ruta en cualquier web, que
 // abre la aplicación con ?recibir=1 y le pasa la ruta con postMessage (desde la 4.02), de un archivo .venb.json (botón
 // «Añadir una ruta» o «Compartir» en Android) o, en páginas anteriores a la 4.02, de la web de un promotor
-// (?url=<…/ruta.json>, que debe permitir la lectura desde aquí con un .htaccess).
+// (?url=<…/ruta.json>, que se lee con el movil.php de su carpeta; ver leerDeOtraWeb).
 // VenB © José A. Jiménez (https://www.vivirenbici.es). Licencia CC BY-NC-SA 4.0.
 "use strict";
 const $ = id => document.getElementById(id);
@@ -152,80 +152,93 @@ function origen(id, r) {
   try { const h = new URL(r.datos || "", location.href).hostname; return h && h !== location.hostname ? " · " + esc(h.replace(/^www\./, "")) : ""; } catch (e) { return ""; }
 }
 
-// ---------- vídeo animado de una ruta guardada (4.32): si la ruta lo trae, se guarda con ella (se ve también sin cobertura)
-// y sale en «Mis rutas», en bucle, como en eventos y propuestas. Si no lo trae, no sale nada en su lugar.
-const claveVideo = id => new URL("video/" + encodeURIComponent(id) + ".mp4", DIR_APP).href;
-const MAX_VIDEO = 15e6;
-const esMp4 = b => b instanceof ArrayBuffer && b.byteLength > 12 && b.byteLength <= MAX_VIDEO
-  && String.fromCharCode(...new Uint8Array(b, 4, 4)) === "ftyp";
-// El vídeo de lo que se guarda: ArrayBuffer; null, la ruta no tiene; undefined, no se sabe (sin conexión, página anterior
-// a la 4.32…) y se conserva el que hubiera. De una página llega con la ruta; de esta misma web, está junto a ruta.json.
-async function videoDe(fuente, D) {
-  if (fuente.video !== undefined) return esMp4(fuente.video) ? fuente.video : null;
-  if (!fuente.url) return undefined;
-  // de otra web (4.33), solo si ruta.json dice que tiene vídeo; si esa web no deja leerlo, la ruta se guarda sin él
-  if (new URL(fuente.url, location.href).origin !== location.origin && !D.video) return null;
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 30000);
-  try {
-    const u = fuente.urlVideo || new URL(typeof D.video === "string" && D.video ? D.video : "video_ruta.mp4", new URL(fuente.url, location.href)).href;
-    const r = await fetch(u, { cache: "no-cache", signal: ctl.signal });
-    if (r.status === 404) return null;
-    if (!r.ok) return undefined;
-    const b = await r.arrayBuffer();
-    return esMp4(b) ? b : null;
-  } catch (e) { return undefined; } finally { clearTimeout(t); }
+// ---------- miniatura animada de cada ruta (4.34), en todas las listas: la dibuja el móvil (animado.js) con los datos de la
+// ruta y unas pocas imágenes del mapa; sustituye a los vídeos que se guardaban con ella (4.32). Se prepara al verse por
+// primera vez y solo se mueve la que está a la vista. El fondo de las guardadas queda en el móvil: sirve sin cobertura.
+const claveMini = id => new URL("mini/" + encodeURIComponent(id) + ".jpg", DIR_APP).href;
+const minis = new Map();             // ya preparadas en esta sesión: la lista se repinta a menudo
+const vigiaMini = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => verMini(e.target, e.isIntersecting))) : null;
+// clave: distinta si la ruta cambia; leer: sus datos; id: solo en las guardadas
+function ponerMini(cv, clave, leer, id) {
+  cv.venb = { clave, leer, id, visible: false };
+  if (vigiaMini) vigiaMini.observe(cv); else verMini(cv, true);
 }
-// lo guarda (o borra el anterior) y devuelve lo que ocupa; que falle no impide guardar la ruta
-async function guardarVideo(fuente, D) {
-  const antes = (meta().rutas[fuente.id] || {}).video || 0;
-  try {
-    const b = await videoDe(fuente, D), c = await caches.open(CACHE_DATOS), k = claveVideo(fuente.id);
-    if (b === undefined) return antes;
-    if (b === null) { await c.delete(k); return 0; }
-    await c.put(k, new Response(b, { headers: { "Content-Type": "video/mp4" } }));
-    return b.byteLength;
-  } catch (e) { return antes; }
+async function verMini(cv, visible) {
+  const v = cv.venb; v.visible = visible;
+  if (!visible || v.cargando) return;
+  if (!minis.has(v.clave)) {
+    v.cargando = true;
+    const p = await prepararMini(v).catch(() => null);
+    v.cargando = false;
+    if (!p) { cv.remove(); return; }         // sin datos, no sale nada en su lugar
+    minis.set(v.clave, p);
+  }
+  if (v.visible && cv.isConnected) VenBAnimado.mover(cv, minis.get(v.clave), () => v.visible);
 }
-let urlsVideo = [];
-// solo se mueve el que está a la vista (ni con el panel plegado ni con una ruta abierta)
-const vigiaVideo = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => {
-  if (e.isIntersecting) e.target.play().catch(() => {}); else e.target.pause();
-})) : null;
-async function ponerVideo(v, id) {
-  try {
-    const b = await (await (await caches.open(CACHE_DATOS)).match(claveVideo(id))).blob();
-    if (!v.isConnected) return;          // la lista se ha vuelto a pintar mientras tanto
-    const u = URL.createObjectURL(b); urlsVideo.push(u);
-    v.onerror = () => v.remove();
-    v.muted = true; v.src = u;
-    if (vigiaVideo) vigiaVideo.observe(v); else v.play().catch(() => {});
-  } catch (e) { v.remove(); }
+async function prepararMini(v) {
+  const d = await v.leer();
+  if (!rutaValida(d)) return null;
+  if (!v.id) return (await VenBAnimado.preparar(d, fondoRuta(d))).mini;
+  let c = null, g = null;
+  try { c = await caches.open(CACHE_DATOS); const r = await c.match(claveMini(v.id)); if (r) g = await r.blob(); } catch (e) {}
+  const fondo = fondoRuta(d);
+  try { if (!g) fondo.cache = await caches.open(cacheTeselas(v.id)); } catch (e) {}
+  const { mini, faltan } = await VenBAnimado.preparar(d, fondo, g);
+  if (!g && !faltan && c && meta().rutas[v.id]) try {
+    const b = await new Promise(ok => mini.base.toBlob(ok, "image/jpeg", .85));
+    if (b) await c.put(claveMini(v.id), new Response(b, { headers: { "Content-Type": "image/jpeg" } }));
+  } catch (e) {}
+  return mini;
+}
+const datosGuardados = async id => (await (await caches.open(CACHE_DATOS)).match(claveDatos(id, meta().rutas[id]))).json();
+const datosDeWeb = async (...urls) => { for (const u of urls) { const r = await fetch(u); if (r.ok) return r.json(); } return null; };
+const MINI = `<canvas class="mini" width="1" height="1" aria-hidden="true"></canvas>`;
+// los vídeos que guardaban la 4.32 y la 4.33 se borran del móvil
+(() => {
+  const m = meta(); let hay = false;
+  for (const r of Object.values(m.rutas)) if (r.video) { r.bytes = Math.max(0, (r.bytes || 0) - r.video); delete r.video; hay = true; }
+  if (hay) guardarMeta(m);
+  if (localStorage.getItem("venb-sin-videos") || !window.caches) return;
+  caches.open(CACHE_DATOS).then(async c => {
+    for (const q of await c.keys()) if (q.url.startsWith(new URL("video/", DIR_APP).href)) await c.delete(q);
+    localStorage.setItem("venb-sin-videos", "1");
+  }).catch(() => {});
+})();
+
+// el logotipo del promotor, con enlace a su web (4.34); sin web conocida, solo el logotipo. donde: la web de la que vino la ruta
+function webPromotor(web, donde) {
+  let w = String(web || donde || "").trim();
+  if (w && !/^[a-z][a-z0-9+.-]*:/i.test(w)) w = "https://" + w;
+  try { const u = new URL(w); return /^https?:$/.test(u.protocol) && u.hostname.includes(".") ? u.href : ""; } catch (e) { return ""; }
+}
+function logoPromotor(logo, nombre, web) {
+  if (!logo) return "";
+  const img = `<img class="promotor" src="${esc(logo)}" alt="${esc(nombre || "")}">`;
+  return web ? `<a class="promotor-web" href="${esc(web)}" target="_blank" rel="noopener" title="Abrir ${esc(new URL(web).hostname.replace(/^www\./, ""))}">${img}</a>` : img;
 }
 
 async function pintarLista() {
   const m = meta(), ids = Object.keys(m.rutas).sort((a, b) => (m.rutas[b].guardada || 0) - (m.rutas[a].guardada || 0));
   const ul = $("mis-rutas");
-  if (vigiaVideo) vigiaVideo.disconnect();
-  urlsVideo.forEach(u => URL.revokeObjectURL(u)); urlsVideo = [];
   ul.innerHTML = "";
   const viejas = [];
   for (const id of ids) {
     const r = m.rutas[id];
     const li = document.createElement("li");
     const botones = `<button type="button" class="boton principal abrir">Abrir</button><button type="button" class="boton discreto borrar">Borrar</button>`;
-    if (r.video) li.className = "propuesta";          // con vídeo, la misma fila que eventos y propuestas
-    li.innerHTML = (r.promotor && r.promotor.logo ? `<img class="promotor" src="${esc(r.promotor.logo)}" alt="">` : "")
+    li.className = "propuesta";          // la misma fila que eventos y propuestas
+    li.innerHTML = (r.promotor ? logoPromotor(r.promotor.logo, r.promotor.nombre, webPromotor(r.promotor.web, r.web)) : "")
       + `<div class="info"><b>${esc(r.nombre)}</b><span class="suave">${kmTxt(r.km)} km · +${mTxt(r.desnivel || 0)} m · ${mb(r.bytes || 0)}`
       + (r.promotor && r.promotor.nombre ? ` · ${esc(r.promotor.nombre)}` : origen(id, r)) + `</span><span class="en-movil">✓ En el móvil</span>`
       + (r.faltan ? `<span class="falta">Faltan ${r.faltan} imágenes del mapa. <button type="button" class="enlace completar">Completar ahora</button></span>` : "")
-      + (r.video ? `<span class="acciones-fila">${botones}</span></div><video muted loop playsinline></video>` : `</div><div class="acciones">${botones}</div>`);
+      + `<span class="acciones-fila">${botones}</span></div>${MINI}`;
     const abrir = li.querySelector(".abrir"), borrar = li.querySelector(".borrar");
     abrir.onclick = () => abrirRuta(id);
     const comp = li.querySelector(".completar");
     if (comp) comp.onclick = () => completar(id);
     borrar.onclick = async () => { if (confirm(`¿Borrar «${r.nombre}» del móvil (datos y mapa, ${mb(r.bytes || 0)})?`)) { await borrarRuta(id); pintarLista(); } };
     ul.appendChild(li);
-    if (r.video) ponerVideo(li.querySelector("video"), id);
+    ponerMini(li.querySelector(".mini"), id + "|" + r.guardada, () => datosGuardados(id), id);
     if (r.salida && Date.now() - new Date(r.salida) > DIAS_LIMPIEZA * 864e5) viejas.push(id);
   }
   ponerCuenta("mis", ids.length);
@@ -265,10 +278,12 @@ async function pintarPublicadas(m) {
   ul.innerHTML = "";
   for (const r of nuevas) {
     const li = document.createElement("li");
-    li.innerHTML = `<div class="info"><b>${esc(r.nombre)}</b><span class="suave">${kmTxt(+r.km || 0)} km · +${mTxt(+r.desnivel || 0)} m</span></div>`
-      + `<div class="acciones"><button type="button" class="boton">Guardar</button></div>`;
+    li.className = "propuesta";
+    li.innerHTML = `<div class="info"><b>${esc(r.nombre)}</b><span class="suave">${kmTxt(+r.km || 0)} km · +${mTxt(+r.desnivel || 0)} m</span>`
+      + `<span class="acciones-fila"><button type="button" class="boton principal">Guardar</button></span></div>${MINI}`;
     li.querySelector("button").onclick = () => proponerGuardar({ id: r.carpeta, url: urlDatos(r.carpeta) });
     ul.appendChild(li);
+    ponerMini(li.querySelector(".mini"), "p|" + r.carpeta + "|" + r.fecha, () => datosDeWeb(urlDatos(r.carpeta)));
   }
   panelPropuestas();
 }
@@ -285,7 +300,7 @@ async function borrarRuta(id) {
   try {
     await caches.delete(cacheTeselas(id));
     await (await caches.open(CACHE_DATOS)).delete(claveDatos(id, r));
-    await (await caches.open(CACHE_DATOS)).delete(claveVideo(id));
+    await (await caches.open(CACHE_DATOS)).delete(claveMini(id));
   } catch (e) {}
   delete m.rutas[id]; guardarMeta(m);
   try { guardarTiempo(id, null); } catch (e) {}
@@ -340,6 +355,15 @@ function teselas(D) {
   return { urls, zmax };
 }
 
+// ruta.json de otra web: el navegador solo deja leerlo si esa web lo permite. Lo da el movil.php que acompaña a la ruta
+// (4.34); si no está o no va, ruta.json directamente (rutas publicadas antes, con .htaccess u otra solución de esa web)
+async function leerDeOtraWeb(url) {
+  if (/\/ruta\.json$/i.test(new URL(url).pathname)) try {
+    const r = await fetch(new URL("movil.php", url).href, { cache: "no-cache" });
+    if (r.ok && rutaValida(await r.clone().json())) return r;
+  } catch (e) {}
+  return fetch(url, { cache: "no-cache" });
+}
 // fuente: {id, url} (de una web) o {id, D, clave} (de un archivo)
 async function proponerGuardar(fuente) {
   const dlg = $("guardar");
@@ -354,7 +378,7 @@ async function proponerGuardar(fuente) {
   let D = fuente.D;
   if (!D) {
     try {
-      let r = await fetch(fuente.url, { cache: "no-cache" });
+      let r = new URL(fuente.url).origin !== location.origin ? await leerDeOtraWeb(fuente.url) : await fetch(fuente.url, { cache: "no-cache" });
       // una ruta de la carpeta de propuestas abierta con «Llevar en el móvil» de su página (?ruta=carpeta)
       if (r.status === 404 && fuente.otra) { r = await fetch(fuente.otra, { cache: "no-cache" }); if (r.ok) fuente.url = fuente.otra; }
       if (!r.ok) throw { http: r.status };
@@ -423,10 +447,10 @@ async function guardar(fuente, D) {
     if (!pdf || !/^https?:/.test(clave)) continue;
     try { const u = new URL(pdf, clave).href, r = await fetch(u, { cache: "no-cache" }); if (r.ok) await (await caches.open(CACHE_DATOS)).put(u, r); } catch (e) {}
   }
-  const video = await guardarVideo(fuente, D);
+  await (await caches.open(CACHE_DATOS)).delete(claveMini(id));       // se dibuja de nuevo con los datos nuevos
   const { urls, zmax } = teselas(D), cache = await caches.open(cacheTeselas(id));
   const barra = $("guardar-barra"); barra.hidden = false; barra.value = 0;
-  let hechas = 0, bytes = JSON.stringify(D).length + video, i = 0;
+  let hechas = 0, bytes = JSON.stringify(D).length, i = 0;
   const pendientes = [];
   // una imagen: la guardada si ya está; si no, de la red con un tiempo máximo (con mala cobertura, una petición
   // puede quedarse colgada y parar todo el guardado)
@@ -462,7 +486,7 @@ async function guardar(fuente, D) {
   // anteriores, sin «horario», no la llevan)
   const conSalida = !!D.salida && (D.horario ? D.horario.salida !== false : !D.ficha);
   m.rutas[id] = { nombre: D.nombre, km: D.total_km, desnivel: D.total_asc, promotor: D.promotor || null, guardada: Date.now(),
-                  bytes, video: video || undefined, teselas: urls.length - fallos, faltan: fallos, zmax, salida: fuente.salida || (conSalida ? D.salida : null), media: fuente.media || undefined, datos: clave,
+                  bytes, teselas: urls.length - fallos, faltan: fallos, zmax, salida: fuente.salida || (conSalida ? D.salida : null), media: fuente.media || undefined, datos: clave,
                   web: fuente.web || (m.rutas[id] && m.rutas[id].web) || null };
   guardarMeta(m);
   return fallos;
@@ -589,7 +613,9 @@ async function abrirRuta(id, apilar = true) {
   ponerMedia();
   $("seg-nombre").textContent = D.nombre;
   const logo = D.promotor && D.promotor.logo;
-  $("seg-logo").hidden = !logo; if (logo) $("seg-logo").src = logo;
+  $("seg-web").hidden = !logo; if (logo) $("seg-logo").src = logo;
+  const web = logo && webPromotor(D.promotor.web, rm && rm.web);
+  if (web) $("seg-web").href = web; else $("seg-web").removeAttribute("href");
   crearMapa();
   if (capa) mapa.removeLayer(capa);
   const c = CAPAS[D.base] ? CAPAS[D.base] : CAPAS.topo;
@@ -694,7 +720,7 @@ async function abrirTodas(apilar = true) {
   if (apilar) history.pushState({ todas: true }, "", location.pathname);
   crearMapa(); mapa.closePopup(); quitarMarca(); modoTodas(true);
   capasRuta.clearLayers(); capaTiempo.clearLayers(); rotulosTiempo = [];
-  $("seg-logo").hidden = true; $("seg-siguiendo").hidden = true;
+  $("seg-web").hidden = true; $("seg-siguiendo").hidden = true;
   $("seg-nombre").textContent = ids.length === 1 ? "Tu ruta" : `Tus ${ids.length} rutas`;
   $("seg-datos").innerHTML = "<span><small>Toca una ruta para ver su nombre y abrirla</small></span>";
   const lista = await pintarOtras();
@@ -1414,12 +1440,12 @@ document.addEventListener("visibilitychange", () => {
 
 // ---------- la ruta que manda la página de una ruta (botón «Llevar en el móvil» de cualquier web, desde la 4.02)
 // Protocolo con versión: la aplicación avisa {tipo: "venb-app", version: 1, estado: "lista"} a la página que la abrió
-// (window.opener) hasta que esta responde {tipo: "venb-datos-ruta", version: 1, datos, video}; entonces confirma "recibida".
-// video (4.32): el MP4 de la ruta (ArrayBuffer), null si no tiene; sin él, la página es anterior o no ha podido leerlo.
+// (window.opener) hasta que esta responde {tipo: "venb-datos-ruta", version: 1, datos}; entonces confirma "recibida".
+// Las páginas de la 4.32 y la 4.33 mandan también su vídeo, que ya no se usa.
 // Solo se acepta lo que manda esa ventana y si es una ruta válida; los datos de una ruta no son secretos.
 // 4.33: en Android, con la aplicación instalada, el enlace puede abrirla sin relación con la página (sin window.opener) y el
 // mensaje no llega nunca. Por eso la página manda también en la dirección (&url=) dónde está su ruta.json: sin mensaje, se
-// lee de ahí, si esa web lo permite (CORS). La ruta lleva el mismo id por las dos vías: no se duplica.
+// lee de ahí, con el movil.php de su carpeta (4.34) o, en las publicadas antes, si esa web deja leer ruta.json (CORS). La ruta lleva el mismo id por las dos vías: no se duplica.
 const deLaWeb = (origen, D) => {
   let web = ""; try { web = new URL(origen).hostname.replace(/^www\./, ""); } catch (err) {}
   const id = "w-" + slug(D.nombre) + "-" + hash(origen + "|" + D.nombre);
@@ -1443,13 +1469,13 @@ function recibirDeLaPagina(url, listaPintada) {
     if (!rutaValida(D)) return;
     hecho = true;
     try { madre.postMessage({ tipo: "venb-app", version: 1, estado: "recibida" }, e.origin); } catch (err) {}
-    proponerGuardar({ D, video: e.data.video, ...deLaWeb(e.origin, D) });
+    proponerGuardar({ D, ...deLaWeb(e.origin, D) });
   });
   const lista = () => { try { madre.postMessage({ tipo: "venb-app", version: 1, estado: "lista" }, "*"); } catch (e) {} };
   lista();
   const t = setInterval(() => { if (hecho) clearInterval(t); else lista(); }, 1000);
   setTimeout(() => clearInterval(t), 60000);
-  // la página puede tardar hasta 10 s en leer su vídeo antes de responder
+  // las páginas de la 4.32 y la 4.33 pueden tardar hasta 10 s en leer su vídeo antes de responder
   setTimeout(() => { if (!hecho) { hecho = !!u; sinMensaje(); } }, u ? 15000 : 35000);
 }
 
@@ -1688,7 +1714,7 @@ async function hacerPdf(b, txt, hacer, html, titulo) {
   } catch (e) { prepararBoton(b, txt, hacer); alert("No se ha podido hacer el PDF: " + (e.message || e)); }
 }
 // capa del mapa para los documentos y el recorrido animado: los zooms que guardó la ruta y, con cobertura, otros más generales
-function fondoRuta() {
+function fondoRuta(D) {
   const c = CAPAS[D.base] ? CAPAS[D.base] : CAPAS.topo, z = D.total_km > 400 ? [10, 11, 12, 13] : [11, 12, 13, 14];
   return { url: c.url, tms: c.tms, atrib: c.atrib, guardados: z, zooms: navigator.onLine ? [6, 7, 8, 9, 10].filter(x => x < z[0]).concat(z) : z };
 }
@@ -1703,7 +1729,7 @@ async function pdfTiempo(b) {
   }
   prev = prev || tiempos()[rutaId];
   if (!prev) { prepararBoton(b, TXT_TIEMPO, pdfTiempo); alert("Sin conexión y sin previsión guardada: inténtalo con cobertura."); return; }
-  await hacerPdf(b, TXT_TIEMPO, pdfTiempo, VenBImprimir.tiempo(D, prev, hora, VenBTiempo.noches(D.track, D.total_km, hora), fondoRuta()), "Tiempo - " + D.nombre);
+  await hacerPdf(b, TXT_TIEMPO, pdfTiempo, VenBImprimir.tiempo(D, prev, hora, VenBTiempo.noches(D.track, D.total_km, hora), fondoRuta(D)), "Tiempo - " + D.nombre);
 }
 // infografía (4.10): la de VenB de escritorio (el PDF que trae la ruta, guardado en el móvil) o, en las rutas creadas en el
 // móvil, una sencilla sin mapa para imprimir
@@ -1733,18 +1759,8 @@ async function infografiaSencilla(b) {
   const ns = salida ? VenBTiempo.noches(D.track, D.total_km, km => horaEnKm(res, km)) : [];
   await hacerPdf(b, TXT_INFO, pdfInfografia, VenBImprimir.infografia(D, res, !!salida, conLimite && !!salida, ns, ICONOS), "Infografía - " + D.nombre);
 }
-$("ver-animado").onclick = () => { if (D) VenBAnimado.abrir(D, fondoRuta(), ICONOS); };
+$("ver-animado").onclick = () => { if (D) VenBAnimado.abrir(D, fondoRuta(D), ICONOS); };
 
-// «← Web»: vuelve a la web desde la que se abrió la aplicación (se recuerda en la pestaña); si no se sabe, vivirenbici.es
-(() => {
-  try {
-    const ref = document.referrer ? new URL(document.referrer) : null;
-    const propia = ref && ref.origin === location.origin && ref.pathname.startsWith(location.pathname.replace(/[^/]*$/, ""));
-    if (ref && /^https?:$/.test(ref.protocol) && !propia) sessionStorage.setItem("venb-volver", ref.href);
-    const v = sessionStorage.getItem("venb-volver");
-    if (v) $("volver-web").href = v;
-  } catch (e) {}
-})();
 // ---------- 4.1: fila de botones, eventos y propuestas, y «Cargar tu propio track»
 const durHM = min => { min = Math.max(0, Math.round(min)); return `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}m`; };
 const irA = id => { const el = $(id); if (el && !el.hidden) { if (el.tagName === "DETAILS") el.open = true; el.scrollIntoView({ behavior: "smooth", block: "start" }); } };
@@ -1767,7 +1783,7 @@ $("ir-cargar").onclick = () => abrirCarga();
 // Eventos y propuestas: las carpetas de rutas/propuestas/ del blog, que lista propuestas/listado.php. 4.15: en tres grupos,
 // como la página del blog: próximos eventos (salida futura o hace menos de 24 h, el más cercano primero), eventos pasados
 // (el más reciente primero) y rutas genéricas propuestas (sin fecha). Las ya guardadas no se repiten aquí: están arriba,
-// en «Mis rutas», que son las activas. Cada fila: nombre y datos, infografía y ficha, «Guardar» y su vídeo si lo trae.
+// en «Mis rutas», que son las activas. Cada fila: nombre y datos, infografía y ficha, «Guardar» y su miniatura animada.
 // 4.21: el enlace a su página web (pensada para pantallas grandes) sale solo si no hay infografía ni ficha para verla antes.
 const PROPUESTAS = RUTAS_URL + "propuestas/";
 async function pintarPropuestas(m) {
@@ -1789,16 +1805,16 @@ async function pintarPropuestas(m) {
       const base = PROPUESTAS + encodeURIComponent(r.carpeta) + "/", id = idDe(r);
       const li = document.createElement("li");
       li.className = "propuesta" + (g === "pasados" ? " pasada" : "");
-      li.innerHTML = (r.logo ? `<img class="promotor" src="${esc(r.logo)}" alt="${esc(r.promotor || "")}">` : "") + `<div class="info"><b>${esc(r.nombre)}</b>`
+      li.innerHTML = logoPromotor(r.logo, r.promotor, webPromotor(r.web)) + `<div class="info"><b>${esc(r.nombre)}</b>`
         + (r.salida ? `<span class="fecha">📅 ${fechaTxt(new Date(r.salida))}</span>` : "")
         + `<span class="suave">${kmTxt(+r.km || 0)} km · +${mTxt(+r.desnivel || 0)} m</span>`
         + `<span class="acciones-fila">${r.pagina && !r.pdf && !r.ficha ? `<a class="ver-web" href="${base}" target="_blank" rel="noopener">Ver en la web ↗</a>` : ""}`
         + (r.pdf ? `<a class="boton discreto" href="${base + encodeURIComponent(r.pdf)}" target="_blank" rel="noopener">📄 Infografía</a>` : "")
         + (r.ficha ? `<a class="boton discreto" href="${base + encodeURIComponent(r.ficha)}" target="_blank" rel="noopener">📄 Ficha</a>` : "")
-        + `<button type="button" class="boton principal">Guardar</button></span></div>`
-        + (r.video ? `<video src="${base + encodeURIComponent(r.video)}" autoplay muted loop playsinline preload="metadata"></video>` : "");
-      li.querySelector("button").onclick = () => proponerGuardar({ id, url: base + "ruta.json", urlVideo: r.video ? base + encodeURIComponent(r.video) : undefined });
+        + `<button type="button" class="boton principal">Guardar</button></span></div>${MINI}`;
+      li.querySelector("button").onclick = () => proponerGuardar({ id, url: base + "ruta.json" });
       ul.appendChild(li);
+      ponerMini(li.querySelector(".mini"), "e|" + r.carpeta + "|" + r.modificada, () => datosDeWeb(base + "ruta.json"));
     }
     if (g === "propuestas") { $("titulo-propuestas").hidden = !filas.length; panelPropuestas(); }
     else { $("panel-" + g).hidden = !filas.length; ponerCuenta(g, filas.length); }

@@ -39,16 +39,20 @@ const VenBAnimado = (() => {
     if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 80) for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) lista.add(x + "/" + y);
     else for (const t of D.trazo) { const x = Math.floor(mx(t[1]) * N), y = Math.floor(my(t[0]) * N); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) lista.add((x + a) + "/" + (y + b)); }
     lista = [...lista];
-    let i = 0;
+    let i = 0, faltan = 0;
     await Promise.all(Array.from({ length: 8 }, async () => {
       while (i < lista.length && vivo()) {
         const [x, y] = lista[i++].split("/").map(Number);
-        const b = await VenBImprimir.tesela(fondo.url.replace("{z}", z).replace("{x}", x).replace("{y}", fondo.tms ? N - 1 - y : y));
-        if (!b) continue;
-        try { const im = await createImageBitmap(b); g.drawImage(im, geo.x + x * lado, geo.y + y * lado, lado + .6, lado + .6); im.close(); } catch (e) {}
+        const b = await VenBImprimir.tesela(fondo.url.replace("{z}", z).replace("{x}", x).replace("{y}", fondo.tms ? N - 1 - y : y), fondo.cache);
+        if (!b) { faltan++; continue; }
+        try { const im = await createImageBitmap(b); g.drawImage(im, geo.x + x * lado, geo.y + y * lado, lado + .6, lado + .6); im.close(); } catch (e) { faltan++; }
       }
     }));
+    return faltan;
   }
+
+  const indice = (ks, k) => { let a = 0, b = ks.length - 1; while (a < b) { const c = (a + b + 1) >> 1; if (ks[c] <= k) a = c; else b = c - 1; } return a; };
+  const en = (ks, pts, k) => { const i = indice(ks, k), j = Math.min(i + 1, ks.length - 1), t = ks[j] > ks[i] ? Math.min(1, Math.max(0, (k - ks[i]) / (ks[j] - ks[i]))) : 0; return { i, q: [pts[i][0] + (pts[j][0] - pts[i][0]) * t, pts[i][1] + (pts[j][1] - pts[i][1]) * t] }; };
 
   async function abrir(D, fondo, ICONOS) {
     const dlg = $("animado-dlg"), cv = $("animado"), mio = ++turno, vivo = () => mio === turno && dlg.open;
@@ -74,8 +78,6 @@ const VenBAnimado = (() => {
     const pp = T.map(t => [PX(t[3]), PY(t[2])]), kmP = T.map(t => t[3]);
     const sube = []; ele.reduce((a, v, i) => (sube[i] = a + (i ? Math.max(0, v - ele[i - 1]) : 0)), 0);
     const esc = sube[sube.length - 1] > 0 ? D.total_asc / sube[sube.length - 1] : 0;
-    const indice = (ks, k) => { let a = 0, b = ks.length - 1; while (a < b) { const c = (a + b + 1) >> 1; if (ks[c] <= k) a = c; else b = c - 1; } return a; };
-    const en = (ks, pts, k) => { const i = indice(ks, k), j = Math.min(i + 1, ks.length - 1), t = ks[j] > ks[i] ? Math.min(1, Math.max(0, (k - ks[i]) / (ks[j] - ks[i]))) : 0; return { i, q: [pts[i][0] + (pts[j][0] - pts[i][0]) * t, pts[i][1] + (pts[j][1] - pts[i][1]) * t] }; };
     // nombres en vertical, sin pisarse
     const paso = px * 1.35, ctl = elegir(D, Math.floor((W - izq - 2 * m) / paso)).map(p => ({ p, m: P(p), q: en(kmP, pp, p.km).q }));
     function P(p) { return [geo.x + mx(p.lon) * e, geo.y + my(p.lat) * e]; }
@@ -131,7 +133,56 @@ const VenBAnimado = (() => {
     dlg.onclose = () => { turno++; window.removeEventListener("resize", girar); };
     window.removeEventListener("resize", girar); alGirar = otra; window.addEventListener("resize", girar);
   }
+  // ---------- miniatura para las listas de rutas (4.34): lo mismo, cuadrado, sin textos ni nombres y en bucle
+  const LADO = 112, CICLO = 8000, FINAL = 2000;       // px de CSS; ms de recorrido y de ruta completa
+  const aligerar = (pts, n) => { const p = Math.max(1, Math.floor(pts.length / n)); return pts.filter((x, i) => i % p === 0 || i === pts.length - 1); };
+  // {mini, faltan}: mini, lo necesario para moverla; faltan, imágenes del mapa que no se han conseguido. guardado: el fondo ya hecho
+  async function preparar(D, fondo, guardado) {
+    const f = Math.min(window.devicePixelRatio || 1, 2.5), S = LADO, base = document.createElement("canvas"), b = base.getContext("2d");
+    base.width = base.height = Math.round(S * f); b.setTransform(f, 0, 0, f, 0, 0);
+    const M = aligerar(D.trazo, 300), X = M.map(t => mx(t[1])), Y = M.map(t => my(t[0]));
+    const x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y);
+    const e = Math.min((S - 18) / Math.max(x1 - x0, 1e-9), 66 / Math.max(y1 - y0, 1e-9)), geo = { e, x: S / 2 - (x0 + x1) / 2 * e, y: 42 - (y0 + y1) / 2 * e };
+    const T = aligerar(D.track, 220), ele = T.map(t => t[2]), lo = Math.min(...ele), rango = Math.max(Math.max(...ele) - lo, 50), total = D.total_km;
+    const mini = { base, f, total, pm: M.map((t, i) => [geo.x + X[i] * e, geo.y + Y[i] * e]), kmM: M.map(t => t[2]),
+                   pp: T.map(t => [6 + t[3] / total * (S - 12), S - 6 - (t[2] - lo) / rango * 20]), kmP: T.map(t => t[3]) };
+    let im = null, faltan = 0;
+    if (guardado) try { im = await createImageBitmap(guardado); } catch (x) {}
+    if (im) { b.drawImage(im, 0, 0, S, S); im.close(); return { mini, faltan }; }
+    b.fillStyle = "#333"; b.fillRect(0, 0, S, S);
+    faltan = await ponerFondo(b, D, fondo, S, S, geo, () => true);
+    const velo = b.createLinearGradient(0, S - 40, 0, S - 24);
+    velo.addColorStop(0, "rgba(0,0,0,.4)"); velo.addColorStop(1, "rgba(0,0,0,.7)");
+    b.fillStyle = velo; b.fillRect(0, 0, S, S);
+    b.lineJoin = b.lineCap = "round"; b.strokeStyle = "rgba(255,255,255,.55)"; b.lineWidth = 1.5;
+    for (const pts of [mini.pm, mini.pp]) { camino(b, pts, pts.length); b.stroke(); }
+    return { mini, faltan };
+  }
+  // la dibuja en su lienzo mientras siga a la vista; con «reducir movimiento», solo la ruta completa
+  function mover(cv, m, visible) {
+    const g = cv.getContext("2d"), quieta = matchMedia("(prefers-reduced-motion: reduce)").matches, vez = cv.vez = (cv.vez || 0) + 1;
+    if (cv.width !== m.base.width) cv.width = cv.height = m.base.width;
+    if (cv.inicio === undefined) cv.inicio = performance.now();
+    let antes = -100;
+    const cuadro = ahora => {
+      if (cv.vez !== vez || !cv.isConnected || !visible()) return;
+      if (!quieta) requestAnimationFrame(cuadro);
+      if (ahora - antes < 32) return;               // 30 imágenes por segundo: basta y gasta menos
+      antes = ahora;
+      const t = quieta ? 1 : Math.min(1, Math.max(0, ahora - cv.inicio) % (CICLO + FINAL) / CICLO), k = t * m.total;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(m.base, 0, 0); g.setTransform(m.f, 0, 0, m.f, 0, 0);
+      g.lineJoin = g.lineCap = "round";
+      for (const [pts, ks, ancho] of [[m.pm, m.kmM, 2.6], [m.pp, m.kmP, 1.8]]) {
+        const r = en(ks, pts, k);
+        camino(g, pts, r.i + 1); g.lineTo(r.q[0], r.q[1]);
+        g.strokeStyle = "rgba(0,0,0,.6)"; g.lineWidth = ancho + 2; g.stroke(); g.strokeStyle = "#fff"; g.lineWidth = ancho; g.stroke();
+        if (t < 1) { g.beginPath(); g.arc(r.q[0], r.q[1], ancho * 1.6, 0, 7); g.fillStyle = "#d81b60"; g.fill(); g.lineWidth = 1.3; g.stroke(); }
+      }
+    };
+    requestAnimationFrame(cuadro);
+  }
+
   let alGirar = null, reloj = null;
   const girar = () => { clearTimeout(reloj); reloj = setTimeout(() => alGirar && alGirar(), 250); };      // al girar el móvil, otra vez a la medida
-  return { abrir };
+  return { abrir, preparar, mover };
 })();

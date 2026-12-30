@@ -186,9 +186,10 @@ const VenBImprimir = (() => {
   const PAG_W = 794, PAG_H = 1123, MARGEN = 45, NITIDEZ = 2.4;      // A4 en px de CSS (96 ppp)
   const aDatos = b => new Promise((ok, mal) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = mal; l.readAsDataURL(b); });
   // una tesela del mapa: la guardada con la ruta o, con cobertura, de la red; null si no se consigue
-  async function tesela(u) {
+  // cache: la de la ruta, si se sabe (4.34): buscar en todas es mucho más lento
+  async function tesela(u, cache) {
     try {
-      let r = await caches.match(u);
+      let r = await (cache || caches).match(u);
       if (!r && navigator.onLine) {
         const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000);
         try { r = await fetch(u, { mode: "cors", signal: ctl.signal }); } finally { clearTimeout(t); }

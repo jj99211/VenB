@@ -2,6 +2,15 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.34
+
+- **VenB móvil, todas las rutas con su miniatura animada:** en Mis rutas, eventos y propuestas, el track se dibuja solo sobre el mapa, con su perfil. La dibuja el móvil: sale también en las rutas que ya tenías, en las creadas en el móvil y sin cobertura, y ya no hace falta generar un vídeo. Los vídeos guardados con versiones anteriores se borran del móvil para dejar sitio.
+- **VenB móvil, colores más suaves:** botones y cabeceras en tonos pastel, con el texto oscuro.
+- **VenB móvil, el logotipo del promotor abre su web**, en las listas y con la ruta abierta.
+- **VenB móvil, cabecera más limpia:** se quita el botón «Volver a la web»; el icono de VenB abre vivirenbici.es.
+- **Ruta para una web, sin `.htaccess`:** la carpeta de la ruta lleva en su lugar `movil.php`, que funciona en cualquier alojamiento con PHP sin configurar nada. Lo usa VenB móvil en los móviles Android en los que la página no puede pasarle la ruta. Para una ruta ya publicada, genérala y súbela de nuevo. En WordPress, la carpeta de rutas no debe estar dentro de `wp-content/uploads`.
+- **Track y perfil animado:** el vídeo es ya solo para tus montajes o para publicarlo. Si lo generas en MP4, sigue yendo en la carpeta de la ruta para una web.
+
 ## 4.33
 
 - **VenB móvil, abrir una ruta desde la web de un promotor:** en Android, con VenB móvil instalada, la aplicación podía abrirse sin recibir la ruta y sin decir nada. Ahora la lee directamente de esa web, con su vídeo, y si no puede, explica cómo guardarla con el archivo de la ruta.
