@@ -558,8 +558,8 @@ APP_EN_RUTA = 'https://www.vivirenbici.es/uploads/rutas/app/'
 SITIO_APP = 'vivirenbici.es/uploads/rutas'        # rutas publicadas junto a la aplicación: ?ruta=<carpeta> y rutas.json
 HTACCESS_RUTA = (
     '# VenB: permite que VenB móvil (la aplicación para el móvil de vivirenbici.es) lea los datos de esta ruta.\n'
-    '# Solo afecta a ruta.json. Necesita un servidor Apache (o compatible) con mod_headers, lo habitual.\n'
-    '<Files "ruta.json">\n  <IfModule mod_headers.c>\n    Header set Access-Control-Allow-Origin "*"\n  </IfModule>\n</Files>\n')
+    '# Solo afecta a ruta.json y a su vídeo. Necesita un servidor Apache (o compatible) con mod_headers, lo habitual.\n'
+    '<FilesMatch "^(ruta\\.json|video_ruta\\.mp4)$">\n  <IfModule mod_headers.c>\n    Header set Access-Control-Allow-Origin "*"\n  </IfModule>\n</FilesMatch>\n')
 
 
 def _normal(url):
@@ -772,10 +772,10 @@ def exportar_web(pid, ficha=True):
              '«HTML personalizado» (en Divi, un módulo «Código»). '
              'La página lleva además el botón «Llevar en el móvil», que abre la ruta en VenB móvil, la aplicación para el '
              f'móvil ({APP_EN_RUTA}): sirve para saber dónde estás y cuánto falta, también sin cobertura. La página le pasa '
-             'la ruta directamente a la aplicación, así que no hace falta configurar nada en tu servidor. Los ficheros '
-             '«ruta.json» y «.htaccess» de la carpeta solo los usan versiones antiguas de VenB móvil: súbelos si puedes '
-             '(algunos programas de FTP no muestran los ficheros que empiezan por punto), pero si tu servidor no te deja '
-             'subir el .htaccess, no pasa nada. Si algo falla, la página ofrece además descargar el archivo de la ruta '
+             'la ruta directamente a la aplicación. En algunos móviles con VenB móvil instalada eso no es posible, y la '
+             'aplicación la lee de tu web: para eso están «ruta.json» y «.htaccess» en la carpeta. Súbelos con lo demás '
+             '(algunos programas de FTP no muestran los ficheros que empiezan por punto). Si tu servidor no admite .htaccess, '
+             'pide a tu alojamiento que envíe la cabecera Access-Control-Allow-Origin: * con ruta.json y video_ruta.mp4. Si algo falla, la página ofrece además descargar el archivo de la ruta '
              'para abrirlo en la aplicación. Con la dirección de tu web en Ajustes de VenB, el botón muestra en el '
              'ordenador un código QR que abre esta página en el móvil.\n\n'
              'La página es un único fichero: el track, los puntos y el logo van dentro. El mapa base se carga de los servidores '

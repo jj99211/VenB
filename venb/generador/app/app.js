@@ -162,7 +162,9 @@ const esMp4 = b => b instanceof ArrayBuffer && b.byteLength > 12 && b.byteLength
 // a la 4.32…) y se conserva el que hubiera. De una página llega con la ruta; de esta misma web, está junto a ruta.json.
 async function videoDe(fuente, D) {
   if (fuente.video !== undefined) return esMp4(fuente.video) ? fuente.video : null;
-  if (!fuente.url || new URL(fuente.url, location.href).origin !== location.origin) return undefined;
+  if (!fuente.url) return undefined;
+  // de otra web (4.33), solo si ruta.json dice que tiene vídeo; si esa web no deja leerlo, la ruta se guarda sin él
+  if (new URL(fuente.url, location.href).origin !== location.origin && !D.video) return null;
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 30000);
   try {
     const u = fuente.urlVideo || new URL(typeof D.video === "string" && D.video ? D.video : "video_ruta.mp4", new URL(fuente.url, location.href)).href;
@@ -358,6 +360,7 @@ async function proponerGuardar(fuente) {
       if (!r.ok) throw { http: r.status };
       D = await r.json();
       if (!rutaValida(D)) throw { formato: true };
+      if (fuente.alLeer) Object.assign(fuente, fuente.alLeer(D));
     } catch (e) {
       const ajena = new URL(fuente.url).origin !== location.origin, dominio = new URL(fuente.url).hostname.replace(/^www\./, "");
       let t;
@@ -1414,12 +1417,25 @@ document.addEventListener("visibilitychange", () => {
 // (window.opener) hasta que esta responde {tipo: "venb-datos-ruta", version: 1, datos, video}; entonces confirma "recibida".
 // video (4.32): el MP4 de la ruta (ArrayBuffer), null si no tiene; sin él, la página es anterior o no ha podido leerlo.
 // Solo se acepta lo que manda esa ventana y si es una ruta válida; los datos de una ruta no son secretos.
-function recibirDeLaPagina() {
+// 4.33: en Android, con la aplicación instalada, el enlace puede abrirla sin relación con la página (sin window.opener) y el
+// mensaje no llega nunca. Por eso la página manda también en la dirección (&url=) dónde está su ruta.json: sin mensaje, se
+// lee de ahí, si esa web lo permite (CORS). La ruta lleva el mismo id por las dos vías: no se duplica.
+const deLaWeb = (origen, D) => {
+  let web = ""; try { web = new URL(origen).hostname.replace(/^www\./, ""); } catch (err) {}
+  const id = "w-" + slug(D.nombre) + "-" + hash(origen + "|" + D.nombre);
+  return { id, web, clave: new URL("web/" + id + ".json", location.href).href };
+};
+// listaPintada: pintarLista() oculta el aviso; se escribe después
+function recibirDeLaPagina(url, listaPintada) {
   const madre = window.opener;
-  if (!madre) {
-    avisar($("aviso"), "No ha llegado ninguna ruta: vuelve a la página de la ruta y pulsa otra vez «Abrir en VenB móvil». Si sigue sin llegar, usa allí «Descarga el archivo de la ruta» y aquí «＋ Añadir una ruta».", "mal");
-    return;
-  }
+  let u = null;
+  try { u = new URL(url); if (!/^https?:$/.test(u.protocol) || !/\.json$/i.test(u.pathname)) u = null; } catch (e) {}
+  const sinMensaje = async () => {
+    await listaPintada;
+    if (u) proponerGuardar({ url: u.href, alLeer: D => deLaWeb(u.origin, D) });
+    else avisar($("aviso"), "No ha llegado ninguna ruta: vuelve a la página de la ruta y pulsa otra vez «Abrir en VenB móvil». Si sigue sin llegar, usa allí «Descarga el archivo de la ruta» y aquí «＋ Añadir una ruta».", "mal");
+  };
+  if (!madre) { sinMensaje(); return; }
   let hecho = false;
   window.addEventListener("message", e => {
     if (hecho || e.source !== madre || !e.data || e.data.tipo !== "venb-datos-ruta" || e.data.version !== 1) return;
@@ -1427,14 +1443,14 @@ function recibirDeLaPagina() {
     if (!rutaValida(D)) return;
     hecho = true;
     try { madre.postMessage({ tipo: "venb-app", version: 1, estado: "recibida" }, e.origin); } catch (err) {}
-    let web = ""; try { web = new URL(e.origin).hostname.replace(/^www\./, ""); } catch (err) {}
-    const id = "w-" + slug(D.nombre) + "-" + hash(e.origin + "|" + D.nombre);
-    proponerGuardar({ id, D, web, video: e.data.video, clave: new URL("web/" + id + ".json", location.href).href });
+    proponerGuardar({ D, video: e.data.video, ...deLaWeb(e.origin, D) });
   });
   const lista = () => { try { madre.postMessage({ tipo: "venb-app", version: 1, estado: "lista" }, "*"); } catch (e) {} };
   lista();
   const t = setInterval(() => { if (hecho) clearInterval(t); else lista(); }, 1000);
   setTimeout(() => clearInterval(t), 60000);
+  // la página puede tardar hasta 10 s en leer su vídeo antes de responder
+  setTimeout(() => { if (!hecho) { hecho = !!u; sinMensaje(); } }, u ? 15000 : 35000);
 }
 
 // ---------- tiempo previsto a tu paso (tiempo.js, el mismo de la página interactiva). Con cobertura consulta Open-Meteo y
@@ -2129,8 +2145,9 @@ window.VENB_OK = true;      // index.html avisa si no se llega aquí
 // promotor, páginas anteriores a la 4.02) o ?compartido=1 (archivo compartido)
 (async () => {
   const q = new URLSearchParams(location.search);
-  if (q.get("recibir")) recibirDeLaPagina();      // enseguida: la página espera
-  await pintarLista();
+  const lista = pintarLista();
+  if (q.get("recibir")) recibirDeLaPagina(q.get("url"), lista);      // enseguida: la página espera
+  await lista;
   const id = q.get("ruta"), url = q.get("url"), enl = datosEnlace(q);
   if (id || url || q.get("compartido") || q.get("recibir")) history.replaceState(null, "", location.pathname);
   if (q.get("recibir")) {

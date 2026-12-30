@@ -2,6 +2,11 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.33
+
+- **VenB móvil, abrir una ruta desde la web de un promotor:** en Android, con VenB móvil instalada, la aplicación podía abrirse sin recibir la ruta y sin decir nada. Ahora la lee directamente de esa web, con su vídeo, y si no puede, explica cómo guardarla con el archivo de la ruta.
+- **Ruta para una web:** para que funcione en una ruta ya publicada, genérala y súbela de nuevo, con sus ficheros `ruta.json` y `.htaccess`. Si el servidor no admite `.htaccess`, `LEEME.txt` explica qué pedir al alojamiento.
+
 ## 4.32
 
 - **VenB móvil, el vídeo en Mis rutas:** si la ruta trae su vídeo animado, se guarda con ella y se ve en bucle en **Mis rutas**, también sin cobertura, como en los eventos y las propuestas. Si no lo trae, no sale nada en su lugar. Una ruta que ya tenías en el móvil hay que guardarla de nuevo.

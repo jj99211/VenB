@@ -823,7 +823,9 @@ function leerVideo() {
 function enviarAlMovil() {
   const nota = document.getElementById("movil-envio");
   if (APP.url && APP.url.includes("?ruta=")) { window.open(APP.url, "_blank"); return; }
-  const w = window.open(APP.base + "?recibir=1", "_blank");
+  // 4.33: va también la dirección de ruta.json, por si el móvil abre la aplicación instalada sin relación con esta página
+  const datos = /^https?:$/.test(location.protocol) ? "&url=" + encodeURIComponent(new URL("ruta.json", location.href.split(/[?#]/)[0]).href) : "";
+  const w = window.open(APP.base + "?recibir=1" + datos, "_blank");
   if (!w) { nota.textContent = "El navegador no ha dejado abrir la aplicación. Usa «Descarga el archivo de la ruta», aquí abajo."; nota.hidden = false; return; }
   nota.textContent = "Abriendo VenB móvil… (con poca cobertura puede tardar un poco)"; nota.hidden = false;
   let enviada = false, enviando = false;
@@ -842,7 +844,7 @@ function enviarAlMovil() {
   setTimeout(() => {
     if (enviada) return;
     window.removeEventListener("message", oir);
-    nota.innerHTML = "La aplicación no ha recibido la ruta. Usa «Descarga el archivo de la ruta», aquí abajo.";
+    nota.innerHTML = "Si la ruta no ha salido en la aplicación, usa «Descarga el archivo de la ruta», aquí abajo.";
   }, 30000);
 }
 if (APP && APP.base) {
