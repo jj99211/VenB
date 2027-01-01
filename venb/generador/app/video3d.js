@@ -1,7 +1,8 @@
 // Vídeo 3D de la ruta (4.35): la pantalla. La misma en VenB móvil (dentro de un marco, con los datos de la ruta abierta) y en
 // el Planificador (datos.json). Todo se hace en el navegador: las fotos y las canciones no salen del dispositivo.
 // VenB © José A. Jiménez (https://www.vivirenbici.es). Licencia CC BY-NC-SA 4.0.
-import { Motor, MAX_CLIP } from "./video3d-motor.js";
+import { Motor, MAX_CLIP, grupos } from "./video3d-motor.js";
+import { proponer } from "./video3d-nombres.js";
 import { leer, ubicar, densificar, encajar } from "./video3d-fotos.js";
 import { copiarFoto, copiarVideo, reintentar } from "./video3d-copias.js";
 import { MELODIAS, componer } from "./video3d-musica.js";
@@ -28,7 +29,9 @@ async function rutaHecha() {
   await new Promise((ok, mal) => { const s = document.createElement("script"); s.src = "planifica.js"; s.onload = ok; s.onerror = () => mal(new Error("no se ha cargado la aplicación entera; ciérrala y ábrela con conexión")); document.head.append(s); });
   let texto = F.gpx, nombre = F.nombre || "";
   for (;;) {
-    if (!texto) { $("hecha").hidden = false; $("h-lbl").hidden = false; $("r-nom").textContent = "Elige el GPX de la ruta"; const f = await new Promise(r => $("h-gpx").onchange = e => { if (e.target.files[0]) r(e.target.files[0]); }); nombre = f.name.replace(/\.[^.]*$/, "").replace(/_/g, " "); texto = await f.text(); $("h-gpx").value = ""; }
+    if (!texto) { $("hecha").hidden = false; $("h-elige").hidden = false; $("r-nom").textContent = "Elige la ruta"; const f = await new Promise(r => { ultimas(r); $("h-gpx").onchange = e => { if (e.target.files[0]) r(e.target.files[0]); }; });
+      if (f.gpx) { Object.assign(F, { nombre: f.nombre, km: f.km, desnivel: f.desnivel, gpx: f.gpx }); texto = f.gpx; continue; }
+      F.nombre = F.km = F.desnivel = null; nombre = f.name.replace(/\.[^.]*$/, "").replace(/_/g, " "); texto = await f.text(); $("h-gpx").value = ""; }
     $("h-est").className = "s"; $("h-est").textContent = "Leyendo el track…";
     try {
       const T = await VenBPlan.prepararTrack(texto, p => $("h-est").textContent = `El GPX no trae altitudes: consultándolas… ${Math.round(p * 100)} %`);
@@ -38,8 +41,16 @@ async function rutaHecha() {
       F.D = { nombre: (F.nombre || T.nombre || nombre).trim() || "Mi ruta", total_km: T.total_km * e, total_asc: Math.round(F.desnivel || VenBPlan.ascenso(T, 0, T.total_km)), track, trazo: T.trazo.map(t => [t[0], t[1], t[2] * e]),
         puntos: VenBPlan.puntosDeWaypoints(T).map(p => { const [lat, lon] = VenBPlan.enKm(T, p.km); return { ...p, km: p.km * e, lat, lon }; }) };
       F.horas = H.map(h => ({ t: h.t, km: h.km * e })); if (F.horas.length) F.fecha = dia(F.horas[0].t);
-      $("hecha").hidden = F.horas.length > 1; $("h-lbl").hidden = true; $("h-est").textContent = F.horas.length > 1 ? "" : "Este GPX no trae horas: se colocarán solas las fotos que tengan ubicación; las demás, a mano."; return;
+      $("hecha").hidden = F.horas.length > 1; $("h-elige").hidden = true; $("h-est").textContent = F.horas.length > 1 ? "" : "Este GPX no trae horas: se colocarán solas las fotos que tengan ubicación; las demás, a mano."; return;
     } catch (x) { $("hecha").hidden = false; $("h-est").className = "mal"; $("h-est").textContent = `No se puede usar: ${x.message || x}`; texto = null; }
+  }
+}
+// en el ordenador, las 5 últimas salidas descargadas de Garmin Connect (o importadas)
+function ultimas(elegida) {
+  const L = $("h-ultimas"); L.textContent = ""; $("h-con").hidden = !(F.ultimas && F.ultimas.length);
+  for (const a of F.ultimas || []) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "b d u"; b.innerHTML = "<b></b><span class='s'></span>"; b.firstChild.textContent = a.nombre; b.lastChild.textContent = `${a.fecha} · ${km(a.km)} km`;
+    b.onclick = async () => { $("h-est").className = "s"; $("h-est").textContent = "Leyendo la actividad…"; try { const r = await fetch("actividad-" + encodeURIComponent(a.id) + ".json"), x = await r.json(); if (!r.ok || x.error) throw new Error(x.error); elegida(x); } catch (e) { $("h-est").className = "mal"; $("h-est").textContent = "No se ha podido leer esa actividad."; } }; L.append(b);
   }
 }
 function horasDeGPX(texto, total) {
@@ -112,19 +123,29 @@ function musica() {
   return { musica: c.f || c.k, desde: c.desde || 0, sonido, creditoMusica: c.f ? `Música: ${c.nombre}${c.artista ? ", " + c.artista : ""}` : `Música: «${c.nombre}», de VenB` };
 }
 let orto = null;
-const opciones = () => ({ formato: $("for").value, lado: +$("lad").value, fps: 30, segundos: +$("seg").value, titulo: $("tit").value.trim(), orto: orto || "es", ...musica() });
-function resumen() { const sin = M.filter(m => m.km == null).length, d = new Motor(R, M, opciones()).dur; $("cuenta").textContent = M.length ? `(${M.length} de 50)` : ""; $("son-lbl").hidden = !M.some(m => m.sonido); $("dur").textContent = `Duración total: ${ms(d)}.` + (sin ? ` ${sin} sin sitio en la ruta: no saldrán hasta que las coloques.` : ""); return d; }
+const opciones = () => ({ formato: $("for").value, lado: +$("lad").value, fps: 30, segundos: +$("seg").value, titulo: $("tit").value.trim(), orto: orto || "es", ...musica(), creditoNombres: M.some(m => m.osm && m.subtitulo) ? "Nombres de lugares: © colaboradores de OpenStreetMap" : null });
+// las que saldrán seguidas, sin volver al mapa, se marcan en la lista
+function marcarGrupos() { const s = new Set(grupos(M).flatMap(g => g.length > 1 ? g : [])); [...$("lista").children].forEach((d, i) => { const j = d.querySelector(".j"); if (j) j.hidden = !s.has(M[i]); }); }
+// subtítulo propuesto: el nombre del sitio. Lo que escribe el usuario no se toca nunca
+async function sugerir(m, d) {
+  if (m.propio || m.km == null) return; const k = m.km, t = d.querySelector("[type=text]"); m.subtitulo = t.value = ""; m.osm = false; t.classList.remove("prop"); t.placeholder = "Buscando el nombre del sitio…";
+  let r = null; try { r = await proponer((grupos(M).find(g => g.includes(m)) || m).km, R); } catch (e) {} if (m.propio || m.km !== k) return;
+  t.placeholder = "Subtítulo (opcional)"; m.subtitulo = t.value = r ? r.texto : ""; m.osm = !!(r && r.osm); t.classList.toggle("prop", !!r);
+}
+function resumen() { marcarGrupos(); const sin = M.filter(m => m.km == null).length, d = new Motor(R, M, opciones()).dur; $("cuenta").textContent = M.length ? `(${M.length} de 50)` : ""; $("son-lbl").hidden = !M.some(m => m.sonido); $("dur").textContent = `Duración total: ${ms(d)}.` + (sin ? ` ${sin} sin sitio en la ruta: no saldrán hasta que las coloques.` : ""); return d; }
 const cerca = k => { if (!R.puntos.length) return ""; const p = R.puntos.reduce((a, b) => Math.abs(b.km - k) < Math.abs(a.km - k) ? b : a); return Math.abs(p.km - k) < 3 ? ` · cerca de ${p.nombre}` : ""; };
 const poner = (d, m) => { const v = d.querySelector(".v"); if (v) { const i = new Image(); i.alt = ""; i.src = m.mini; v.replaceWith(i); } };
 function cargando(t, n, de) { $("carga").hidden = !t; if (!t) return; $("carga-t").textContent = t; if (de) { $("carga-b").max = de; $("carga-b").value = n; } else $("carga-b").removeAttribute("value"); }
 function fila(m) {
   const d = document.createElement("div"); d.className = "m"; 
-  d.innerHTML = `${m.video ? '<div class="v">🎥</div>' : '<div class="v">🖼</div>'}<div><button class="q" title="Quitar">✕</button><span class="e"></span> <span class="s p"></span><input type="text" maxlength="70" placeholder="Subtítulo (opcional)"><input type="range" min="0" step="0.05" aria-label="Kilómetro de la ruta"></div>`;
+  d.innerHTML = `${m.video ? '<div class="v">🎥</div>' : '<div class="v">🖼</div>'}<div><button class="q" title="Quitar">✕</button><span class="e"></span> <span class="s p"></span> <span class="e j" hidden title="Está a menos de 1 km de otra: salen una tras otra, sin volver al mapa">seguidas</span><input type="text" maxlength="70" placeholder="Subtítulo (opcional)"><input type="range" min="0" step="0.05" aria-label="Kilómetro de la ruta"></div>`;
   if (m.mini) poner(d, m); const e = d.querySelector(".e"), p = d.querySelector(".p"), t = d.querySelector("[type=text]"), r = d.querySelector("[type=range]"); r.max = R.total_km; r.value = m.km ?? 0; t.value = m.subtitulo || "";
   const pinta = () => { e.textContent = m.km == null ? "sin ubicación: mueve la barra" : m.origen === "GPS" ? "por GPS" : m.origen === "hora" ? "por la hora" : m.origen === "hora prevista" ? "por la hora prevista" : "a mano"; e.className = "e" + (m.km == null ? " n" : ""); p.textContent = m.km == null ? "" : `km ${km(m.km)}${cerca(m.km)}`; }; pinta();
-  t.oninput = () => m.subtitulo = t.value.trim(); r.oninput = () => { m.km = +r.value; m.origen = "a mano"; pinta(); }; r.onchange = resumen;
+  t.oninput = () => { m.subtitulo = t.value.trim(); m.propio = true; m.osm = false; t.classList.remove("prop"); }; t.onfocus = () => { if (!m.propio) t.select(); }; r.oninput = () => { m.km = +r.value; m.origen = "a mano"; pinta(); }; r.onchange = () => { reordenar(); sugerir(m, d); }; if (!m.propio) { if (m.subtitulo) t.classList.add("prop"); else setTimeout(() => sugerir(m, d)); }
   d.querySelector(".q").onclick = () => { M = M.filter(x => x !== m); d.remove(); resumen(); }; return d;
 }
+// al mover una barra, la lista vuelve a quedar en el orden de la ruta (sin rehacer las filas)
+function reordenar() { const F = new Map(M.map((m, i) => [m, $("lista").children[i]])); M.sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9)); if (M.some((m, i) => $("lista").children[i] !== F.get(m))) $("lista").append(...M.map(m => F.get(m))); resumen(); }
 async function anadir(fs, via) {
   fs = [...fs].filter(f => /^(image|video)\//.test(f.type) || /\.(jpe?g|png|heic|webp|mp4|mov)$/i.test(f.name)); const todas = fs.length, clave = f => f.name + "|" + f.size, ya = new Set(M.map(m => clave(m.f)));
   fs = fs.filter(f => !ya.has(clave(f)) && ya.add(clave(f))); const rep = todas - fs.length, yaEstaban = rep ? ` ${rep === 1 ? "1 ya estaba" : rep + " ya estaban"} en la lista.` : "";

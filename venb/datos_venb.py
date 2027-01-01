@@ -797,6 +797,23 @@ def fichero_actividad(aid):
     return ruta if ruta and os.path.isfile(ruta) else None
 
 
+def ultimas_con_track(n):
+    """Las n últimas salidas en bici al aire libre, de 10 km o más (sin los trayectos cortos), con su track en este ordenador: [{'id', 'nombre', 'fecha', 'km'}]."""
+    try:
+        h = historico()
+    except Exception:
+        return []
+    if h.empty:
+        return []
+    r = []
+    for x in h[h.bici & ~h.tipo.isin(['Ciclismo virtual', 'Ciclismo en sala']) & (h.km >= 10)].sort_values('fecha', ascending=False).head(60).itertuples():
+        if fichero_actividad(x.id):
+            r.append({'id': str(x.id), 'nombre': x.titulo or x.tipo, 'fecha': f'{x.fecha:%d/%m/%Y}', 'km': float(x.km)})
+            if len(r) == n:
+                break
+    return r
+
+
 def track_con_horas(aid):
     """[[lat, lon, segundos desde 1970]] de una actividad; [] si no hay track."""
     import importar

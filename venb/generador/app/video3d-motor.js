@@ -39,6 +39,13 @@ function alisar(v, r, veces = 3) {
   return v;
 }
 
+export const GRUPO_KM = 1;
+// medios colocados, en orden, por grupos: los que están a menos de GRUPO_KM del primero del grupo; dentro, por hora si todos la tienen
+export function grupos(medios) {
+  const G = [];
+  for (const m of medios.filter(m => m.km != null).sort((a, b) => a.km - b.km || (a.t || 0) - (b.t || 0))) { const g = G[G.length - 1]; if (g && m.km - g[0].km < GRUPO_KM) g.push(m); else G.push([m]); }
+  return G.map(g => { const k = g[0].km; if (g.every(m => m.t && m.origen !== "a mano")) g.sort((a, b) => a.t - b.t); return Object.assign(g, { km: k }); });
+}
 export class Motor {
   constructor(R, medios, op) {
     this.R = R; this.op = op; [this.W, this.H] = medidas(op.formato, op.lado); this.u = Math.min(this.W, this.H) / 720; this.total = R.total_km;
@@ -74,7 +81,8 @@ export class Motor {
     const G = []; let t = 0; const pon = (tipo, d, x = {}) => { G.push({ tipo, t0: t, t1: t + d, ...x }); t += d; };
     pon("intro", INTRO);
     let k = 0; const kmS = this.total / this.op.segundos;
-    this.medios.forEach(m => { if (m.km - k > 1e-3) { pon("ruta", Math.max(.5, (m.km - k) / kmS), { k0: k, k1: m.km }); k = m.km; } pon("medio", m.video ? Math.min(MAX_CLIP, m.dur || MAX_CLIP) : S_FOTO, { m, k }); });
+    // las hechas en menos de GRUPO_KM van seguidas, sin volver al mapa entre una y otra (4.37)
+    for (const g of grupos(this.medios)) { if (g.km - k > 1e-3) { pon("ruta", Math.max(.5, (g.km - k) / kmS), { k0: k, k1: g.km }); k = g.km; } g.forEach((m, i) => pon("medio", m.video ? Math.min(MAX_CLIP, m.dur || MAX_CLIP) : S_FOTO, { m, k, une: i > 0, sigue: i < g.length - 1 })); }
     if (this.total - k > 1e-3) pon("ruta", Math.max(.5, (this.total - k) / kmS), { k0: k, k1: this.total });
     pon("final", FINAL); pon("cierre", CIERRE); this.G = G; this.dur = t;
   }
@@ -198,7 +206,7 @@ export class Motor {
     const l = Math.min(W * .86, yb * .94) * e; g.imageSmoothingQuality = "high"; g.drawImage(this.logo, (W - l) / 2, (yb - l) / 2, l, l);
     g.globalAlpha = al; g.fillStyle = CAB; g.fillRect(0, yb, W, H - yb); g.fillStyle = ROJO; g.fillRect(0, yb, W, 5 * u);
     this.texto("www.vivirenbici.es", W / 2, yb + 66 * u, 46 * u, { ancla: "center", borde: false });
-    const cred = ["Vídeo creado con VenB, © José A. Jiménez", this.orto.atrib + " · " + RELIEVE, this.op.creditoMusica].filter(Boolean);
+    const cred = ["Vídeo creado con VenB, © José A. Jiménez", this.orto.atrib + " · " + RELIEVE, this.op.creditoMusica, this.op.creditoNombres].filter(Boolean);
     cred.forEach((c, i) => { let px = (i ? 12.5 : 17) * u; g.font = `400 ${px}px system-ui, "Noto Sans", sans-serif`; px *= Math.min(1, W * .95 / g.measureText(c).width); this.texto(c, W / 2, yb + (98 + i * 22) * u, px, { ancla: "center", borde: false, peso: 400, color: "#a9cdca" }); });
     g.globalAlpha = 1;
   }
@@ -215,7 +223,7 @@ export class Motor {
     d.forEach(([a, b], i) => { const x = W / 2 + (i % col - col / 2 + .5) * cw, y = y0 + Math.floor(i / col) * ch; this.texto(a, x, y + 40 * u, 33 * u, { ancla: "center", borde: false }); this.texto(b, x, y + 66 * u, 17 * u, { ancla: "center", borde: false, peso: 400 }); }); g.globalAlpha = 1;
   }
   medio(s, t) {       // t: s desde que empieza; la foto, con su marco fino sobre el mapa oscurecido, crece un poco
-    const { g, u, W, H, im } = this, d = s.t1 - s.t0, alfa = clamp(Math.min(1, t / FUNDE, (d - t) / FUNDE), 0, 1), sub = s.m.subtitulo ? 80 * u : 0, m = 22 * u;
+    const { g, u, W, H, im } = this, d = s.t1 - s.t0, alfa = clamp(Math.min(1, s.une ? 1 : t / FUNDE, s.sigue ? 1 : (d - t) / FUNDE), 0, 1), sub = s.m.subtitulo ? 80 * u : 0, m = 22 * u;
     g.save(); g.globalAlpha = alfa * .72; g.fillStyle = "#000"; g.fillRect(0, 0, W, H); g.globalAlpha = alfa;
     const e = Math.min((W - 2 * m) / im.width, (H - 2 * m - sub) / im.height) * (s.m.video ? 1 : mezcla(.95, 1, t / d)), w = im.width * e, h = im.height * e, x = (W - w) / 2, y = m + (H - 2 * m - sub - h) / 2;
     g.save(); g.beginPath(); g.roundRect(x, y, w, h, 12 * u); g.clip(); g.imageSmoothingQuality = "high"; g.drawImage(im, x, y, w, h); g.restore();
@@ -238,11 +246,11 @@ export class Motor {
   async fotograma(t) {
     const s = this.G.find(x => t < x.t1) || this.G[this.G.length - 1], q = t - s.t0, d = s.t1 - s.t0; let k = 0;
     if (s.tipo === "medio") {
-      if (this.act !== s) { this.act = s; await this.mapa(this.sobre(s.k), s.k); await this.abrirMedio(s); }
+      if (this.act !== s) { this.act = s; if (s.une) this.copiar(); await this.mapa(this.sobre(s.k), s.k); await this.abrirMedio(s); }
       if (this.clip) try { const r = await this.clip.next(); if (r.value) this.im = r.value.canvas; } catch (e) { this.saltar(s, e); }
       k = s.k;
     } else if (s.tipo === "cierre") {
-      if (this.act !== s) { this.act = s; this.cerrarMedio(); this.ultimo = Object.assign(document.createElement("canvas"), { width: this.W, height: this.H }); this.ultimo.getContext("2d").drawImage(this.cv, 0, 0); }
+      if (this.act !== s) { this.act = s; this.cerrarMedio(); this.copiar(); }
       this.g.drawImage(this.ultimo, 0, 0); this.cierre(q); this.fundir(t); return;
     } else { if (this.act !== s) this.cerrarMedio(); this.act = s; let c;
       if (s.tipo === "ruta") { k = mezcla(s.k0, s.k1, q / d); c = this.sobre(k); }
@@ -252,8 +260,10 @@ export class Motor {
     this.g.drawImage(this.foto, 0, 0); this.rotulos(k); if (s.tipo !== "final") this.ciclista(k);
     if (s.tipo === "intro") this.titulo(Math.min(1, (d - 1 - q) / .7)); else if (s.tipo === "final") this.resumen(suave((q - 1.5) / 1)); else this.panel(k);
     this.pie(); if (s.tipo === "medio" && this.im) this.medio(s, q);
+    if (s.une && q < FUNDE) { this.g.globalAlpha = 1 - q / FUNDE; this.g.drawImage(this.ultimo, 0, 0); this.g.globalAlpha = 1; }      // de una foto a la siguiente
     this.fundir(t);
   }
+  copiar() { this.ultimo = this.ultimo || Object.assign(document.createElement("canvas"), { width: this.W, height: this.H }); this.ultimo.getContext("2d").drawImage(this.cv, 0, 0); }
   fundir(t) { const negro = clamp(1 - Math.min(1, t / .5, (this.dur - t) / .8), 0, 1); if (negro > 0) { this.g.fillStyle = `rgba(0,0,0,${negro})`; this.g.fillRect(0, 0, this.W, this.H); } }
   async generar(progreso = () => {}) {
     const { W, H } = this, fps = this.op.fps, t0 = performance.now(); this.avisos = [];

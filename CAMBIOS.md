@@ -2,6 +2,12 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.37
+
+- **Vídeo 3D, fotos seguidas:** las fotos y los vídeos hechos en menos de 1 km salen uno tras otro, sin volver al mapa entre ellos.
+- **Vídeo 3D, subtítulos propuestos:** VenB propone el nombre del sitio (el punto del plan, el puerto, el mirador o el pueblo más cercano), que puedes dejar, cambiar o borrar.
+- **Vídeo 3D de una ruta hecha, en el ordenador:** el Planificador ofrece tus 5 últimas salidas, ya descargadas de Garmin Connect, sin buscar el GPX. Junto al botón del GPX, un aviso explica cómo conseguirlo para las demás.
+
 ## 4.36
 
 - **Vídeo 3D de una ruta que ya has hecho, sin crear un plan.** En VenB móvil, con el botón **🎥 Vídeo 3D de una ruta hecha** y el GPX que grabaste; en el ordenador, desde el Planificador con un GPX o desde el resumen de una actividad del Histórico, sin elegir ningún archivo. La fecha, el tiempo total y las horas de paso salen del track, y con ellas se colocan también las fotos sin ubicación.

@@ -1586,8 +1586,20 @@ def _fichero_video3d(nombre):
 @app.route('/planificador/video3d-gpx/<nombre>')
 def plan_video3d_gpx(nombre='video3d.html'):
     if nombre == 'datos.json':
-        return jsonify(hecha=True, volver=url_for('planificador'))
+        return jsonify(hecha=True, volver=url_for('planificador'), ultimas=D.ultimas_con_track(5))
+    m = re.fullmatch(r'actividad-(\w+)\.json', nombre)
+    if m:
+        x = _datos_actividad_video3d(m[1]) if es_actividad(m[1]) else None
+        return jsonify(x) if x else (jsonify(error='Esta actividad no tiene el track guardado en este ordenador.'), 404)
     return _fichero_video3d(nombre)
+
+
+def _datos_actividad_video3d(aid):
+    a, gpx = D.actividad(aid), D.gpx_actividad(aid)
+    if a is None or not gpx:
+        return None
+    num = lambda x: None if x is None or pd.isna(x) else float(x)
+    return {'gpx': gpx, 'nombre': a.get('titulo') or '', 'km': num(a.get('km')), 'desnivel': num(a.get('desnivel'))}
 
 
 @app.route('/actividad/<aid>/video3d/')
@@ -1597,12 +1609,10 @@ def actividad_video3d(aid, nombre='video3d.html'):
         abort(404)
     if nombre != 'datos.json':
         return _fichero_video3d(nombre)
-    a, gpx = D.actividad(aid), D.gpx_actividad(aid)
-    volver = url_for('historico', _anchor='actividades')
-    if a is None or not gpx:
+    x, volver = _datos_actividad_video3d(aid), url_for('historico', _anchor='actividades')
+    if not x:
         return jsonify(error='Esta actividad no tiene el track guardado en este ordenador.', volver=volver)
-    num = lambda x: None if x is None or pd.isna(x) else float(x)
-    return jsonify(hecha=True, gpx=gpx, nombre=a.get('titulo') or '', km=num(a.get('km')), desnivel=num(a.get('desnivel')), volver=volver)
+    return jsonify(hecha=True, volver=volver, **x)
 
 
 @app.route('/planificador/<pid>/video3d/grabado/<aid>.json')
