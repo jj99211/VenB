@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import time
 import uuid
 import xml.etree.ElementTree as ET
@@ -493,6 +494,23 @@ def leer_puntos(ruta):
             ant = p if p['lat'] is not None else ant
         r.append((m / 1000, p['ele'], p['lat'], p['lon']))
     return r
+
+
+def puntos_con_hora(ruta):
+    """Puntos con posición de un GPX, FIT o TCX (admite .gz): [{'t' (segundos desde 1970), 'lat', 'lon'}]."""
+    base = ruta.lower()
+    ext = os.path.splitext(base[:-3] if base.endswith('.gz') else base)[1]
+    with tempfile.TemporaryDirectory(prefix='venb-horas-') as d:
+        if base.endswith('.gz'):
+            origen = os.path.join(d, 'track' + ext)
+            with gzip.open(ruta, 'rb') as e, open(origen, 'wb') as s:
+                shutil.copyfileobj(e, s)
+            ruta = origen
+        pts = {'.gpx': leer_gpx, '.tcx': leer_tcx, '.fit': leer_fit}[ext](ruta)['puntos']
+    # leer_fit deja las horas en UTC; leer_gpx y leer_tcx, en la hora de este ordenador
+    zona = timezone.utc if ext == '.fit' else None
+    return [{'t': (p['t'].replace(tzinfo=zona) if zona else p['t']).timestamp(), 'lat': p['lat'], 'lon': p['lon']}
+            for p in sorted(pts, key=lambda p: p['t']) if p['lat'] is not None and p['lon'] is not None]
 
 
 def puntos(aid):

@@ -1760,6 +1760,18 @@ async function infografiaSencilla(b) {
   await hacerPdf(b, TXT_INFO, pdfInfografia, VenBImprimir.infografia(D, res, !!salida, conLimite && !!salida, ns, ICONOS), "Infografía - " + D.nombre);
 }
 $("ver-animado").onclick = () => { if (D) VenBAnimado.abrir(D, fondoRuta(D), ICONOS); };
+// vídeo 3D (4.35): la pantalla video3d.html lee de aquí la ruta abierta
+$("ver-video3d").onclick = () => {
+  if (!D) return;
+  if (!navigator.onLine) { alert("El vídeo 3D necesita conexión para descargar las imágenes del mapa."); return; }
+  const dlg = $("video3d-dlg"), { salida } = horario(), res = salida ? planRuta(salida) : null, ruta = D;
+  const previstas = res ? Array.from({ length: 201 }, (_, i) => { const k = ruta.total_km * i / 200; return { km: k, t: horaEnKm(res, k).getTime() / 1000 }; }) : null;
+  window.VenBVideo3D = () => ({ D: ruta, previstas, fecha: salida ? salida.toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" }) : "", cerrar: () => dlg.close() });
+  const f = document.createElement("iframe"); f.title = "Vídeo 3D de la ruta"; f.allow = "fullscreen; web-share; screen-wake-lock; autoplay"; f.src = "video3d.html"; dlg.replaceChildren(f); dlg.showModal();
+};
+// «Atrás» con el vídeo a medias: la pantalla pide confirmarlo con su botón «Cerrar»
+$("video3d-dlg").addEventListener("cancel", e => { const f = e.target.firstChild, v = f && f.contentWindow && f.contentWindow.VenBV3D; if (v && v.aMedias()) { e.preventDefault(); f.contentDocument.getElementById("cerrar").click(); } });
+$("video3d-dlg").addEventListener("close", e => e.target.replaceChildren());
 
 // ---------- 4.1: fila de botones, eventos y propuestas, y «Cargar tu propio track»
 const durHM = min => { min = Math.max(0, Math.round(min)); return `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}m`; };

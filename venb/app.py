@@ -1553,6 +1553,46 @@ def plan_archivo_ruta_antiguo(pid):
     return redirect(url_for('plan_archivo_ruta', pid=pid))
 
 
+# vídeo 3D (4.35): la misma pantalla que en VenB móvil (generador/app/video3d*), con los datos de este plan
+TIPOS_VIDEO3D = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.txt': 'text/plain'}
+
+
+@app.route('/planificador/<pid>/video3d/')
+@app.route('/planificador/<pid>/video3d/<nombre>')
+def plan_video3d(pid, nombre='video3d.html'):
+    _plan(pid)
+    if nombre == 'datos.json':
+        volver = url_for('plan_ver', pid=pid, _anchor='documentos')
+        try:
+            return jsonify({**PL.datos_video3d(pid), 'volver': volver})
+        except PL.ErrorPlan as e:
+            return jsonify(error=str(e), volver=volver)
+    ruta = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'generador', 'app', nombre)
+    tipo = TIPOS_VIDEO3D.get(os.path.splitext(nombre)[1])
+    if not re.fullmatch(r'video3d[\w.-]*', nombre) or not tipo or not os.path.isfile(ruta):
+        abort(404)
+    r = send_file(ruta, mimetype=tipo)      # el tipo, fijo: en Windows puede estar mal en el registro, y los módulos no cargan
+    r.headers['Cache-Control'] = 'no-cache'
+    return r
+
+
+@app.route('/planificador/<pid>/video3d/grabado/<aid>.json')
+def plan_video3d_grabado(pid, aid):
+    _plan(pid)
+    return jsonify(D.track_con_horas(aid))
+
+
+@app.post('/planificador/<pid>/video3d/guardar')
+def plan_video3d_guardar(pid):
+    _plan(pid)
+    request.max_content_length = 3 * 1024 ** 3
+    try:
+        PL.guardar_video3d(pid, request.stream, request.content_length)
+    except PL.ErrorPlan as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(ok=True)
+
+
 @app.route('/planificador/<pid>/archivo/<nombre>')
 @app.route('/planificador/<pid>/archivo/', defaults={'nombre': None})
 def plan_archivo_ruta(pid, nombre=None):

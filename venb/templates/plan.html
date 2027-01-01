@@ -154,6 +154,10 @@
       <label class="casilla" title="Fuentes, bares, tiendas y gasolineras de OpenStreetMap; en la infografía, solo con el mapa del IGN"><input type="checkbox" id="servicios" checked> Marcar servicios junto al track (fuentes, bares, tiendas, gasolineras)</label>
     </div>
   </fieldset>
+  <fieldset class="grupo-casillas" id="grupo-video3d">
+    <p class="subgrupo primero"><label class="casilla negrita"><input type="checkbox" name="salida" value="video3d" {% if 'video3d' in aj.plan_salidas %}checked{% endif %}> Vídeo 3D con tus fotos</label></p>
+    <p class="suave">Un vuelo sobre el relieve siguiendo la ruta, con tus controles, hasta 50 fotos o vídeos en su sitio, subtítulos y música. Al generar, sale en <b>Documentos</b> con un botón para elegir las fotos y crearlo.</p>
+  </fieldset>
   <fieldset class="grupo-casillas" id="grupo-video">
     <p class="subgrupo primero"><label class="casilla negrita"><input type="checkbox" name="salida" value="video" {% if 'video' in aj.plan_salidas %}checked{% endif %}> Track y perfil animado</label></p>
     <div id="opciones-video" hidden>
@@ -270,6 +274,13 @@
     <p class="suave">Si cambias la ruta, vuelve a generar la página interactiva y a enviar el archivo.</p>
   </article>
   {% endif %}
+  {% endif %}
+  {% if 'ruta_interactiva.html' in ficheros and ((p and 'video3d' in p.salidas) or 'video_3d.mp4' in ficheros) %}
+  <article class="documento" id="video3d">
+    <h3>🎥 Vídeo 3D con tus fotos</h3>
+    <p class="suave">Elige tus fotos y vídeos: se colocan solos por su ubicación o su hora. Se hace en este ordenador y necesita conexión para las imágenes del mapa.</p>
+    <p><a class="boton" href="{{ url_for('plan_video3d', pid=e.id) }}">🎥 {{ 'Hacer otro vídeo 3D' if 'video_3d.mp4' in ficheros else 'Hacer el vídeo 3D' }}</a></p>
+  </article>
   {% endif %}
   {% for d in otros if not d.gpx %}
     <article class="documento{% if d.gpx %} documento-gpx{% endif %}">

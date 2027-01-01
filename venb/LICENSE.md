@@ -18,4 +18,5 @@ Puedes copiar, distribuir y modificar VenB si:
 
 - Los datos personales de cada usuario, guardados en `VenB-datos`, que no forman parte de la aplicación.
 - La tipografía IBM Plex Sans Condensed (`static/fuentes/`), © IBM Corp., con licencia SIL Open Font License 1.1 (`static/fuentes/OFL.txt`).
+- El vídeo 3D (`generador/app/video3d-*`) usa MapLibre GL JS (BSD de 3 cláusulas), Mediabunny (MPL-2.0) y exifr (MIT), sin modificar; sus licencias completas, en `generador/app/video3d-LICENCIAS.txt`.
 - Las dependencias (Flask, pandas y otras), que conservan sus propias licencias.

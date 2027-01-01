@@ -4,6 +4,7 @@
 // nueva completa, sin pasar por su memoria, y se usa a partir de la vez siguiente. Nunca se mezclan ficheros de dos versiones.
 const VERSION = "venb-app-__VERSION__";
 const APP = ["./", "index.html", "app.js", "tiempo.js", "planifica.js", "imprimir.js", "animado.js", "app.css", "leaflet.js", "leaflet.css", "manifest.json", "icono-180.png", "icono-192.png", "icono-512.png"];
+// los ficheros del vídeo 3D (video3d*, 2,5 MB) no van en APP: se guardan la primera vez que se usa
 const COMPARTIDO = "venb-compartido";
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(APP.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
@@ -38,6 +39,8 @@ self.addEventListener("fetch", e => {
     return;
   }
   if (req.method !== "GET") return;
+  if (url.hash === "#v3d") return;       // vídeo 3D (4.35): miles de imágenes del mapa, que no se guardan
+  if (propia && url.pathname.endsWith("/video3d.html")) { e.respondWith(guardadoPrimero(e, req)); return; }
   if (req.mode === "navigate" && propia) { e.respondWith(guardadoPrimero(e, req, "index.html")); return; }
   if (propia && !url.pathname.endsWith("/rutas.json") && !url.pathname.endsWith(".php")) { e.respondWith(guardadoPrimero(e, req)); return; }
   // ortofoto (4.06): la red primero; se guardan las últimas MAX_ORTO para cortes breves y se borran las más antiguas

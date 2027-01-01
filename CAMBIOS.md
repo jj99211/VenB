@@ -2,6 +2,11 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.35
+
+- **Vídeo 3D con tus fotos**, en VenB móvil (hoja **⏱ Plan**) y en el Planificador: un vuelo sobre el relieve que sigue la ruta, con sus controles y puntos, hasta 50 fotos y vídeos colocados solos por su ubicación o su hora (o a mano), subtítulos y música. Vertical, horizontal o cuadrado, para ver, descargar o compartir. Se hace en tu dispositivo: las fotos no se envían a ningún sitio.
+- **Música del vídeo 3D:** tres melodías de VenB libres de derechos o tus canciones, que puedes escuchar antes de elegir y empezar desde donde quieras.
+
 ## 4.34
 
 - **VenB móvil, todas las rutas con su miniatura animada:** en Mis rutas, eventos y propuestas, el track se dibuja solo sobre el mapa, con su perfil. La dibuja el móvil: sale también en las rutas que ya tenías, en las creadas en el móvil y sin cobertura, y ya no hace falta generar un vídeo. Los vídeos guardados con versiones anteriores se borran del móvil para dejar sitio.

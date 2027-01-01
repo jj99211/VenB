@@ -186,7 +186,8 @@
     <section class="bloque" id="b-tiempo">
       <h3>Tiempo y recorrido</h3>
       <p class="botones-ruta"><button type="button" class="boton" id="ver-tiempo">🌦 Tiempo previsto a tu paso</button>
-        <button type="button" class="boton" id="ver-animado">🎬 Recorrido animado</button></p>
+        <button type="button" class="boton" id="ver-animado">🎬 Recorrido animado</button>
+        <button type="button" class="boton" id="ver-video3d">🎥 Vídeo 3D con tus fotos</button></p>
       <p id="ruta-info" class="suave"></p>
     </section>
     <section class="bloque" id="b-archivos">
@@ -238,6 +239,9 @@
   <canvas id="animado"></canvas>
   <p id="animado-pie"><button type="button" class="boton discreto" id="animado-repetir">⟲ Repetir</button> <button type="button" class="boton discreto" id="animado-cerrar" onclick="this.closest('dialog').close()">✕ Cerrar</button></p>
 </dialog>
+
+<!-- Vídeo 3D (4.35): video3d.html en un marco, que se crea al abrirlo y se quita al cerrarlo para liberar la memoria -->
+<dialog id="video3d-dlg"></dialog>
 
 <!-- Añadir una ruta -->
 <dialog id="anadir-dlg">

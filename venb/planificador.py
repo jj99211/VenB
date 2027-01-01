@@ -42,12 +42,12 @@ SALIDAS = {'tabla': 'Tabla de tiempos (Excel)', 'infografia': 'Infografía - Pla
            'tiempo': 'Tiempo previsto (A4, mapa de viento)',
            'alballut': 'Mapa ilustrado (estilo Al-Ballut)', 'personal': 'Mapa personal', 'tronos': 'Mapa «Juego de Tronos»',
            'web': 'Página interactiva', 'webzip': 'Ruta para una web (ZIP)', 'movil': 'Llevar en el móvil (archivo y QR)',
-           'video': 'Track y perfil animado (vídeo)'}
+           'video': 'Track y perfil animado (vídeo)', 'video3d': 'Vídeo 3D con fotos'}
 # grupos de la casilla Generar (4.02); los perfiles de puertos tienen su propio análisis: en Generar, un acceso visible
 GRUPOS_SALIDAS = [('Mapas básicos', ['tabla', 'infografia', 'tiempo']),          # + botón «Analizar puertos de la ruta»
                   ('Mapas ilustrados', ['ficha', 'alballut', 'personal', 'tronos']),
                   ('Web y móvil', ['web', 'webzip', 'movil'])]       # + «Track y perfil animado» (vídeo), aparte con sus opciones
-NECESITAN_WEB = ('webzip', 'movil')     # salen de la página interactiva
+NECESITAN_WEB = ('webzip', 'movil', 'video3d')     # salen de la página interactiva
 MODALIDADES = {'brevet': 'Brevet (BRM)', 'sr': 'Super Randonnée', 'sb': 'Super Brevet (1.200 km o más)', 'libre': 'Recorrido libre'}
 DISTANCIAS_BREVET = [200, 300, 400, 600, 1000]
 MAX_ETAPAS = 7          # días; como mucho MAX_ETAPAS - 1 paradas para dormir
@@ -446,7 +446,7 @@ TITULOS_DOC = [('tabla', 'Tabla de tiempos'), ('infografia', 'Infografía - Plan
                ('tiempo_ruta', 'Tiempo previsto'),
                ('mapa_ilustrado', 'Mapa ilustrado (Al-Ballut)'),
                ('mapa_personal', 'Mapa personal'), ('mapa_tronos', 'Mapa «Juego de Tronos»'), ('ruta_interactiva', 'Página interactiva'),
-               ('video_ruta', 'Vídeo de la ruta')]
+               ('video_ruta', 'Vídeo de la ruta'), ('video_3d', 'Vídeo 3D')]
 FORMATOS = {'.png': 'PNG', '.pdf': 'PDF', '.xlsx': 'Excel', '.html': 'HTML', '.gpx': 'GPX', '.webm': 'WebM', '.mov': 'MOV', '.mp4': 'MP4'}
 PDF_COMPLETA = 'infografia_completa.pdf'     # generador/web.py
 
@@ -914,6 +914,49 @@ def archivo_ruta(pid):
         raise ErrorPlan('Esta página interactiva es de una versión anterior de VenB: vuelve a generarla.')
     D['ficha'] = (D.get('horario') or {}).get('salida') is False
     return f'{carpeta_web(pid)}.venb.json', json.dumps(D, ensure_ascii=False, separators=(',', ':'))
+
+
+VIDEO_3D = 'video_3d.mp4'
+
+
+def datos_video3d(pid):
+    """Lo que necesita la pantalla del vídeo 3D (generador/app/video3d.js): la ruta, la fecha y las actividades que se le parecen."""
+    D = json.loads(archivo_ruta(pid)[1])
+    p = parametros(pid) or {}
+    salida = None
+    if not D['ficha'] and p.get('salida'):
+        try:
+            salida = datetime.fromisoformat(p['salida'])
+        except ValueError:
+            pass
+    grabados = []
+    try:
+        import datos_venb as DV
+        h = DV.historico()
+        if len(h):
+            km = D['total_km']
+            s = h[h.bici & ~h.tipo.isin(['Ciclismo virtual', 'Ciclismo en sala']) & h.km.between(km * .7, km * 1.3)].sort_values('fecha', ascending=False)
+            grabados = [{'id': str(x.id), 'nombre': x.titulo or x.tipo, 'fecha': f'{x.fecha:%d/%m/%Y}', 'km': float(x.km)} for x in s.head(60).itertuples()]
+    except Exception:
+        pass        # sin actividades: queda el GPX grabado
+    return {'D': D, 'fecha': f'{salida:%d/%m/%Y}' if salida else '', 'previstas': None, 'grabados': grabados}
+
+
+def guardar_video3d(pid, flujo, tamano=None):
+    """Guarda el MP4 que ha hecho el navegador con los documentos del plan."""
+    destino = os.path.join(_carpeta(pid), 'salida', VIDEO_3D)
+    os.makedirs(os.path.dirname(destino), exist_ok=True)
+    tmp = destino + '.parte'
+    try:
+        with open(tmp, 'wb') as f:
+            shutil.copyfileobj(flujo, f, 1 << 20)
+        with open(tmp, 'rb') as f:
+            if f.read(12)[4:8] != b'ftyp' or (tamano and os.path.getsize(tmp) != tamano):
+                raise ErrorPlan('No ha llegado un vídeo MP4 completo.')
+        os.replace(tmp, destino)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 def reglas_rm():
@@ -1541,7 +1584,14 @@ def _generar(d):
                     'orientacion': p.get('orientacion', 'auto')}, 'marca': marca, 'ficha_club': ficha or {}}
     salida_dir = os.path.join(d, 'salida')
     if os.path.isdir(salida_dir):
+        # el vídeo 3D lo hace el usuario en el navegador, con sus fotos: volver a generar no lo borra
+        video3d = os.path.join(salida_dir, VIDEO_3D)
+        if os.path.isfile(video3d):
+            os.replace(video3d, os.path.join(d, VIDEO_3D))
         shutil.rmtree(salida_dir)
+    if os.path.isfile(os.path.join(d, VIDEO_3D)):
+        os.makedirs(salida_dir, exist_ok=True)
+        os.replace(os.path.join(d, VIDEO_3D), os.path.join(salida_dir, VIDEO_3D))
     proyecto = _proyecto(d, cfg)
     print(f'Calculando el plan de {p["nombre"]}…', flush=True)
     plan = proyecto.calcular()

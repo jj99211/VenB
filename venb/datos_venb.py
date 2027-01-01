@@ -785,6 +785,20 @@ def _diezmar(filas, n=700):
     return [filas[round(i * paso)] for i in range(n)]
 
 
+def track_con_horas(aid):
+    """[[lat, lon, segundos desde 1970]] de una actividad, de su FIT de Garmin o del fichero subido a mano; [] si no hay."""
+    import importar
+    aid = str(aid)
+    if importar.ES_ID.fullmatch(aid):
+        x = next((x for x in importar._csv() if x['id'] == aid), None)
+        ruta = os.path.join(importar.CARPETA, x['fichero']) if x and x.get('fichero') else ''
+    else:
+        ruta = os.path.join(rutas.ruta_garmin(), f'{aid}_ACTIVITY.fit') if aid.isdigit() else ''
+    if not ruta or not os.path.isfile(ruta):
+        return []
+    return [[round(p['lat'], 6), round(p['lon'], 6), int(p['t'])] for p in importar.puntos_con_hora(ruta)]
+
+
 def track_actividad(aid):
     """[(km, altitud, lat, lon)] de una actividad: registros de garmindb, su FIT descargado o el fichero subido a mano.
     [] si no hay track (las del histórico exportado de Garmin no lo traen)."""
