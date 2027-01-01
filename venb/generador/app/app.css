@@ -145,6 +145,7 @@ ul.rutas li.propuesta .acciones-fila .boton { padding:6px 9px; font-size:14px; w
 .p-propuestas, .m-propuestas { --c:var(--t-ocre); --cf:var(--p-ocre); }
 .p-pasados { --c:var(--t-gris); --cf:var(--p-gris); }
 .m-cargar { --c:var(--t-verde); --cf:var(--p-verde); }
+.m-video { --c:var(--t-agua); --cf:var(--p-agua); }
 .panel { background:var(--tarjeta); border:1px solid var(--linea); border-radius:14px; margin:16px 0 22px; padding:0 10px 8px; overflow:hidden;
          box-shadow:0 3px 12px rgba(0,0,0,.35); scroll-margin-top:8px; }
 .panel h2 { margin:0 -10px 10px; padding:11px 14px; background:var(--cf); color:var(--c); font-size:20px; line-height:1.2; }

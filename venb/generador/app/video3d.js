@@ -12,6 +12,7 @@ window.onunhandledrejection = e => error(e.reason);
 const km = v => v.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 }), ms = s => Math.floor(s / 60) + " min " + String(Math.round(s % 60)).padStart(2, "0") + " s";
 const reloj = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0"), dia = t => new Date(t * 1000).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" });
 // los datos: F = {D, previstas, fecha, grabados, grabado(id), guardar(blob), cerrar()}
+// de una ruta ya hecha (4.36), sin plan: F = {hecha: true, gpx (texto) o nada para pedirlo, nombre, km, desnivel, cerrar()}
 let F;
 if (parent !== window && parent.VenBVideo3D) F = parent.VenBVideo3D();
 else {
@@ -19,7 +20,39 @@ else {
   F = { ...d, grabado: async id => (await fetch("grabado/" + encodeURIComponent(id) + ".json")).json(), cerrar: () => location.href = d.volver,
     guardar: async b => { const r = await fetch("guardar", { method: "POST", headers: { "Content-Type": "video/mp4" }, body: b }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "no se ha podido guardar"); } };
 }
-const D = F.D, R = { nombre: D.nombre, fecha: F.fecha || "", total_km: D.total_km, total_asc: D.total_asc, track: D.track, trazo: D.trazo, puntos: D.puntos, horas: null, previstas: F.previstas || null, den: densificar(D.trazo) };
+$("cerrar").onclick = () => F.cerrar();
+if (F.hecha) await rutaHecha();
+document.querySelector("main").classList.remove("espera");
+// D y las horas de paso a partir de un GPX grabado, con el mismo cálculo que «Cargar tu propio track» (planifica.js)
+async function rutaHecha() {
+  await new Promise((ok, mal) => { const s = document.createElement("script"); s.src = "planifica.js"; s.onload = ok; s.onerror = () => mal(new Error("no se ha cargado la aplicación entera; ciérrala y ábrela con conexión")); document.head.append(s); });
+  let texto = F.gpx, nombre = F.nombre || "";
+  for (;;) {
+    if (!texto) { $("hecha").hidden = false; $("h-lbl").hidden = false; $("r-nom").textContent = "Elige el GPX de la ruta"; const f = await new Promise(r => $("h-gpx").onchange = e => { if (e.target.files[0]) r(e.target.files[0]); }); nombre = f.name.replace(/\.[^.]*$/, "").replace(/_/g, " "); texto = await f.text(); $("h-gpx").value = ""; }
+    $("h-est").className = "s"; $("h-est").textContent = "Leyendo el track…";
+    try {
+      const T = await VenBPlan.prepararTrack(texto, p => $("h-est").textContent = `El GPX no trae altitudes: consultándolas… ${Math.round(p * 100)} %`);
+      const H = horasDeGPX(texto, T.total_km), e = F.km && Math.abs(F.km / T.total_km - 1) < .03 ? F.km / T.total_km : 1;      // la distancia que da el reloj
+      const n = Math.max(2, Math.ceil(T.total_km / .1)), kT = T.trazo.map(t => t[2]); let j = 0; const track = [];
+      for (let i = 0; i <= n; i++) { const k = T.total_km * i / n; while (j < kT.length - 2 && kT[j + 1] < k) j++; const a = T.trazo[j], b = T.trazo[j + 1], f = Math.max(0, Math.min(1, (k - a[2]) / Math.max(1e-9, b[2] - a[2]))); track.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, VenBPlan.altEn(T, k), k * e]); }
+      F.D = { nombre: (F.nombre || T.nombre || nombre).trim() || "Mi ruta", total_km: T.total_km * e, total_asc: Math.round(F.desnivel || VenBPlan.ascenso(T, 0, T.total_km)), track, trazo: T.trazo.map(t => [t[0], t[1], t[2] * e]),
+        puntos: VenBPlan.puntosDeWaypoints(T).map(p => { const [lat, lon] = VenBPlan.enKm(T, p.km); return { ...p, km: p.km * e, lat, lon }; }) };
+      F.horas = H.map(h => ({ t: h.t, km: h.km * e })); if (F.horas.length) F.fecha = dia(F.horas[0].t);
+      $("hecha").hidden = F.horas.length > 1; $("h-lbl").hidden = true; $("h-est").textContent = F.horas.length > 1 ? "" : "Este GPX no trae horas: se colocarán solas las fotos que tengan ubicación; las demás, a mano."; return;
+    } catch (x) { $("hecha").hidden = false; $("h-est").className = "mal"; $("h-est").textContent = `No se puede usar: ${x.message || x}`; texto = null; }
+  }
+}
+function horasDeGPX(texto, total) {
+  const x = new DOMParser().parseFromString(texto, "application/xml"), s = [], c = Math.PI / 180; let a = null, d = 0;
+  for (const p of x.getElementsByTagNameNS("*", "trkpt")) {
+    const la = +p.getAttribute("lat"), lo = +p.getAttribute("lon"), h = [...p.children].find(q => q.localName === "time"), t = h ? Date.parse(h.textContent) / 1000 : NaN; if (!isFinite(la) || !isFinite(lo)) continue;
+    if (a) d += 12742 * Math.asin(Math.min(1, Math.sqrt(Math.sin((la - a[0]) * c / 2) ** 2 + Math.cos(la * c) * Math.cos(a[0] * c) * Math.sin((lo - a[1]) * c / 2) ** 2))); a = [la, lo];
+    if (t && (!s.length || t > s[s.length - 1].t)) s.push({ t, km: d });
+  }
+  const u = s.length ? s[s.length - 1] : null; return d > 0 ? s.filter((h, i) => i % 5 === 0 || h === u).map(h => ({ t: h.t, km: h.km / d * total })) : [];
+}
+const D = F.D, R = { nombre: D.nombre, fecha: F.fecha || "", total_km: D.total_km, total_asc: D.total_asc, track: D.track, trazo: D.trazo, puntos: D.puntos, horas: F.horas && F.horas.length > 1 ? F.horas : null, cubre: 1, previstas: F.previstas || null, den: densificar(D.trazo) };
+$("det-grab").hidden = !!F.hecha;
 let M = [], motor = null, url = null;
 $("r-nom").textContent = [R.nombre, R.fecha, km(R.total_km) + " km"].filter(Boolean).join(" · "); $("tit").value = R.nombre;
 if (!window.VideoEncoder || !window.OffscreenCanvas) { $("no").hidden = false; $("no-t").textContent = "Este navegador no puede crear vídeos. Usa Chrome, Edge o Vivaldi actualizados o, en el iPhone, iOS 16.4 o posterior."; $("gen").disabled = true; }
@@ -81,7 +114,7 @@ function musica() {
 let orto = null;
 const opciones = () => ({ formato: $("for").value, lado: +$("lad").value, fps: 30, segundos: +$("seg").value, titulo: $("tit").value.trim(), orto: orto || "es", ...musica() });
 function resumen() { const sin = M.filter(m => m.km == null).length, d = new Motor(R, M, opciones()).dur; $("cuenta").textContent = M.length ? `(${M.length} de 50)` : ""; $("son-lbl").hidden = !M.some(m => m.sonido); $("dur").textContent = `Duración total: ${ms(d)}.` + (sin ? ` ${sin} sin sitio en la ruta: no saldrán hasta que las coloques.` : ""); return d; }
-const cerca = k => { const p = R.puntos.reduce((a, b) => Math.abs(b.km - k) < Math.abs(a.km - k) ? b : a); return Math.abs(p.km - k) < 3 ? ` · cerca de ${p.nombre}` : ""; };
+const cerca = k => { if (!R.puntos.length) return ""; const p = R.puntos.reduce((a, b) => Math.abs(b.km - k) < Math.abs(a.km - k) ? b : a); return Math.abs(p.km - k) < 3 ? ` · cerca de ${p.nombre}` : ""; };
 const poner = (d, m) => { const v = d.querySelector(".v"); if (v) { const i = new Image(); i.alt = ""; i.src = m.mini; v.replaceWith(i); } };
 function cargando(t, n, de) { $("carga").hidden = !t; if (!t) return; $("carga-t").textContent = t; if (de) { $("carga-b").max = de; $("carga-b").value = n; } else $("carga-b").removeAttribute("value"); }
 function fila(m) {

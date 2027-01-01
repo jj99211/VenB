@@ -2,6 +2,11 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.36
+
+- **Vídeo 3D de una ruta que ya has hecho, sin crear un plan.** En VenB móvil, con el botón **🎥 Vídeo 3D de una ruta hecha** y el GPX que grabaste; en el ordenador, desde el Planificador con un GPX o desde el resumen de una actividad del Histórico, sin elegir ningún archivo. La fecha, el tiempo total y las horas de paso salen del track, y con ellas se colocan también las fotos sin ubicación.
+- **VenB móvil, compartir un GPX:** si el track trae horas, pregunta si quieres crear una ruta o hacer el vídeo.
+
 ## 4.35
 
 - **Vídeo 3D con tus fotos**, en VenB móvil (hoja **⏱ Plan**) y en el Planificador: un vuelo sobre el relieve que sigue la ruta, con sus controles y puntos, hasta 50 fotos y vídeos colocados solos por su ubicación o su hora (o a mano), subtítulos y música. Vertical, horizontal o cuadrado, para ver, descargar o compartir. Se hace en tu dispositivo: las fotos no se envían a ningún sitio.

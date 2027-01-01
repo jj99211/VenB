@@ -318,6 +318,17 @@ Un vuelo sobre el relieve que sigue la ruta, con los controles y los demás punt
 
 Las fotos, los vídeos y las canciones no salen de tu dispositivo: el vídeo se hace en el navegador. Si una foto no se puede leer, VenB lo dice y sigue con las demás. El mapa es la ortofoto del IGN en España y la del IGN francés en Francia; en los demás países, o si la ruta pasa de uno a otro, imágenes de satélite con menos detalle. Hace falta un navegador actualizado: Chrome, Edge o Vivaldi; en el iPhone, iOS 16.4 o posterior. El vídeo lleva el logotipo de VenB y termina con los créditos de los mapas, que sus licencias obligan a citar.
 
+#### De una ruta que ya has hecho
+
+No hace falta un plan: basta el track que grabaste. De él salen el recorrido, la fecha, el tiempo total y la hora de paso por cada sitio, así que las fotos sin ubicación también se colocan solas.
+
+- **En VenB móvil:** botón **🎥 Vídeo 3D de una ruta hecha**, en la pantalla de rutas, y elige el GPX. En Android, con la aplicación instalada, también con **Compartir > VenB móvil**: si el GPX trae horas, pregunta si quieres el vídeo o crear una ruta.
+- **En el Planificador:** botón **🎥 Vídeo 3D de una ruta hecha (GPX)**, arriba en la lista de rutas.
+
+<span class="solo-venb">En el ordenador, también en el **Histórico**: abre el resumen de la actividad (el botón del pequeño perfil) y pulsa **🎥 Vídeo 3D con tus fotos**. No hay que elegir ningún archivo. Solo sale en las actividades cuyo track está en este ordenador.</span>
+
+El GPX de una actividad de Garmin se descarga en la web de Garmin Connect, en el menú de la rueda dentada de la actividad: **Exportar a GPX**. No se guarda ninguna ruta: descarga el vídeo antes de salir.
+
 ### Vídeo de la ruta
 
 Con **Track y perfil animado** marcado (debajo de Opciones de los mapas), VenB hace un vídeo en el que el track se dibuja solo, con un punto rosa que avanza, el perfil creciendo, los km y el desnivel acumulado, y los controles con su nombre en vertical, tenues hasta que el punto llega a ellos. Es el mismo dibujo que el **Recorrido animado** de VenB móvil. Los nombres largos se recortan; si hay más controles de los que caben, los demás quedan marcados solo con su punto. En cuadrado y con fondo transparente, sirve para ponerlo en una esquina de tus vídeos. En su bloque de opciones eliges:
@@ -343,7 +354,7 @@ Si mandas la ruta a otra persona, envíale también el enlace de la aplicación:
 
 Si la ruta está publicada en una web (ver **Ruta para una web**), basta el botón **Llevar en el móvil** de su página: en el móvil, **Abrir en VenB móvil** abre la aplicación y le pasa la ruta; en el ordenador muestra un código QR que abre la página en el móvil.
 
-**La pantalla de rutas.** Bajo el título, cuatro botones: **Mis rutas**, **Próximos eventos** y **Rutas propuestas** llevan a sus bloques, y **Cargar tu propio track** abre la carga de rutas (ver abajo). Cada bloque tiene su color y, en la cabecera, el número de rutas: **Mis rutas** (azul), las guardadas en el móvil, con la marca **✓ En el móvil**; **Próximos eventos** (rojo), con la salida por llegar o hace menos de 24 horas, el más cercano primero; **Rutas propuestas** (ocre), las genéricas, sin fecha, y las recomendadas de vivirenbici.es en el Sur de Jaén; y **Eventos pasados** (gris), el más reciente primero, plegado: toca la cabecera para abrirlo. **Mis rutas** y **Rutas propuestas** se pliegan igual, con el triángulo de su cabecera, y el móvil recuerda cómo las dejaste. Los eventos y las propuestas que publica vivirenbici.es llevan **Guardar** y, si los tienen, **Infografía** y **Ficha**; si no hay infografía ni ficha, **Ver en la web** abre su página. Al guardar una ruta, pasa a Mis rutas y deja de salir en los otros bloques. Cada ruta lleva una **miniatura animada**, con el track dibujándose sobre el mapa y su perfil debajo; la hace el móvil, también sin cobertura en las guardadas. El **logotipo del promotor** abre su web.
+**La pantalla de rutas.** Bajo el título, cinco botones: **Mis rutas**, **Próximos eventos** y **Rutas propuestas** llevan a sus bloques, **Cargar tu propio track** abre la carga de rutas (ver abajo) y **🎥 Vídeo 3D de una ruta hecha** pide el GPX que grabaste (ver **Vídeo 3D con tus fotos**). Cada bloque tiene su color y, en la cabecera, el número de rutas: **Mis rutas** (azul), las guardadas en el móvil, con la marca **✓ En el móvil**; **Próximos eventos** (rojo), con la salida por llegar o hace menos de 24 horas, el más cercano primero; **Rutas propuestas** (ocre), las genéricas, sin fecha, y las recomendadas de vivirenbici.es en el Sur de Jaén; y **Eventos pasados** (gris), el más reciente primero, plegado: toca la cabecera para abrirlo. **Mis rutas** y **Rutas propuestas** se pliegan igual, con el triángulo de su cabecera, y el móvil recuerda cómo las dejaste. Los eventos y las propuestas que publica vivirenbici.es llevan **Guardar** y, si los tienen, **Infografía** y **Ficha**; si no hay infografía ni ficha, **Ver en la web** abre su página. Al guardar una ruta, pasa a Mis rutas y deja de salir en los otros bloques. Cada ruta lleva una **miniatura animada**, con el track dibujándose sobre el mapa y su perfil debajo; la hace el móvil, también sin cobertura en las guardadas. El **logotipo del promotor** abre su web.
 
 **Crear una ruta en el móvil.** **Cargar tu propio track** crea una ruta sin ordenador:
 
@@ -354,7 +365,7 @@ Si la ruta está publicada en una web (ver **Ruta para una web**), basta el bot�
 
 Abajo, el resumen dice la distancia, el desnivel, el tiempo previsto (en movimiento y en paradas) y la llegada. **Crear la ruta** la guarda en el móvil con su mapa, como cualquier otra. Las horas se calculan con el mismo método que el Planificador; la altitud es la del GPX, sin el modelo del terreno del IGN, así que el desnivel puede variar algo. Para cambiarla después: **⏱ Plan > ✎ Editar la ruta**.
 
-En Android, con la aplicación instalada, también puedes abrir un GPX desde WhatsApp, el correo o Descargas con **Compartir > VenB móvil**: se abre la carga de rutas con ese track. En el iPhone no se puede; elige el GPX desde **Cargar tu propio track**.
+En Android, con la aplicación instalada, también puedes abrir un GPX desde WhatsApp, el correo o Descargas con **Compartir > VenB móvil**: se abre la carga de rutas con ese track o, si trae horas, pregunta antes si lo que quieres es el vídeo 3D de una ruta ya hecha. En el iPhone no se puede; elige el GPX desde **Cargar tu propio track**.
 
 **Sacar una ruta del móvil.** En **⏱ Plan** de cualquier ruta: **⬇ Descargar GPX (con waypoints)** guarda el track con todos los puntos (con los tipos de Garmin Connect, para el ciclocomputador o el creador de rutas de Garmin), **↗ Compartir la ruta** la pasa a otra persona (ver abajo) y **⌚ Enviar a Garmin Connect** comparte ese GPX para que elijas la aplicación de Garmin Connect. Garmin solo admite nombres de punto de 15 letras: si hay más largos, antes los lista con uno más corto propuesto, que puedes cambiar.
 

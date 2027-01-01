@@ -366,6 +366,7 @@ def actividad_resumen(aid):
     if r is None:
         abort(404)
     r['garmin'] = None if IM.ES_ID.fullmatch(aid) else BR.URL_GARMIN.format(aid)
+    r['video3d'] = url_for('actividad_video3d', aid=aid) if len(r['track']) > 1 and D.fichero_actividad(aid) else None
     v = BI.asignaciones(con_origen=True).get(aid)
     r['bici_nombre'] = next((o['texto'] for o in BI.opciones_bici() if v and o['valor'] == '|'.join(v[0])), None)
     return jsonify(r)
@@ -1567,13 +1568,41 @@ def plan_video3d(pid, nombre='video3d.html'):
             return jsonify({**PL.datos_video3d(pid), 'volver': volver})
         except PL.ErrorPlan as e:
             return jsonify(error=str(e), volver=volver)
+    return _fichero_video3d(nombre)
+
+
+def _fichero_video3d(nombre):
     ruta = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'generador', 'app', nombre)
     tipo = TIPOS_VIDEO3D.get(os.path.splitext(nombre)[1])
-    if not re.fullmatch(r'video3d[\w.-]*', nombre) or not tipo or not os.path.isfile(ruta):
+    if not re.fullmatch(r'video3d[\w.-]*|planifica\.js', nombre) or not tipo or not os.path.isfile(ruta):
         abort(404)
     r = send_file(ruta, mimetype=tipo)      # el tipo, fijo: en Windows puede estar mal en el registro, y los módulos no cargan
     r.headers['Cache-Control'] = 'no-cache'
     return r
+
+
+# vídeo 3D de una ruta ya hecha (4.36), sin plan: con un GPX, que lee el navegador, o con una actividad del Histórico
+@app.route('/planificador/video3d-gpx/')
+@app.route('/planificador/video3d-gpx/<nombre>')
+def plan_video3d_gpx(nombre='video3d.html'):
+    if nombre == 'datos.json':
+        return jsonify(hecha=True, volver=url_for('planificador'))
+    return _fichero_video3d(nombre)
+
+
+@app.route('/actividad/<aid>/video3d/')
+@app.route('/actividad/<aid>/video3d/<nombre>')
+def actividad_video3d(aid, nombre='video3d.html'):
+    if not es_actividad(aid):
+        abort(404)
+    if nombre != 'datos.json':
+        return _fichero_video3d(nombre)
+    a, gpx = D.actividad(aid), D.gpx_actividad(aid)
+    volver = url_for('historico', _anchor='actividades')
+    if a is None or not gpx:
+        return jsonify(error='Esta actividad no tiene el track guardado en este ordenador.', volver=volver)
+    num = lambda x: None if x is None or pd.isna(x) else float(x)
+    return jsonify(hecha=True, gpx=gpx, nombre=a.get('titulo') or '', km=num(a.get('km')), desnivel=num(a.get('desnivel')), volver=volver)
 
 
 @app.route('/planificador/<pid>/video3d/grabado/<aid>.json')

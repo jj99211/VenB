@@ -168,6 +168,7 @@
     document.getElementById('ra-sub').textContent = `${a.fecha} · ${a.tipo}`;
     marcarMapa = () => {};
     cuerpo.innerHTML = cifras(a) + '<div class="ra-graficos"><div class="ra-perfil"></div><div class="ra-mapa"></div></div>' +
+      (a.video3d ? `<p><a class="boton" href="${esc(a.video3d)}">🎥 Vídeo 3D con tus fotos</a></p>` : '') +
       (a.garmin ? `<p class="suave"><a href="${esc(a.garmin)}" target="_blank" rel="noopener">Abrir en Garmin Connect ↗</a></p>` : '');
     const hayMapa = mapa(cuerpo.querySelector('.ra-mapa'), a.track, a.perfil);
     if (!hayMapa) cuerpo.querySelector('.ra-mapa').remove();

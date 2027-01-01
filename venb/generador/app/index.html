@@ -61,6 +61,7 @@
     <button type="button" class="boton m-eventos" id="ir-eventos">Próximos eventos</button>
     <button type="button" class="boton m-propuestas" id="ir-propuestas">Rutas propuestas</button>
     <button type="button" class="boton m-cargar" id="ir-cargar">Cargar tu propio track</button>
+    <button type="button" class="boton m-video" id="ir-video3d">🎥 Vídeo 3D de una ruta hecha</button>
   </nav>
   <div id="estado-app" class="aviso" hidden></div>
   <div id="aviso" class="aviso" hidden></div>
@@ -242,6 +243,15 @@
 
 <!-- Vídeo 3D (4.35): video3d.html en un marco, que se crea al abrirlo y se quita al cerrarlo para liberar la memoria -->
 <dialog id="video3d-dlg"></dialog>
+
+<!-- Un GPX compartido que trae horas (4.36): crear una ruta con él o hacer el vídeo de la que se hizo -->
+<dialog id="gpx-dlg">
+  <h2>¿Qué quieres hacer con este track?</h2>
+  <p class="suave" id="gpx-nombre"></p>
+  <p><button type="button" class="boton principal grande" id="gpx-video">🎥 El vídeo 3D de esta ruta, que ya he hecho</button></p>
+  <p><button type="button" class="boton grande" id="gpx-ruta">🗺 Una ruta para seguirla en el móvil</button></p>
+  <p><button type="button" class="boton discreto" onclick="this.closest('dialog').close()">Cancelar</button></p>
+</dialog>
 
 <!-- Añadir una ruta -->
 <dialog id="anadir-dlg">

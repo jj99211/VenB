@@ -322,7 +322,7 @@ function rutaValida(D) {
     && Array.isArray(D.track) && D.track.length > 1 && +D.total_km > 0 && D.velocidades;
 }
 function desdeTexto(texto, nombre) {
-  if (/^\s*</.test(texto)) { abrirCarga(); cargarGPX(texto, nombre || "track.gpx"); return; }      // un track (4.1)
+  if (/^\s*</.test(texto)) { usarGPX(texto, nombre || "track.gpx"); return; }      // un track (4.1)
   let D = null;
   try { D = JSON.parse(texto); } catch (e) {}
   if (!rutaValida(D)) {
@@ -1763,12 +1763,24 @@ $("ver-animado").onclick = () => { if (D) VenBAnimado.abrir(D, fondoRuta(D), ICO
 // vídeo 3D (4.35): la pantalla video3d.html lee de aquí la ruta abierta
 $("ver-video3d").onclick = () => {
   if (!D) return;
-  if (!navigator.onLine) { alert("El vídeo 3D necesita conexión para descargar las imágenes del mapa."); return; }
-  const dlg = $("video3d-dlg"), { salida } = horario(), res = salida ? planRuta(salida) : null, ruta = D;
+  const { salida } = horario(), res = salida ? planRuta(salida) : null, ruta = D;
   const previstas = res ? Array.from({ length: 201 }, (_, i) => { const k = ruta.total_km * i / 200; return { km: k, t: horaEnKm(res, k).getTime() / 1000 }; }) : null;
-  window.VenBVideo3D = () => ({ D: ruta, previstas, fecha: salida ? salida.toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" }) : "", cerrar: () => dlg.close() });
-  const f = document.createElement("iframe"); f.title = "Vídeo 3D de la ruta"; f.allow = "fullscreen; web-share; screen-wake-lock; autoplay"; f.src = "video3d.html"; dlg.replaceChildren(f); dlg.showModal();
+  abrirVideo3D({ D: ruta, previstas, fecha: salida ? salida.toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" }) : "" });
 };
+function abrirVideo3D(datos) {
+  if (!navigator.onLine) { alert("El vídeo 3D necesita conexión para descargar las imágenes del mapa."); return; }
+  const dlg = $("video3d-dlg"); window.VenBVideo3D = () => ({ ...datos, cerrar: () => dlg.close() });
+  const f = document.createElement("iframe"); f.title = "Vídeo 3D de la ruta"; f.allow = "fullscreen; web-share; screen-wake-lock; autoplay"; f.src = "video3d.html"; dlg.replaceChildren(f); dlg.showModal();
+}
+// de una ruta ya hecha (4.36): la pantalla pide el GPX grabado, sin crear ninguna ruta
+$("ir-video3d").onclick = () => abrirVideo3D({ hecha: true });
+// un GPX compartido o elegido en «Añadir una ruta»: si trae horas puede ser una ruta ya hecha, y se pregunta
+function usarGPX(texto, nombre) {
+  const crear = () => { abrirCarga(); cargarGPX(texto, nombre); };
+  if (!/<trkpt[^>]*>(?:(?!<\/trkpt>)[\s\S])*?<time>/.test(texto)) return crear();
+  const dlg = $("gpx-dlg"); $("gpx-nombre").textContent = nombre;
+  $("gpx-ruta").onclick = () => { dlg.close(); crear(); }; $("gpx-video").onclick = () => { dlg.close(); abrirVideo3D({ hecha: true, gpx: texto }); }; dlg.showModal();
+}
 // «Atrás» con el vídeo a medias: la pantalla pide confirmarlo con su botón «Cerrar»
 $("video3d-dlg").addEventListener("cancel", e => { const f = e.target.firstChild, v = f && f.contentWindow && f.contentWindow.VenBV3D; if (v && v.aMedias()) { e.preventDefault(); f.contentDocument.getElementById("cerrar").click(); } });
 $("video3d-dlg").addEventListener("close", e => e.target.replaceChildren());
@@ -2186,7 +2198,7 @@ window.VENB_OK = true;      // index.html avisa si no se llega aquí
       if (r) {
         const t = await r.text(), nombre = decodeURIComponent(r.headers.get("X-Nombre") || "") || "El archivo compartido";
         await c.delete("compartido.json");
-        if (/^\s*</.test(t)) { abrirCarga(); cargarGPX(t, nombre); } else desdeTexto(t, nombre);
+        desdeTexto(t, nombre);
       }
     } catch (e) {}
   } else if (url) {

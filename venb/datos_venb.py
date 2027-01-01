@@ -785,8 +785,8 @@ def _diezmar(filas, n=700):
     return [filas[round(i * paso)] for i in range(n)]
 
 
-def track_con_horas(aid):
-    """[[lat, lon, segundos desde 1970]] de una actividad, de su FIT de Garmin o del fichero subido a mano; [] si no hay."""
+def fichero_actividad(aid):
+    """Fichero con el track de una actividad (el FIT de Garmin o el subido a mano), o None."""
     import importar
     aid = str(aid)
     if importar.ES_ID.fullmatch(aid):
@@ -794,9 +794,27 @@ def track_con_horas(aid):
         ruta = os.path.join(importar.CARPETA, x['fichero']) if x and x.get('fichero') else ''
     else:
         ruta = os.path.join(rutas.ruta_garmin(), f'{aid}_ACTIVITY.fit') if aid.isdigit() else ''
-    if not ruta or not os.path.isfile(ruta):
-        return []
-    return [[round(p['lat'], 6), round(p['lon'], 6), int(p['t'])] for p in importar.puntos_con_hora(ruta)]
+    return ruta if ruta and os.path.isfile(ruta) else None
+
+
+def track_con_horas(aid):
+    """[[lat, lon, segundos desde 1970]] de una actividad; [] si no hay track."""
+    import importar
+    ruta = fichero_actividad(aid)
+    return [[round(p['lat'], 6), round(p['lon'], 6), int(p['t'])] for p in importar.puntos_con_hora(ruta)] if ruta else []
+
+
+def gpx_actividad(aid):
+    """El track de una actividad como GPX, con altitudes y horas (para el vídeo 3D); None si no lo hay."""
+    import importar
+    ruta = fichero_actividad(aid)
+    pts = importar.puntos_con_hora(ruta) if ruta else []
+    if len(pts) < 2:
+        return None
+    hora = lambda t: datetime.fromtimestamp(t, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    return ('<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>'
+            + ''.join(f'<trkpt lat="{p["lat"]:.6f}" lon="{p["lon"]:.6f}">' + (f'<ele>{p["ele"]:.1f}</ele>' if p['ele'] is not None else '')
+                      + f'<time>{hora(p["t"])}</time></trkpt>' for p in pts) + '</trkseg></trk></gpx>')
 
 
 def track_actividad(aid):
