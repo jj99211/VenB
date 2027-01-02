@@ -25,15 +25,30 @@ def _titulo(texto):
     """'EL CASAR DE TALAMANCA' -> 'El Casar de Talamanca'."""
     palabras = texto.lower().split()
     return " ".join(p.upper() if any(ch.isdigit() for ch in p)          # carreteras: CM-1001
-                    or (len(p) <= 3 and not set(p) & set("aeiouáéíóú"))   # siglas: CC
+                    or (len(p) <= 3 and not set(p) & set("aeiouáéíóú")) or p == "ffcc"   # siglas: CC
                     else p if (i and p in CONECTORES) else p[:1].upper() + p[1:]
                     for i, p in enumerate(palabras))
 
 
+# marca de control en una columna a la izquierda del nombre: «C», «C1», «Control 3» (impreso del ACP; las SR no traen horas)
+RE_MARCA = re.compile(r"^\s*(?:C|CP|PC|CONTROL)\s*\.?\s*(\d*|F)\s*$", re.I)
+RE_PALABRA_CONTROL = re.compile(r"\bCONTROL\b")
+RE_SR = re.compile(r"ROUTE\s+NAME\s*:?\s*S\.?\s?R\b|\bS\.?\s?R\.?\s*-?\s*600|SUPER\s+RANDONN[ÉE]E", re.I)
+RE_INDICACION = re.compile(r"(rotonda|cruce|enlace|desv[ií]o|salida|entrada|gasolinera|sem[aá]foro|incorporaci[oó]n|giro|stop|v[ií]a|tomar|seguir)\b", re.I)
+KM_SR = 585         # una Super Randonnée tiene 600 km o más; margen por los redondeos
+
+
+def es_sr(texto):
+    """¿Un nombre (del track, del fichero) es de una Super Randonnée? «SR CADIZ», «SR600 Gravel», «Super Randonnée…»."""
+    return bool(re.search(r"(?:^|[^A-Za-zÁ-ú])SR(?:\s*-?600)?(?:[^A-Za-zÁ-ú0-9]|$)|super\s*randonn[ée]e", str(texto or "").replace("_", " "), re.I))
+
+
 def limpiar_nombre(texto):
     """Quita la marca de control y las indicaciones: 'CONGOSTRINA. Giro derecha…' -> 'Congostrina'."""
-    t = RE_CONTROL.sub("", texto or "").replace("\n", " ")
-    t = re.split(r"\.\s*(?=\S)", t, maxsplit=1)[0]
+    t = RE_CONTROL.sub("", texto or "").replace("\n", " ").replace("FF.CC", "FFCC")
+    t = re.sub(r"^\s*\.\s*|\(\s*CONTROL\s*\)", " ", t)
+    t = re.split(r"\.\s*(?=\S)|\s*-\s+(?=(?:Seguir|Tomar|Continuar|Volver)\b)|\s+(?=(?:Seguir|Tomar) (?:direc|en|hasta|hacia)\b)|,\s*seguir direc", t, maxsplit=1)
+    t = t[0] if len(t[0].strip()) > 3 or len(t) == 1 else ". ".join(x.strip() for x in t if x)      # «P. Abantos», «Pto. …»
     return _titulo(re.sub(r"\s+", " ", t).strip(" .-"))
 
 
@@ -114,6 +129,8 @@ def _metadatos(texto):
          or re.search(r"BREVET\s+(\d{3,4})\s*KM", t, re.I))
     if m:
         meta["distancia"] = int(m.group(1))
+    if RE_SR.search(t):
+        meta["modalidad"] = "sr"
     m = re.search(r"\+\s*([\d.]+)\s*m\b", t)
     if m:
         meta["desnivel"] = int(m.group(1).replace(".", ""))
@@ -129,7 +146,7 @@ def _metadatos(texto):
     return meta
 
 
-NOMBRES_COL = ("localidad", "poblacion", "lugar", "ubicacion", "location", "localite")
+NOMBRES_COL = ("localidad", "poblacion", "lugar", "ubicacion", "location", "localite", "puntos de paso", "punto de paso", "controles")
 
 
 def _columnas(filas):
@@ -150,15 +167,33 @@ def _columnas(filas):
 
         cols = {
             "nombre": busca(*NOMBRES_COL),
-            "km": busca("km total", "total", "km acum", "acumulad", "pk"),
+            "km": busca("km total", "total", "km tot", "km acum", "acumulad", "pk"),
             "abierto": busca("abierto", "apertura", "abre", "open", "ouverture"),
             "cerrado": busca("cerrad", "cierre", "cierra", "close", "fermeture"),  # «CERRAD0», con cero, en alguna hoja
         }
         if cols["km"] is None:
             cols["km"] = busca("km", excluye=("parcial",))
         datos = i + 2 if any(siguiente) and not _num(next((c for c in filas[i + 1] if c), None)) else i + 1
+        sig = filas[i + 1] if i + 1 < len(filas) else []
+        if cols["km"] is not None and cols["km"] < len(sig) and _num(sig[cols["km"]]) is not None:
+            datos = i + 1                       # la fila siguiente ya es un punto (la salida), no la segunda de títulos
         return cols, datos
     raise ValueError("No encuentro la fila de títulos (LOCALIDADES, KM TOTAL…)")
+
+
+def _marcas_por_posicion(pagina, tabla, celdas):
+    """Pone en la primera celda de cada fila la «C» de control que está a su altura: en algunos impresos las celdas de esa
+    columna están combinadas y el texto de varias filas cae en una."""
+    marcas = [w for w in pagina.extract_words() if RE_MARCA.match(w["text"])]
+    if not marcas:
+        return
+    for fila, textos in zip(tabla.rows, celdas):
+        j = next((j for j, c in enumerate(textos) if len(re.sub(r"[^A-Za-zÁ-ú]", "", c)) > 2), None)
+        if not j or fila.cells[j] is None or any(c and not RE_MARCA.match(c.split("\n")[-1]) for c in textos[:j]):
+            continue
+        x0, arriba, _, abajo = fila.cells[j]
+        suya = [w for w in marcas if w["x1"] <= x0 + 2 and arriba <= (w["top"] + w["bottom"]) / 2 <= abajo]
+        textos[:j] = [suya[0]["text"] if suya else ""] + [""] * (j - 1)
 
 
 def leer_pdf(ruta):
@@ -168,15 +203,25 @@ def leer_pdf(ruta):
     with pdfplumber.open(ruta) as pdf:
         for pagina in pdf.pages:
             texto += (pagina.extract_text() or "") + "\n"
-            for tabla in pagina.extract_tables():
-                filas += [[(c or "").strip() for c in fila] for fila in tabla]
+            for tabla in pagina.find_tables():
+                celdas = [[(c or "").strip() for c in fila] for fila in tabla.extract()]
+                _marcas_por_posicion(pagina, tabla, celdas)
+                filas += celdas
     if not texto.strip():
         raise ValueError(f"{ruta.name}: el PDF no tiene texto (¿es una imagen escaneada?)")
     return leer_documento(filas, texto, ruta.name)
 
 
-def leer_documento(filas, texto, nombre):
-    """Hoja de organizador ya extraída (PDF, ODT…): tabla por columnas o, si no encaja, lista de líneas."""
+def leer_documento(filas, texto, nombre, tablas=None):
+    """Hoja de organizador ya extraída (PDF, ODT…): tabla por columnas o, si no encaja, lista de líneas. `tablas`: las hojas
+    de un libro, que pueden ser rutas distintas; vale la primera que se pueda leer."""
+    for t in tablas or []:
+        try:
+            puntos, meta = leer_tabla(t, "\n".join(" ".join(c for c in f if c) for f in t), nombre)
+            if len(puntos) >= 3 and sum(1 for p in puntos if p.control) >= 2:
+                return puntos, meta
+        except ValueError:
+            pass
     if filas:
         try:
             puntos, meta = leer_tabla(filas, texto, nombre)
@@ -192,9 +237,19 @@ def leer_tabla(filas, texto, ruta):
     cols, inicio = _columnas(filas)
     salida = meta.get("salida")
 
-    puntos = []
+    puntos, marcas, saltadas = [], [], []
     ultima = {"apertura": salida, "cierre": salida}
-    for fila in filas[inicio:]:
+    for i, fila in enumerate(filas[inicio:], inicio):
+        normas = [_norm(c) for c in fila]
+        if any(n.startswith(NOMBRES_COL) for n in normas) and any("total" in n for n in normas):
+            try:                                # cada página repite los títulos y puede traer otras columnas
+                nuevas, _ = _columnas(filas[i:])
+                if nuevas["km"] is not None:
+                    cols = nuevas
+            except ValueError:
+                pass
+            continue
+
         def celda(clave):
             j = cols.get(clave)
             return fila[j] if j is not None and j < len(fila) else ""
@@ -202,7 +257,13 @@ def leer_tabla(filas, texto, ruta):
         bruto = celda("nombre")
         if km is None or not bruto:
             continue
+        km = round(km, 2)
+        if puntos and km < puntos[-1].km_hoja:
+            if km > 0:                          # km 0: la salida, repetida en cada página
+                saltadas.append(f"«{limpiar_nombre(bruto)}» (km {km:g}, después del {puntos[-1].km_hoja:g})".replace(".", ","))
+            continue
         m = RE_CONTROL.search(bruto)
+        marca = next((x for x in (RE_MARCA.match((c or "").split("\n")[-1]) for c in fila[:cols["nombre"]]) if x), None)
         abre, cierra = _hora(celda("abierto")), _hora(celda("cerrado"))
         control = f"C{m.group(1).upper()}" if m else ""
         p = Punto(limpiar_nombre(bruto), km, control)
@@ -213,8 +274,12 @@ def leer_tabla(filas, texto, ruta):
                 ultima[clave] = _encadenar(ultima[clave], salida, *hm)
                 setattr(p, f"{clave}_hoja", ultima[clave])
         puntos.append(p)
+        marcas.append(bool(marca))
     if not puntos:
         raise ValueError(f"{ruta}: no se han podido leer puntos de la tabla")
+    if saltadas:
+        meta["avisos"] = ["La hoja de ruta tiene km que retroceden: no se ha incluido " + ", ".join(saltadas)
+                          + ". Revisa la hoja y, si hace falta, añade el punto a mano."]
     # sin marca "(C.n)": las filas con horas de control son controles
     if not any(p.control for p in puntos):
         n = 0
@@ -222,7 +287,23 @@ def leer_tabla(filas, texto, ruta):
             if p.cierre_hoja:
                 n += 1
                 p.control = f"C{n}"
+    # ni marca en el nombre ni horas (las SR): la columna de controles o, si no la hay, la palabra CONTROL
+    if sum(1 for p in puntos if p.control) < 2:
+        if sum(marcas) < 2:
+            marcas = [bool(RE_PALABRA_CONTROL.search(p.extra["nombre_hoja"])) for p in puntos]
+        if sum(marcas) >= 2:
+            marcas[0] = marcas[-1] = True
+            n, limpios = 0, []
+            for p, es in zip(puntos, marcas):
+                n += es
+                p.control = f"C{n}" if es else ""
+                p.extra["localidad"] = not RE_INDICACION.match(p.nombre)
+                if es or not limpios or p.km_hoja > limpios[-1].km_hoja:
+                    limpios.append(p)
+            puntos = limpios
     _completar_final(puntos, meta)
+    if meta.get("modalidad") == "sr" and puntos[-1].km_hoja < KM_SR:
+        del meta["modalidad"]
     if salida and puntos[-1].cierre_hoja:
         meta["limite_horas"] = round((puntos[-1].cierre_hoja - salida).total_seconds() / 3600, 2)
     return puntos, meta

@@ -112,6 +112,9 @@
   const copia = o => JSON.parse(JSON.stringify(o));
   let V = copia(P ? P.velocidades : A.velocidades);
   V.factor = V.factor || 1;
+  const FSR = (X.reglas && X.reglas.factor_sr) || 1;       // Super Randonnée (4.38): todos los tramos, algo más despacio
+  const factorPartida = () => modalidad.value === 'sr' ? FSR : 1;
+  if (!P && A.modalidad === 'sr') V.factor = FSR;
 
   // ---------- velocidades (como datos.velocidad_base y datos.factor_fatiga)
   function base(p) {
@@ -206,6 +209,10 @@
       : m === 'sb' ? 'Super Brevet (1.200 km o más): tiempo límite del reglamento de Randonneurs Mondiaux (90 h en 1.200 km; 12 km/h de media de 1.300 a 1.800 km; 10 km/h desde 1.900 km). Apertura según la tabla de RM; cierres intermedios a la media mínima' + (hoja ? ', salvo donde la hoja del organizador trae hora.' : '.')
       : m === 'sr' ? 'Super Randonnée (600 km): sin horas de control; el cierre de cada punto reparte el tiempo límite (60 h) en proporción a la distancia.'
       : 'Recorrido libre: la distancia es la del track y el tiempo, el que quieras emplear. La columna «Objetivo» reparte ese tiempo en proporción a la distancia, y la velocidad se calcula para cumplirlo.';
+    const sr = $('aviso-sr'), fotos = $('t-fotos');
+    sr.hidden = m !== 'sr';
+    sr.textContent = `Una Super Randonnée se hace más despacio que un brevet: más desnivel seguido, equipaje y sueño. La velocidad de partida baja un ${fmt((1 - FSR) * 100, 0)} % en todos los tramos. Si llevas alforjas o mucho peso, bájala más. Tu media reciente sale de rutas normales: aquí suele ser demasiado alta.`;
+    if (fotos) fotos.hidden = m !== 'sr';
     explicarLimite();
     verEtapas();
   }
@@ -240,7 +247,7 @@
   const mostrarVel = () => { vel.value = ent(mediaTabla() * V.factor, 1); };
   mostrarVel();
   // ¿la velocidad sigue al tiempo objetivo? ¿la escribió el usuario? (para avisar antes de sustituirla)
-  let velManual = !!(P && !P.vel_objetivo && Math.abs((P.velocidades.factor || 1) - 1) > 1e-6);
+  let velManual = !!(P && !P.vel_objetivo && ![1, FSR].some(f => Math.abs((P.velocidades.factor || 1) - f) < 1e-6));
   // en un plan nuevo (o guardado sin decirlo) con tiempo deseado, la velocidad lo sigue desde el principio
   let velObj = objetivo() > 0 && (P ? !!P.vel_objetivo || (m0 === 'libre' && P.vel_objetivo === undefined && !velManual) : true);
   // plan sin generar: el último club u organizador usado (si sigue existiendo)
@@ -587,7 +594,32 @@
     explicarLimite(); pintar();
   }
   [objH, objM].forEach(c => c.addEventListener('change', cambioObjetivo));
-  modalidad.addEventListener('change', () => { opcionesDistancia(distBrm.value); opcionesObjetivo(); explicarModalidad(); cambioObjetivo(); });
+  modalidad.addEventListener('change', () => {
+    opcionesDistancia(distBrm.value); opcionesObjetivo(); explicarModalidad();
+    if (!velManual && !velObj) { V.factor = factorPartida(); mostrarVel(); }
+    cambioObjetivo();
+  });
+  // fotos de los controles de una SR: aviso mientras se buscan, cambiar de control y quitar
+  document.querySelectorAll('.f-fotos').forEach(f => f.addEventListener('submit', () => { $('fotos-estado').textContent = 'Preparando las fotos… Puede tardar medio minuto.'; f.querySelector('button').disabled = true; }));
+  document.querySelectorAll('.fotos-control figure').forEach(f => {
+    const mandar = async datos => {
+      try {
+        const r = await fetch(f.dataset.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
+        const j = await r.json(); if (!r.ok) throw new Error(j.error);
+        if ('km' in j) {
+          const t = x => x == null ? '' : String(x).replace('.', ',');
+          f.querySelector('.foto-km input').value = t(j.km); f.classList.toggle('suelta', j.suelta);
+          f.querySelector('.foto-aviso').hidden = j.km_control == null; f.querySelector('.foto-aviso b').textContent = t(j.km_control);
+        }
+        $('fotos-estado').textContent = 'Guardado.'; return true;
+      } catch (e) { $('fotos-estado').textContent = e.message || 'No se ha podido guardar.'; return false; }
+    };
+    f.querySelector('select').addEventListener('change', e => mandar({ punto: e.target.value }));
+    f.querySelector('.foto-km input').addEventListener('change', e => mandar({ pk: e.target.value }));
+    f.querySelector('.usar').addEventListener('click', () => mandar({ pk: f.querySelector('.foto-aviso b').textContent }));
+    f.querySelector('textarea').addEventListener('change', e => mandar({ texto: e.target.value }));
+    f.querySelector('.quitar').addEventListener('click', async () => { if (await mandar({ borrar: true })) f.remove(); });
+  });
   distBrm.addEventListener('change', () => { opcionesObjetivo(); explicarModalidad(); cambioObjetivo(); });
   explicarModalidad();
   etActivas.addEventListener('change', () => { verEtapas(); pintar(); });
@@ -655,7 +687,7 @@
     V.tramos.splice(+b.closest('tr').dataset.i, 1); dibujarTablaVel(); mostrarVel(); pintar();
   });
   $('vel-anadir').addEventListener('click', () => { const u = V.tramos[V.tramos.length - 1]; V.tramos.push([u[0] + 0.01, Math.max(1, u[1] - 2)]); dibujarTablaVel(); mostrarVel(); pintar(); });
-  $('vel-defecto').addEventListener('click', () => { V = copia(A.velocidades); V.factor = 1; dibujarTablaVel(); mostrarVel(); pintar(); });
+  $('vel-defecto').addEventListener('click', () => { V = copia(A.velocidades); V.factor = factorPartida(); dibujarTablaVel(); mostrarVel(); pintar(); });
   $('ayuda-vel').addEventListener('click', () => { dibujarTablaVel(); dlg.showModal(); });
   $('vel-cerrar').addEventListener('click', () => { leerTablaVel(); dlg.close(); });
   dlg.addEventListener('close', () => tv.querySelectorAll('input').length && dibujarTablaVel());

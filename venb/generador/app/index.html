@@ -112,13 +112,22 @@
     <p><label class="boton" for="c-hoja">📄 Elegir la hoja de ruta</label>
       <input type="file" id="c-hoja" accept=".xlsx,.xlsm,.ods,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,text/csv" hidden>
       <button type="button" class="boton discreto" id="c-quitar-hoja" hidden>Quitar la hoja</button></p>
-    <p class="suave">Una hoja de cálculo (XLSX, ODS o CSV) con las columnas <b>Control</b>, <b>Ubicación</b> y <b>km</b> (y <b>Cierre</b>, si quieres). Sin hoja, se usan los waypoints del GPX. Las hojas de organizador en PDF las lee VenB de escritorio.</p>
+    <p class="suave">Una hoja de cálculo (XLSX, ODS o CSV) con las columnas <b>Control</b>, <b>Ubicación</b> y <b>km</b> (y <b>Cierre</b>, si quieres). Sin hoja, se usan los waypoints del GPX. También la hoja de cálculo del organizador, si tiene columnas de localidad y km total. Las hojas en PDF las lee VenB de escritorio.</p>
     <p id="c-hoja-info"></p>
+    <details id="c-ejemplo"><summary>Ver un ejemplo</summary>
+      <p class="suave">Un archivo CSV se escribe con cualquier editor de texto; en una hoja de cálculo, las mismas tres columnas. En <b>Control</b>, «Sí» si lo es.</p>
+      <pre>Control;Ubicación;km
+Sí;Algete;0
+;El Casar;17
+Sí;Tamajón;66,7
+;Puerto de la Quesera;98,5
+Sí;Algete;202,4</pre>
+      <p><a class="boton discreto" id="c-modelo" download="hoja_de_ruta.csv">⬇ Descargar este ejemplo (CSV)</a></p></details>
   </div>
   <div class="paso" id="c-datos" hidden>
     <h3>3. Datos de la ruta</h3>
     <p><label class="campo">Nombre <input type="text" id="c-nombre" maxlength="80"></label></p>
-    <p><label class="campo">Tipo <select id="c-modalidad"><option value="libre">Ruta libre</option><option value="brm">Brevet (BRM)</option></select></label>
+    <p><label class="campo">Tipo <select id="c-modalidad"><option value="libre">Ruta libre</option><option value="brm">Brevet (BRM)</option><option value="sr">Super Randonnée (60 h)</option></select></label>
       <label class="campo" id="c-dist-caja" hidden>Distancia <select id="c-distancia"></select></label></p>
     <div class="campo"><span>Hora de salida <small>(opcional)</small></span>
       <span class="fecha-salida"><select id="c-dia" aria-label="Día"></select>/<select id="c-mes" aria-label="Mes"></select>/<select id="c-anio" aria-label="Año"></select>
@@ -159,6 +168,24 @@
     <button type="button" id="donde" class="principal">📍 Dónde estoy</button>
     <button type="button" id="plan" class="neutro">⏱ Plan</button>
   </div>
+  <!-- 4.38: un control a pantalla completa, con la foto de muestra si es una Super Randonnée -->
+  <div id="ficha-control" hidden role="dialog" aria-label="Control">
+    <div id="fc-foto"><img id="fc-img" alt="" hidden></div>
+    <button type="button" id="fc-cerrar" aria-label="Cerrar">✕</button>
+    <div id="fc-pie">
+      <h2 id="fc-titulo"></h2>
+      <p id="fc-datos"></p>
+      <p id="fc-texto"></p>
+      <p id="fc-aviso">Experimental: la foto y su sitio son los que da el organizador y pueden no coincidir con el punto exacto del track.</p>
+      <div id="fc-editar" hidden>
+        <input type="text" id="fc-nota" maxlength="300" placeholder="Qué hay que fotografiar" aria-label="Texto de la foto" hidden>
+        <label id="fc-km-caja" hidden>km <input type="text" id="fc-km" inputmode="decimal" size="6" aria-label="Km de la foto"></label>
+        <input type="file" id="fc-fichero" accept="image/*" hidden>
+        <button type="button" id="fc-poner">📷 Poner la foto de muestra</button> <button type="button" id="fc-texto-b">✎ Texto y km</button> <button type="button" id="fc-quitar">Quitar la foto</button>
+      </div>
+      <div id="fc-botones"><button type="button" id="fc-antes" aria-label="Control anterior">‹</button><span id="fc-cuenta"></span><button type="button" id="fc-despues" aria-label="Control siguiente">›</button></div>
+    </div>
+  </div>
   <!-- Hoja del plan: solo se abre con el botón «Plan». 4.31: en cuatro bloques (el plan, en ruta, tiempo y recorrido, la ruta) -->
   <div id="hoja" hidden role="dialog" aria-label="Plan">
     <div class="hoja-cab"><h2>⏱ Plan</h2><button type="button" class="cerrar-hoja" id="cerrar-hoja" aria-label="Cerrar">✕</button></div>
@@ -182,6 +209,7 @@
         <span><input type="number" id="s-media" min="5" max="45" step="0.1" inputmode="decimal"> km/h</span>
         <small id="media-nota" class="suave"></small></div>
       <p id="restablecer-caja" hidden><button type="button" class="boton discreto" id="restablecer">↺ Restablecer el plan original</button></p>
+      <p class="fila-aqui"><button type="button" class="boton grande" id="ver-control">Siguiente control</button></p>
       <div id="hoja-proximos"></div>
     </section>
     <section class="bloque" id="b-tiempo">

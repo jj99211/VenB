@@ -2,6 +2,18 @@
 
 Novedades de cada versión de VenB y VenB Rutas (las dos ediciones comparten número de versión).
 
+## 4.38
+
+- **Hojas de ruta de las Super Randonnées:** el Planificador ya lee el impreso de las SR (PDF, ODS y XLSX), que no trae horas y marca los controles con una «C». Propone solo el tipo Super Randonnée, con sus 60 h. También lee otras hojas que antes fallaban, como los XLSX con los km en fórmulas.
+- **Subir otra hoja de ruta:** si la hoja no se puede leer, el plan lo avisa y permite subir otra sin repetir el track, con un ejemplo de formato compatible. También se puede cambiar la hoja de un plan en «Datos de la ruta».
+- **Km que retroceden:** si la hoja tiene un km menor que el anterior, VenB avisa de qué punto es y no lo incluye.
+- **Fotos de los controles de una Super Randonnée (experimental):** VenB saca las fotos de muestra del organizador, con su texto, de la web de la prueba, de un PDF o de la hoja XLSX, y las empareja con los controles. También puedes añadirlas una a una, con su texto, en el ordenador o en VenB móvil. El km de cada foto sale del documento o del control y se puede cambiar; si no coincide con la hoja de ruta, VenB lo señala. Se ven en VenB móvil sin conexión y en un PDF. El sitio de cada foto depende de los datos del organizador y puede no coincidir con el punto exacto del track.
+- **VenB móvil, siguiente control:** una ficha a pantalla completa con el km, lo que falta y la hora prevista; en una Super Randonnée con fotos, también la foto de muestra.
+- **Velocidad en las Super Randonnées:** la de partida baja un 5 % en todos los tramos respecto a una ruta normal, con un aviso.
+- **Hojas con población y vía en columnas distintas:** el nombre del punto es la población, y no se pierden los controles sin vía.
+- **VenB móvil:** tipo «Super Randonnée (60 h)», lectura de la hoja de cálculo del organizador (XLSX, ODS o CSV) y ejemplo de hoja descargable.
+- **Vídeo 3D, compartir:** el botón «Compartir» no hacía nada con los vídeos de más de 50 MB, el máximo que admite el navegador. Ahora solo sale si el vídeo se puede compartir; si no, queda «Descargar» y se comparte desde la galería.
+
 ## 4.37
 
 - **Vídeo 3D, fotos seguidas:** las fotos y los vídeos hechos en menos de 1 km salen uno tras otro, sin volver al mapa entre ellos.

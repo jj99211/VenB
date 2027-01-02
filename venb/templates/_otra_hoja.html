@@ -1,0 +1,16 @@
+{# Subir la hoja de ruta (u otra distinta) en un plan que ya existe. `editado`: hay puntos o parámetros que se perderían #}
+{% if request.args.error_hoja %}<div class="aviso alto">{{ request.args.error_hoja }}</div>{% endif %}
+<form class="linea" method="post" action="{{ url_for('plan_hoja', pid=e.id) }}" enctype="multipart/form-data"{% if editado %} onsubmit="return confirm('La hoja nueva sustituye a los puntos actuales. También se descartan las paradas y lo elegido en la planificación. ¿Continuar?')"{% endif %}>
+  <label>Hoja de ruta (CSV, ODS, XLSX, PDF u ODT)<input type="file" name="hoja" accept="{{ ext_hoja }}" required></label>
+  <button>Subir y leer la hoja</button>
+</form>
+<p class="suave">El track ya está subido: no hace falta repetirlo. Si la hoja no se puede leer, el plan se queda como está.</p>
+<details class="ver"{% if abrir %} open{% endif %}><summary>Ejemplo de un formato que VenB lee siempre</summary>
+{% include '_hoja_sencilla.html' %}
+<p>La misma hoja, como texto CSV (se puede escribir con cualquier editor; separa las columnas con punto y coma):</p>
+<pre class="registro">Control;Ubicación;km
+Sí;Algete;0
+;El Casar;17
+Sí;Tamajón;66,7
+;Puerto de la Quesera;98,5
+Sí;Algete;202,4</pre></details>

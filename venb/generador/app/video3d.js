@@ -184,6 +184,13 @@ $("llena").onclick = async () => {
   try { await cine.requestFullscreen({ navigationUI: "hide" }); await screen.orientation.lock(ancho ? "landscape" : "portrait"); } catch (x) {}
 };
 cine.querySelector("button").onclick = fuera; document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) fuera(); });
+// Chrome no comparte más de 50 MB desde una página: entonces solo se ofrece descargarlo (4.38)
+const MAX_COMPARTIR = 50 * 1024 * 1024, GALERIA = "Para compartirlo, descárgalo y hazlo desde la galería.";
+function ponerCompartir(f) {
+  const b = $("com"), e = $("gua-est"), si = !!navigator.canShare && navigator.canShare({ files: [f] }), cabe = f.size <= MAX_COMPARTIR;
+  b.hidden = !(si && cabe); e.textContent = si && !cabe ? GALERIA : "";
+  b.onclick = () => navigator.share({ files: [f], title: opciones().titulo }).catch(x => { if (x && x.name === "AbortError") return; b.hidden = true; e.textContent = "El navegador no ha dejado compartirlo. " + GALERIA; });
+}
 $("par").onclick = () => { if (motor) motor.cancelado = true; };
 $("gen").onclick = async () => {
   callar(); $("gen").disabled = true; $("par").hidden = $("pro").hidden = false; $("fin").hidden = $("inf-d").hidden = $("err").hidden = true; $("inf").textContent = ""; $("gua-est").textContent = ""; $("est").textContent = "Cargando el mapa…"; let luz = null, oculta = 0; const ver = () => { if (document.hidden) oculta++; }; document.addEventListener("visibilitychange", ver);
@@ -193,7 +200,7 @@ $("gen").onclick = async () => {
     const r = await motor.generar((p, c, s) => { $("bar").value = p; g.drawImage(c, 0, 0, v.width, v.height); $("est").textContent = `${Math.round(p * 100)} %` + (p > .03 && p < 1 ? ` · quedan unos ${ms(s / p - s)}` : ""); });
     if (!r) { $("est").textContent = "Cancelado."; return; }
     if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(r.blob); const n = (opciones().titulo || "ruta").normalize("NFD").replace(/[^\w]+/g, "_") + "_3D.mp4", f = new File([r.blob], n, { type: "video/mp4" });
-    $("vid").src = url; $("des").href = url; $("des").download = n; $("pro").hidden = true; $("fin").hidden = false; $("com").hidden = !(navigator.canShare && navigator.canShare({ files: [f] })); $("com").onclick = () => navigator.share({ files: [f], title: opciones().titulo }).catch(() => {});
+    $("vid").src = url; $("des").href = url; $("des").download = n; $("pro").hidden = true; $("fin").hidden = false; ponerCompartir(f);
     $("inf-d").hidden = false; if (r.avisos.length) { $("err").hidden = false; $("err").textContent = r.avisos.join(" "); } if (F.guardar) { $("gua").hidden = false; $("gua").onclick = async () => { $("gua").disabled = true; $("gua-est").textContent = "Guardando…"; try { await F.guardar(r.blob); $("gua-est").textContent = "✅ Guardado en los documentos de la ruta."; } catch (x) { $("gua-est").textContent = "⚠ " + (x.message || x); } finally { $("gua").disabled = false; } }; }
     $("inf").textContent = [`Generado en ${ms(r.segundos)}; ${ms(r.espera)} esperando mapas`, `Vídeo de ${ms(motor.dur)}, ${motor.W}×${motor.H}, ${(r.blob.size / 1e6).toFixed(1)} MB, ${r.codec} + ${r.audio || "sin audio"}`, `Mapas: ${r.errores} errores, ${r.repetidas} reintentos, ${r.incompletos} fotogramas incompletos; página oculta ${oculta} veces`, ...M.map(m => `${m.via}: ${m.f.name} · hora ${m.fuenteHora || "no"} · GPS ${m.lat != null ? "sí" : "no"} · ${m.origen}`), ...r.avisos, navigator.userAgent].join("\n");
   } catch (e) { error(e); } finally { if (motor) motor.cerrar(); motor = null; if (luz) luz.release(); document.removeEventListener("visibilitychange", ver); $("gen").disabled = false; $("par").hidden = true; }

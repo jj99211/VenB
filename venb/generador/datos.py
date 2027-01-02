@@ -420,16 +420,20 @@ def leer_hoja(ruta):
                 return _leer_filas(filas, ruta)
             except ValueError:
                 pass
-        return leer_documento([f for t in tablas for f in t], texto, ruta.name)
+        return leer_documento([f for t in tablas for f in t], texto, ruta.name, tablas if ext == ".ods" else None)
     if ext in (".xlsx", ".xlsm"):
         import openpyxl
-        hoja = openpyxl.load_workbook(ruta, data_only=False).worksheets[0]
+        hojas = openpyxl.load_workbook(ruta, data_only=False).worksheets
+        hoja = next((h for h in hojas if h.sheet_state == "visible"), hojas[0])
         filas = [[c.value for c in fila] for fila in hoja.iter_rows()]
     else:
         with open(ruta, newline="", encoding="utf-8-sig") as f:
             muestra = f.read(2048)
             f.seek(0)
-            dialecto = csv.Sniffer().sniff(muestra, delimiters=";,\t")
+            try:
+                dialecto = csv.Sniffer().sniff(muestra, delimiters=";,\t")
+            except csv.Error:
+                raise ValueError("no se distinguen las columnas del CSV: sepáralas con punto y coma") from None
             filas = list(csv.reader(f, dialecto))
     filas = [f for f in filas if any(c not in (None, "") for c in f)]
     try:
@@ -437,6 +441,11 @@ def leer_hoja(ruta):
     except ValueError:
         # hoja de organizador (títulos LOCALIDADES, KM TOTAL… no en la primera fila)
         from .hoja_pdf import leer_documento
+        if ext in (".xlsx", ".xlsm"):       # los km suelen ser fórmulas: aquí, sus valores
+            libro = openpyxl.load_workbook(ruta, data_only=True)
+            tablas = [[["" if c is None else str(c).strip() for c in f] for f in h.iter_rows(values_only=True) if any(c not in (None, "") for c in f)]
+                      for h in libro.worksheets if h.sheet_state == "visible"]
+            return leer_documento(next((t for t in tablas if t), []), "\n".join(" ".join(c for c in f if c) for t in tablas for f in t), ruta.name, tablas)
         texto = "\n".join(" ".join(str(c) for c in f if c not in (None, "")) for f in filas)
         return leer_documento([["" if c is None else str(c).strip() for c in f] for f in filas], texto, ruta.name)
 
@@ -526,7 +535,7 @@ def _leer_filas(filas, ruta):
         raise ValueError(f"La hoja {Path(ruta).name} está vacía")
     for n, fila in enumerate(filas[:10]):
         normas = [_norm(c) for c in fila]
-        if any(c.startswith(("ubicacion", "nombre", "lugar", "localidad", "punto")) for c in normas) and \
+        if any(c.startswith(("ubicacion", "nombre", "lugar", "localidad", "poblacion", "punto")) for c in normas) and \
                 any(c.startswith(("km", "pk", "kilometro")) for c in normas):
             if n and any(c.startswith(("abiert", "cerrad", "apertura", "open", "ouverture", "fermeture")) for c in normas):
                 break          # hoja de organizador con horas de control: la lee hoja_pdf.leer_documento
@@ -542,13 +551,17 @@ def _leer_filas(filas, ruta):
         return None
 
     i_ctrl = col("control", "cp")
-    i_nom = col("ubicacion", "nombre", "lugar", "localidad", "punto")
+    # «Nombre de la vía» no es el del punto si hay otra columna (4.38): solo se usa en las filas sin población
+    vias = [i for i, c in enumerate(cab) if re.search(r"\b(via|carretera|calle)\b", c)]
+    nombres = [i for k in ("ubicacion", "nombre", "lugar", "localidad", "poblacion", "punto") for i, c in enumerate(cab)
+               if c.startswith(k) and i not in vias] + vias
+    i_nom = nombres[0] if nombres else None
     i_km = col("km totales", "km total", "pk", "km", "kilometro")
     i_cierre = col("cierre")
     if i_nom is None or i_km is None:
         raise ValueError(f"La hoja {Path(ruta).name} necesita columnas de nombre y de km (cabeceras: {filas[0]})")
 
-    puntos = []
+    puntos, saltados = [], []
     for fila in filas[1:]:
         if i_km >= len(fila) or fila[i_km] in (None, ""):
             continue
@@ -565,9 +578,17 @@ def _leer_filas(filas, ruta):
         ctrl = "?" if _norm(bruto) in SI_CONTROL else _id_control(bruto)
         if _norm(bruto) in ("no", "n", "0", "false", "falso"):
             ctrl = ""
-        if fila[i_nom] in (None, ""):
+        nombre = next((str(fila[i]).strip() for i in nombres if i < len(fila) and str(fila[i] if fila[i] is not None else "").strip()), "")
+        if not nombre:
             continue
-        puntos.append(Punto(str(fila[i_nom]).strip(), km, ctrl, cierre))
+        # km que retroceden: se queda el control; entre dos iguales, el primero
+        if ctrl:
+            while puntos and km < puntos[-1].km_hoja and not puntos[-1].control:
+                saltados.append((puntos.pop(), km))
+        if puntos and km < puntos[-1].km_hoja:
+            saltados.append((Punto(nombre, km), puntos[-1].km_hoja))
+            continue
+        puntos.append(Punto(nombre, km, ctrl, cierre))
     if not puntos:
         raise ValueError(f"No se han encontrado puntos en {Path(ruta).name}")
     n = 0
@@ -575,7 +596,10 @@ def _leer_filas(filas, ruta):
         if p.control == "?":
             n += 1
             p.control = f"C{n}"
-    return puntos, {}
+    if not saltados:
+        return puntos, {}
+    lista = ", ".join(f"«{p.nombre}» (km {p.km_hoja:g}, junto al {otro:g})".replace(".", ",") for p, otro in saltados)
+    return puntos, {"avisos": [f"La hoja de ruta tiene km que retroceden: no se ha incluido {lista}. Revisa la hoja y, si hace falta, añade el punto a mano."]}
 
 
 # ---------------------------------------------------------------- reglas de Randonneurs Mondiaux
@@ -583,6 +607,9 @@ def _leer_filas(filas, ruta):
 # Tiempo límite de cada BRM (h). Las Super Randonnées de 600 km tienen 60 h (categoría randonneur).
 LIMITES_BRM = {200: 13.5, 300: 20, 400: 27, 600: 40, 1000: 75, 1200: 90}
 LIMITE_SR600 = 60
+# Una SR se hace más despacio que un brevet con las mismas cuestas (equipaje, sueño, más desnivel seguido): la velocidad de
+# partida baja en todos los tramos (4.38). Medido en 10 SR y 9 brevets reales: las SR, un 2 % por debajo de la tabla; los brevets, un 7 % por encima.
+FACTOR_SR = 0.95
 # Velocidades de la tabla de controles: (hasta km, km/h). Apertura, a la máxima; cierre, a la mínima.
 APERTURA_BRM = [(200, 34), (400, 32), (600, 30), (1000, 28), (1300, 26)]
 # 13,333 sube a propósito (un 1200 cierra en 90 h).

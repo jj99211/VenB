@@ -1340,7 +1340,7 @@ def _plan(pid):
 def plan_ver(pid):
     e = _plan(pid)
     PL.asegurar_gpx(pid)
-    return render_template('plan.html', e=e, qr_app=PL._qr_svg(PL.APP_EN_RUTA), nombre_archivo_ruta=PL.carpeta_web(pid) + '.venb.json', app_en_ruta=PL.APP_EN_RUTA, a=PL.analisis(pid), p=PL.parametros(pid), ficheros=PL.ficheros(pid), documentos=PL.documentos(pid), reciente=PL.velocidad_reciente(),
+    return render_template('plan.html', e=e, fotos=PL.fotos(pid), ext_hoja=','.join(PL.EXT_HOJA), qr_app=PL._qr_svg(PL.APP_EN_RUTA), nombre_archivo_ruta=PL.carpeta_web(pid) + '.venb.json', app_en_ruta=PL.APP_EN_RUTA, a=PL.analisis(pid), p=PL.parametros(pid), ficheros=PL.ficheros(pid), documentos=PL.documentos(pid), reciente=PL.velocidad_reciente(),
                            iframe=PL.codigo_iframe(pid), carpeta_web=PL.carpeta_web(pid), reglas=PL.reglas_rm(), modalidades=PL.MODALIDADES, salidas=PL.SALIDAS, grupos_salidas=PL.GRUPOS_SALIDAS, tipos=PL.TIPOS_PARADA, paletas=PL.PALETAS, estilos=PL.ESTILOS_INFOGRAFIA, aj=R.ajustes(),
                            clubes=CL.lista(), banderas=PL.banderas(), mapas_ficha=FC.MAPAS, tipos_ruta=FC.TIPOS_RUTA, max_texto_ficha=PL.MAX_TEXTO_FICHA,
                            fondos_video=VI.FONDOS, duraciones_video=VI.DURACIONES, formatos_video=VI.FORMATOS, lados_video=VI.LADOS, fps_video=VI.FPS, garmin_listo=not RUTAS and D.garmin_conectada(), con_garmin=not RUTAS)
@@ -1492,6 +1492,70 @@ def plan_puntos_hoja(pid):
     except PL.ErrorPlan as e:
         return redirect(url_for('plan_ver', pid=pid, error=str(e)))
     return redirect(url_for('plan_ver', pid=pid))
+
+
+@app.post('/planificador/<pid>/hoja')
+def plan_hoja(pid):
+    _plan(pid)
+    request.max_content_length = 100 * 1024 ** 2
+    try:
+        PL.cambiar_hoja(pid, request.files.get('hoja'))
+    except PL.ErrorPlan as e:
+        return redirect(url_for('plan_ver', pid=pid, error_hoja=str(e), _anchor='t-hoja'))
+    return redirect(url_for('plan_ver', pid=pid))
+
+
+# fotos de los controles de una Super Randonnée (4.38)
+@app.post('/planificador/<pid>/fotos')
+def plan_fotos(pid):
+    _plan(pid)
+    request.max_content_length = 100 * 1024 ** 2
+    try:
+        sueltas = [f for f in request.files.getlist('sueltas') if f.filename]
+        if sueltas or 'sueltas' in request.files:
+            fallos = PL.anadir_fotos(pid, sueltas)[1]
+            if fallos:
+                raise PL.ErrorPlan(' '.join(fallos[:5]))
+        else:
+            PL.buscar_fotos(pid, request.form.get('url'), request.files.get('fotos'))
+    except PL.ErrorPlan as e:
+        return redirect(url_for('plan_ver', pid=pid, error_fotos=str(e), _anchor='t-fotos'))
+    return redirect(url_for('plan_ver', pid=pid, _anchor='t-fotos'))
+
+
+@app.post('/planificador/<pid>/fotos/<fid>')
+def plan_foto_cambiar(pid, fid):
+    _plan(pid)
+    try:
+        if fid == 'todas':
+            PL.quitar_fotos(pid)
+            return redirect(url_for('plan_ver', pid=pid, _anchor='t-fotos'))
+        j = request.get_json(silent=True) or {}
+        PL.cambiar_foto(pid, fid, j.get('punto'), bool(j.get('borrar')), j.get('texto'), j.get('pk'))
+        x = next((x for x in (PL.fotos(pid) or {}).get('lista', []) if x['id'] == fid), {})
+        return jsonify(ok=True, km=x.get('ver_km'), km_control=x.get('km_control'), suelta=x.get('i') is None)
+    except PL.ErrorPlan as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(ok=True)
+
+
+@app.route('/planificador/<pid>/fotos/<fid>.jpg')
+def plan_foto(pid, fid):
+    _plan(pid)
+    try:
+        return send_file(PL.fichero_foto(pid, fid), mimetype='image/jpeg')
+    except KeyError:
+        abort(404)
+
+
+@app.route('/planificador/<pid>/fotos.pdf')
+def plan_fotos_pdf(pid):
+    _plan(pid)
+    try:
+        datos = PL.pdf_fotos(pid)
+    except PL.ErrorPlan as e:
+        return redirect(url_for('plan_ver', pid=pid, error_fotos=str(e), _anchor='t-fotos'))
+    return send_file(io.BytesIO(datos), mimetype='application/pdf', download_name=f'{PL.carpeta_web(pid)}_fotos_controles.pdf')
 
 
 @app.route('/planificador/<pid>/f/<nombre>')

@@ -639,6 +639,7 @@ async function abrirRuta(id, apilar = true) {
   });
   $("editar-ruta").hidden = !D.movil;
   $("ficha-pdf").hidden = !D.ficha_club;
+  pintarBotonControl();
   pintarSeguimiento(); pintarPlan(); pintarInfoRuta(); tiempoAlAbrir();
   setTimeout(() => { if (rutaId !== id) return; mapa.invalidateSize(); mapa.fitBounds(L.latLngBounds(trazo), { padding: [24, 24] }); dibujarPerfil(); pintarTiempo(); if (siguiendo && quiereSeguir) ubicar(siguiendo); }, 50);
 }
@@ -771,9 +772,10 @@ function cerrarRuta() {
   $("pantalla-ruta").hidden = true; $("pantalla-lista").hidden = false; $("pie").hidden = false;
   D = null; rutaId = null; pintarLista();
 }
-$("volver").onclick = () => { if (history.state && (history.state.ruta || history.state.todas)) history.go(history.state.hoja ? -2 : -1); else cerrarRuta(); };
+$("volver").onclick = () => { if (history.state && (history.state.ruta || history.state.todas)) history.go(-1 - !!history.state.hoja - !!history.state.ficha); else cerrarRuta(); };
 window.addEventListener("popstate", e => {
   const s = e.state || {};
+  $("ficha-control").hidden = !(s.ficha && s.ruta && s.ruta === rutaId);
   if (s.ruta && s.ruta === rutaId) { $("hoja").hidden = !s.hoja; if (s.hoja) pintarPlan(); return; }
   if (s.carga) return;
   if (!$("pantalla-carga").hidden) cerrarCarga();
@@ -1154,6 +1156,7 @@ $("pasada-dlg").addEventListener("close", () => { trasPasada = null; if (D) pone
 
 // botón y hoja del plan (4.15): adelanto o retraso y los próximos puntos (título, km, distancia, tiempo y hora prevista). Al llegar al final, la ruta se da por terminada: se ven la hora de llegada y el tiempo real desde
 // la salida, sin estimaciones. Se guarda (rutas[id].terminada) hasta que se pone una salida posterior o «No he terminado».
+let enVista = null;                          // {res, km, salida, conLimite, llegaA, enMin} de la última vez que se pintó el plan
 const N_PROXIMOS = 3, FIN_KM = 0.25;        // km del final a partir de los que la ruta cuenta como terminada
 function terminada() {
   const r = meta().rutas[rutaId] || {}, t = r.terminada, { salida } = horario();
@@ -1184,6 +1187,7 @@ function tiempoEn(km) {        // icono del cielo y temperatura de la última pr
 // ellos y, siempre, el final; en medio, cuántos se omiten. llegaA(p): hora de llegada (o null); enMin(p): minutos que
 // faltan, para las rutas sin hora de salida
 function tarjetaProximos(res, km, { salida, conLimite, llegaA, enMin }) {
+  enVista = { km, salida, conLimite, llegaA, enMin };
   const ultimoP = res[res.length - 1], resto = res.filter((p, i) => i > 0 && (p.km > km + 0.05 || p === ultimoP));
   const ctrl = resto.find(p => p.control), ver = new Set(resto.slice(0, N_PROXIMOS).concat(ctrl || [], ultimoP));
   let h = `<section class="proximos"><h3>Próximos puntos en la ruta</h3>`, saltados = 0;
@@ -1199,10 +1203,124 @@ function tarjetaProximos(res, km, { salida, conLimite, llegaA, enMin }) {
       + `<span class="p-hora">${llega ? diaHora(llega) : "en " + durHM(enMin(p))}</span></div>`
       + `<div class="p-datos"><span>a <b>${kmTxt(Math.max(0, p.km - km))}</b> km</span><span>km ${kmTxt(p.km)}</span>${tiempo ? `<span>${tiempo}</span>` : ""}</div>`
       + (cierre != null && cierre < 60 ? `<div class="p-cierre ${cierre < -TOLERANCIA ? "mal" : ""}">Cierre ${hhmm(p.cierre)}: margen ${dur(cierre, true)} h</div>` : "")
+      + (p.control ? `<p class="p-ver"><button type="button" class="boton discreto" data-ficha="${p.km}">${fotosDe(p).length ? "📷 Ver la foto del control" : "Ver el control"}</button></p>` : "")
       + `</div>`;
   }
   return h + `</section>`;
 }
+// ---------- ficha de un control a pantalla completa (4.38), con la foto de muestra del organizador en una Super Randonnée.
+// D.fotos = [{km, control, nombre, texto, img}], las que pone VenB de escritorio en el archivo de la ruta
+const fotosDe = p => (D.fotos || []).filter(f => f.control && f.control === p.control);         // su km puede no ser el del control: lo da el organizador o se escribe
+let fichas = [], fichaN = 0;
+function listaFichas() {          // los controles y las fotos sin control en la hoja, en el orden de la ruta: una ficha por foto
+  const cs = D.puntos.filter(p => p.control), sale = [];
+  for (const p of cs) {
+    const fs = fotosDe(p);
+    (fs.length ? fs : [null]).forEach((f, i) => sale.push({ p, km: f ? f.km : p.km, control: p.control, nombre: p.nombre, foto: f, parte: fs.length > 1 ? `foto ${i + 1} de ${fs.length}` : "" }));
+  }
+  for (const f of D.fotos || []) if (!cs.some(p => fotosDe(p).includes(f))) sale.push({ p: null, km: f.km, control: "", nombre: f.nombre || "", foto: f, parte: "" });
+  return sale.sort((a, b) => a.km - b.km);
+}
+const kmActual = () => ultimo && ultimo.min <= 500 ? ultimo.km : null;
+// sin km: el siguiente control desde donde estás (o el primero si aún no hay posición)
+function abrirFicha(km) {
+  fichas = listaFichas();
+  if (!fichas.length) return;
+  const aqui = kmActual(), n = km != null ? fichas.findIndex(f => Math.abs((f.p ? f.p.km : f.km) - km) < 0.005) : aqui == null ? 0 : fichas.findIndex(f => f.km > aqui - 0.15);
+  fichaN = n >= 0 ? n : fichas.length - 1;
+  $("ficha-control").classList.remove("solo-foto");
+  pintarFicha();
+  if ($("ficha-control").hidden) { $("ficha-control").hidden = false; history.pushState(Object.assign({}, history.state, { ruta: rutaId, ficha: true }), "", location.href); }
+}
+function pintarFicha() {
+  const f = fichas[fichaN], aqui = kmActual(), { salida, conLimite } = horario();
+  $("fc-img").hidden = !f.foto;
+  if (f.foto) { $("fc-img").src = f.foto.img; $("fc-img").alt = "Foto de muestra de " + (f.nombre || "este control"); } else $("fc-img").removeAttribute("src");
+  $("ficha-control").classList.toggle("sin-foto", !f.foto);
+  const falta = aqui == null ? null : f.km - aqui, res = ultimo ? ultimo.res : planRuta(salida || new Date());
+  const p = f.p && res.find(x => x.control === f.p.control);
+  const llega = salida && p && (falta == null || falta > 0) ? (enVista && enVista.llegaA && ultimo ? enVista.llegaA(p) : p.llegada) : null;
+  const datos = [`km ${kmTxt(f.km)}`];
+  if (falta != null) datos.unshift(falta > 0.15 ? `a <b>${kmTxt(falta)} km</b>` : falta > -0.3 ? "<b>estás aquí</b>" : `pasado hace ${kmTxt(-falta)} km`);
+  if (llega) datos.push(`llegas ${diaHora(llega)}`);
+  if (p && conLimite && salida && p.cierre) datos.push(`cierra ${diaHora(p.cierre)}`);
+  $("fc-titulo").textContent = [f.control, f.nombre].filter(Boolean).join(" ") || "Foto sin control en la hoja";
+  $("fc-datos").innerHTML = datos.map(x => `<span>${x}</span>`).join("");
+  $("fc-texto").textContent = f.foto ? f.foto.texto : ""; $("fc-aviso").hidden = !f.foto;
+  $("fc-editar").hidden = !esRutaSR(); $("fc-nota").hidden = true; $("fc-nota").value = f.foto ? f.foto.texto : ""; $("fc-km-caja").hidden = true; $("fc-km").value = f.km.toFixed(1).replace(".", ",");
+  $("fc-poner").textContent = f.foto ? "📷 Cambiar" : "📷 Poner la foto de muestra"; $("fc-texto-b").hidden = $("fc-quitar").hidden = !f.foto;
+  $("fc-cuenta").textContent = `${fichaN + 1} de ${fichas.length}${f.parte ? " · " + f.parte : ""}`;
+  $("fc-antes").disabled = !fichaN; $("fc-despues").disabled = fichaN === fichas.length - 1;
+}
+function moverFicha(d) { const n = fichaN + d; if (n >= 0 && n < fichas.length) { fichaN = n; pintarFicha(); } }
+function cerrarFicha() { if (history.state && history.state.ficha) history.back(); else $("ficha-control").hidden = true; }
+$("fc-cerrar").onclick = cerrarFicha;
+$("fc-antes").onclick = () => moverFicha(-1); $("fc-despues").onclick = () => moverFicha(1);
+{   // deslizar el dedo: control anterior o siguiente; un toque en la foto la deja sola en la pantalla
+  let x0 = null, y0 = 0, movido = false;
+  const c = $("fc-foto");
+  c.addEventListener("touchstart", e => { movido = false; if (e.touches.length === 1) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } else x0 = null; }, { passive: true });
+  c.addEventListener("touchend", e => {
+    if (x0 == null) return;
+    const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) { movido = true; moverFicha(dx < 0 ? 1 : -1); }
+  }, { passive: true });
+  c.onclick = () => { if (!movido && fichas[fichaN] && fichas[fichaN].foto) $("ficha-control").classList.toggle("solo-foto"); movido = false; };
+}
+$("ver-control").onclick = () => abrirFicha();
+// Super Randonnée: la que lo dice, la que trae fotos o la publicada en una web con sus 60 h
+const esRutaSR = () => !!D.sr || conFotos() || (+D.limite_h === 60 && D.total_km >= VenBPlan.KM_SR && !(D.horario && (D.horario.objetivo || D.horario.limite === false)));
+// fotos puestas en el móvil (de la galería o de una captura de la web), una a una y con su texto: van con los datos de la ruta
+async function guardarFotos() {
+  const r = meta().rutas[rutaId];
+  try { await (await caches.open(CACHE_DATOS)).put(claveDatos(rutaId, r), new Response(JSON.stringify(D), { headers: { "Content-Type": "application/json" } })); return true; }
+  catch (e) { alert("No se ha podido guardar la foto: puede que el móvil no tenga espacio libre."); return false; }
+}
+async function reducirFoto(f) {         // como mucho 1200 px, en JPEG (unos 150 KB)
+  const u = URL.createObjectURL(f), im = new Image();
+  try {
+    im.src = u; await im.decode();
+    const k = Math.min(1, 1200 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas");
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.8);
+  } finally { URL.revokeObjectURL(u); }
+}
+function rehacerFichas(foto, km) {       // tras un cambio: la misma foto o, si ya no está, el mismo control
+  fichas = listaFichas();
+  const n = fichas.findIndex(x => foto && x.foto === foto), k = fichas.findIndex(x => Math.abs(x.km - km) < 0.005);
+  fichaN = Math.max(0, n >= 0 ? n : k >= 0 ? k : Math.min(fichaN, fichas.length - 1));
+  pintarFicha(); pintarBotonControl(); if (ultimo) pintarPlan();
+}
+$("fc-poner").onclick = () => $("fc-fichero").click();
+$("fc-fichero").onchange = async e => {
+  const file = e.target.files[0], f = fichas[fichaN]; e.target.value = "";
+  if (!file || !f) return;
+  let img; try { img = await reducirFoto(file); } catch (err) { alert("Esa imagen no se puede abrir en este móvil. Prueba con una foto JPG o PNG."); return; }
+  const antes = D.fotos ? D.fotos.slice() : null;
+  const foto = f.foto ? Object.assign({}, f.foto, { img }) : { km: f.km, control: f.control, nombre: f.nombre, texto: "", img };
+  D.fotos = f.foto ? D.fotos.map(x => x === f.foto ? foto : x) : (D.fotos || []).concat(foto);
+  if (!(await guardarFotos())) D.fotos = antes;
+  rehacerFichas(foto, f.km);
+  if (!foto.texto && D.fotos && D.fotos.includes(foto)) { $("fc-nota").hidden = $("fc-km-caja").hidden = false; $("fc-nota").focus(); }
+};
+$("fc-texto-b").onclick = () => { $("fc-nota").hidden = $("fc-km-caja").hidden = !$("fc-nota").hidden; if (!$("fc-nota").hidden) $("fc-nota").focus(); };
+$("fc-nota").onchange = async () => { const f = fichas[fichaN]; if (!f || !f.foto) return; f.foto.texto = $("fc-nota").value.trim(); await guardarFotos(); $("fc-texto").textContent = f.foto.texto; };
+$("fc-km").onchange = async () => {
+  const f = fichas[fichaN], k = parseFloat($("fc-km").value.replace(",", "."));
+  if (!f || !f.foto) return;
+  if (!(k >= 0 && k <= D.total_km + 0.5)) { alert(`El km debe estar entre 0 y ${kmTxt(D.total_km)}.`); $("fc-km").value = f.km.toFixed(1).replace(".", ","); return; }
+  f.foto.km = Math.min(k, D.total_km); await guardarFotos(); rehacerFichas(f.foto, k);
+};
+$("fc-quitar").onclick = async () => {
+  const f = fichas[fichaN];
+  if (!f || !f.foto || !confirm("¿Quitar esta foto de la ruta?")) return;
+  const antes = D.fotos; D.fotos = D.fotos.filter(x => x !== f.foto);
+  if (!(await guardarFotos())) D.fotos = antes;
+  rehacerFichas(null, f.km);
+};
+function pintarBotonControl() { $("ver-control").hidden = !listaFichas().length; $("ver-control").textContent = conFotos() ? "📷 Siguiente control, con su foto" : "Siguiente control"; }
+const conFotos = () => !!(D.fotos && D.fotos.length);      // solo las Super Randonnées: VenB de escritorio no las pone en otras rutas
 function htmlPasadas(km) {        // la ruta pasa varias veces por aquí: botones para elegir otra pasada
   if (!ultimo || ultimo.min > 500 || !ultimo.pasos || ultimo.pasos.length < 2) return "";
   return `<p class="suave">La ruta pasa ${ultimo.pasos.length === 2 ? "dos" : ultimo.pasos.length} veces por aquí: se toma el <b>km ${kmTxt(km)}</b>. ¿No es esa? Toca la tuya:</p><p class="pasadas">`
@@ -1210,6 +1328,7 @@ function htmlPasadas(km) {        // la ruta pasa varias veces por aquí: botone
 }
 function ponerHojaTexto(h, proximos) {
   $("hoja-texto").innerHTML = h; $("hoja-proximos").innerHTML = proximos || "";
+  $("hoja-proximos").querySelectorAll("[data-ficha]").forEach(x => { x.onclick = () => abrirFicha(+x.dataset.ficha); });
   $("hoja-texto").querySelectorAll("[data-pasada]").forEach(x => { x.onclick = () => cambiarPasada(+x.dataset.pasada); });
   if ($("recalcular")) $("recalcular").onclick = () => recalcular();
   notaTiempo();
@@ -1909,7 +2028,7 @@ async function cargarGPX(texto, nombreFichero) {
         resumenCarga();
       });
     }
-    ponerDatos({ nombre, salida: "", modalidad: dist ? "brm" : "libre", distancia: dist || VenBPlan.distanciaNominal(T.total_km) || 200,
+    ponerDatos({ nombre, salida: "", modalidad: dist ? "brm" : T.total_km >= VenBPlan.KM_SR && (VenBPlan.esSR(nombre) || VenBPlan.esSR(nombreFichero)) ? "sr" : "libre", distancia: dist || VenBPlan.distanciaNominal(T.total_km) || 200,
       ritmo: "media", media: 20, objetivo_h: null, parada: 10 });
   } catch (e) { barra.hidden = true; info.innerHTML = `<span class="mal">${esc(e.message || e)}</span>`; }
 }
@@ -1920,7 +2039,7 @@ function ponerDatos(P) {
   $("c-distancia").value = String(P.distancia || 200);
   ponerFecha(CF, P.salida || "");
   $("c-ritmo").value = P.ritmo || "media";
-  $("c-media").value = P.media || 20;
+  $("c-media").value = P.media || 20; C.mediaPropia = P.media_propia ?? (!!P.media && P.media !== 20);
   const o = +P.objetivo_h || 0; $("c-obj-h").value = o ? Math.floor(o) : ""; $("c-obj-m").value = o ? Math.round((o % 1) * 60) : "";
   $("c-parada").value = P.parada ?? 10;
   $("c-datos").hidden = $("c-puntos-caja").hidden = false;
@@ -1929,7 +2048,7 @@ function ponerDatos(P) {
 function leerDatos() {
   const oh = (+$("c-obj-h").value || 0) + (+$("c-obj-m").value || 0) / 60;
   return { nombre: $("c-nombre").value.trim(), salida: leerFecha(CF), modalidad: $("c-modalidad").value, distancia: +$("c-distancia").value,
-    ritmo: $("c-ritmo").value, media: +String($("c-media").value).replace(",", ".") || 20, objetivo_h: oh || null,
+    ritmo: $("c-ritmo").value, media_propia: !!(C && C.mediaPropia), media: +String($("c-media").value).replace(",", ".") || 20, objetivo_h: oh || null,
     parada: +$("c-parada").value || 0, hoja: C && C.hoja,
     puntos: C.puntos.filter(p => isFinite(p.km) && p.km >= 0 && String(p.nombre || "").trim()).map(p => Object.assign({}, p, { nombre: String(p.nombre).trim() })) };
 }
@@ -1938,6 +2057,8 @@ function verModalidad() {
   const obj = $("c-ritmo").value === "objetivo";
   $("c-media-caja").hidden = obj; $("c-obj-caja").hidden = !obj;
 }
+$("c-media").addEventListener("input", () => { if (C) C.mediaPropia = true; });      // antes que «change»: la escrita manda
+$("c-modalidad").addEventListener("change", () => { if (C && !C.mediaPropia && $("c-modalidad").value !== "sr") $("c-media").value = 20; });
 ["c-modalidad", "c-ritmo"].forEach(id => $(id).addEventListener("change", verModalidad));
 ["c-nombre", "c-modalidad", "c-distancia", "c-ritmo", "c-media", "c-obj-h", "c-obj-m", "c-parada", ...CF].forEach(id => $(id).addEventListener("change", () => resumenCarga()));
 $("c-sin-salida").onclick = () => { ponerFecha(CF, ""); resumenCarga(); };
@@ -2040,7 +2161,8 @@ $("c-hoja").onchange = async e => {
   if (!C) { $("c-hoja-info").innerHTML = `<span class="mal">Elige primero el track.</span>`; return; }
   try {
     const pts = await VenBPlan.leerHoja(f);
-    const avisos = VenBPlan.ajustarKm(C.T, pts);
+    const avisos = [...(pts.avisos || []), ...VenBPlan.ajustarKm(C.T, pts)];
+    if ((pts.sr || VenBPlan.esSR(f.name)) && C.T.total_km >= VenBPlan.KM_SR && $("c-modalidad").value === "libre") { $("c-modalidad").value = "sr"; verModalidad(); }
     pts.forEach(p => { p.km = +p.km.toFixed(2); });
     C.puntos = pts; C.hoja = f.name; C.avisos = avisos;
     const nc = pts.filter(p => p.control).length;
@@ -2048,8 +2170,9 @@ $("c-hoja").onchange = async e => {
     $("c-quitar-hoja").hidden = false;
     if (pts.some(p => p.cierre) && $("c-modalidad").value === "libre") $("c-hoja-info").innerHTML += `<br><span class="suave">La hoja trae horas de cierre: se usan en la ruta libre.</span>`;
     pintarPuntosCarga(); resumenCarga();
-  } catch (err) { $("c-hoja-info").innerHTML = `<span class="mal">No se ha podido leer la hoja: ${esc(err.message || err)}.</span>`; }
+  } catch (err) { $("c-hoja-info").innerHTML = `<span class="mal">No se ha podido leer la hoja «${esc(f.name)}»: ${esc(err.message || err)}.</span><br>La ruta sigue con los puntos que tenía. Elige otro archivo o prepara uno como el del ejemplo.`; $("c-ejemplo").open = true; }
 };
+$("c-modelo").onclick = e => { e.currentTarget.href = "data:text/csv;charset=utf-8," + encodeURIComponent("\ufeff" + $("c-ejemplo").querySelector("pre").textContent + "\n"); };
 $("c-quitar-hoja").onclick = () => {
   if (!C) return;
   C.puntos = VenBPlan.puntosDeWaypoints(C.T); C.hoja = null; C.avisos = [];
@@ -2060,12 +2183,18 @@ function resumenCarga() {
   if (!C) return null;
   const el = $("c-resumen");
   try {
-    const P = leerDatos(), r = VenBPlan.construir(C.T, P), D = r.D;
+    let P = leerDatos(), r = VenBPlan.construir(C.T, P);
+    // una SR se hace más despacio que un brevet (4.38): si no has escrito la media, la de la tabla para este perfil, con un 5 % menos
+    if (P.modalidad === "sr" && P.ritmo !== "objetivo" && !C.mediaPropia && Math.abs(P.media - r.media_sr) > 0.06) {
+      $("c-media").value = Math.round(r.media_sr * 10) / 10; P = leerDatos(); r = VenBPlan.construir(C.T, P);
+    }
+    const D = r.D;
     const fin = (r.mov + r.paradas) * 60;
     let h = `<b>${kmTxt(D.total_km)} km · +${mTxt(D.total_asc)} m · ${D.puntos.length} puntos</b><br>`
       + `Tiempo previsto: <b>${durHM(fin)}</b> (${durHM(r.mov * 60)} en movimiento a ${kmTxt(D.total_km / r.mov)} km/h${r.paradas ? ` + ${durHM(r.paradas * 60)} de paradas` : ""})`;
     if (P.salida) h += `<br>Llegada prevista: <b>${fechaTxt(new Date(new Date(P.salida).getTime() + fin * 60e3))}</b>`;
     if (P.modalidad === "brm") h += `<br>Tiempo límite del BRM ${P.distancia}: ${durHM(VenBPlan.limiteOficial(P.distancia) * 60)}`;
+    if (P.modalidad === "sr") h += `<br>Tiempo límite de la Super Randonnée: ${durHM(VenBPlan.LIMITE_SR * 60)}<br><span class="suave">Una SR se hace más despacio que un brevet: la velocidad propuesta es un 5 % menor. Si llevas alforjas o mucho peso, bájala más.</span>`;
     const descartados = C.puntos.length - P.puntos.length;
     if (descartados) r.avisos.push(`${descartados === 1 ? "Un punto sin" : descartados + " puntos sin"} km o sin nombre: no se incluye${descartados === 1 ? "" : "n"}.`);
     h += r.avisos.filter(a => !/ajustad|proporci/.test(a)).map(a => `<br><span class="mal">${esc(a)}</span>`).join("");
@@ -2073,9 +2202,17 @@ function resumenCarga() {
     return r;
   } catch (e) { avisar(el, esc(e.message || e), "mal"); $("c-crear").disabled = true; return null; }
 }
-$("c-crear").onclick = () => {
+$("c-crear").onclick = async () => {
   const r = resumenCarga();
   if (!r) return;
+  // al editar una SR, sus fotos siguen: cada una, con el control más cercano a su km (los controles se renumeran)
+  if (C.editId && r.D.sr) try {
+    const fs = (await datosGuardados(C.editId)).fotos || [], cs = r.D.puntos.filter(p => p.control);
+    if (fs.length) r.D.fotos = fs.map(f => {
+      const cerca = cs.reduce((a, b) => !a || Math.abs(b.km - f.km) < Math.abs(a.km - f.km) ? b : a, null), p = cs.find(p => p.nombre === f.nombre && p.control === f.control) || (cerca && Math.abs(cerca.km - f.km) < 1 ? cerca : cs.find(p => p.nombre === f.nombre));
+      return p && f.control ? Object.assign({}, f, { control: p.control, nombre: p.nombre }) : Object.assign({}, f, { control: "" });
+    });
+  } catch (e) {}
   const D = r.D, id = C.editId || "m-" + slug(D.nombre) + "-" + hash(D.nombre + "|" + Date.now());
   const clave = new URL("movil/" + id + ".json", location.href).href;
   if (history.state && history.state.carga) history.back();

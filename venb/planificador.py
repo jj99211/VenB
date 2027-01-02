@@ -913,7 +913,264 @@ def archivo_ruta(pid):
     if not D:
         raise ErrorPlan('Esta página interactiva es de una versión anterior de VenB: vuelve a generarla.')
     D['ficha'] = (D.get('horario') or {}).get('salida') is False
+    if es_plan_sr(pid):
+        D['sr'] = True
+    fotos = _fotos_para_movil(pid, D)
+    if fotos:
+        D['fotos'] = fotos
     return f'{carpeta_web(pid)}.venb.json', json.dumps(D, ensure_ascii=False, separators=(',', ':'))
+
+
+# ------------------------------------------------------------------ fotos de los controles de una SR (4.38)
+# <plan>/fotos/fotos.json: {'origen', 'lista': [{'id', 'n', 'texto', 'km', 'fichero', 'punto'?}]}. El control de cada foto se
+# calcula al leer (los puntos pueden cambiar). 'propia': la subió el usuario suelta; no se pierde al buscar otras. 'pk': el km escrito a mano (de la hoja de ruta), que manda sobre el del texto y el del control. 'punto' (la clave, o '' para «ninguno») solo está si lo eligió el usuario.
+
+EXT_FOTOS = ('.pdf', '.xlsx')
+EXT_IMAGEN = ('.jpg', '.jpeg', '.png', '.webp')
+
+
+def es_plan_sr(pid, a=None):
+    p = parametros(pid) or {}
+    return (p.get('modalidad') or (a or analisis(pid) or {}).get('modalidad')) == 'sr'
+
+
+def fotos(pid):
+    """{'origen', 'lista'} con el índice del punto de cada foto en 'i' (None: ningún control), o None si no hay fotos."""
+    from generador.fotos_control import emparejar
+    d = _carpeta(pid)
+    F, a = _leer(os.path.join(d, 'fotos'), 'fotos.json'), _leer(d, 'analisis.json')
+    if not F or not F.get('lista') or not a:
+        return None
+    ctrl = [(i, p) for i, p in enumerate(a['puntos']) if p['control']]
+    claves = {_clave(p): i for i, p in enumerate(a['puntos'])}
+    cs = [(p['control'], p['nombre'], p['km_hoja']) for _, p in ctrl]
+    unicas = list({x['n']: x for x in F['lista'] if not x.get('propia')}.values())
+    auto = dict(zip([x['n'] for x in unicas], emparejar(unicas, cs)))
+    for x in F['lista']:
+        j = emparejar([x], cs)[0] if x.get('propia') else auto[x['n']]
+        x['i'] = ctrl[j][0] if j is not None else None
+        if x.get('punto') == '':
+            x['i'] = None
+        elif x.get('punto') in claves:
+            x['i'] = claves[x['punto']]
+        suyo = a['puntos'][x['i']]['km_hoja'] if x['i'] is not None else None
+        x['ver_km'] = next((k for k in (x.get('pk'), x['km'], suyo) if k is not None), None)
+        x['km_control'] = suyo if suyo is not None and x['ver_km'] is not None and abs(x['ver_km'] - suyo) > 1 else None      # no coinciden
+    return F
+
+
+def _guardar_fotos(d, cs, origen):
+    if not cs:
+        raise ErrorPlan('No se han encontrado fotos de controles: cada una debe llevar un título como «Control 3» o «3 - Lugar».')
+    f = os.path.join(d, 'fotos')
+    nueva = f + '.nueva'
+    shutil.rmtree(nueva, ignore_errors=True)
+    os.makedirs(nueva)
+    lista = []
+    for x in (_leer(f, 'fotos.json') or {}).get('lista', []):       # las que subió el usuario siguen
+        if x.get('propia') and os.path.isfile(os.path.join(f, x['id'] + '.jpg')):
+            shutil.copyfile(os.path.join(f, x['id'] + '.jpg'), os.path.join(nueva, x['id'] + '.jpg'))
+            lista.append(x)
+    for c in cs:
+        for k, img in enumerate(c['fotos']):
+            fid = f"{c['n']:02d}{'abc'[k]}"
+            with open(os.path.join(nueva, fid + '.jpg'), 'wb') as s:
+                s.write(img)
+            lista.append({'id': fid, 'n': c['n'], 'texto': c['texto'], 'km': c['km']})
+    _escribir(nueva, 'fotos.json', {'origen': origen, 'version': secrets.token_hex(3), 'lista': lista})
+    shutil.rmtree(f, ignore_errors=True)
+    os.replace(nueva, f)
+    return len(lista)
+
+
+def anadir_fotos(pid, ficheros):
+    """Añade fotos sueltas a las que haya. Devuelve (cuántas, [las que no se han podido leer])."""
+    from generador.fotos_control import ErrorFotos, suelta
+    ficheros = [f for f in ficheros if f and f.filename]
+    if not ficheros:
+        raise ErrorPlan('Elige una o varias fotos.')
+    d = os.path.join(_carpeta(pid), 'fotos')
+    F = _leer(d, 'fotos.json') or {'origen': '', 'version': secrets.token_hex(3), 'lista': []}
+    if len(F['lista']) + len(ficheros) > 90:
+        raise ErrorPlan('Son demasiadas fotos: como mucho, 90 en un plan.')
+    os.makedirs(d, exist_ok=True)
+    fallos, n = [], 0
+    for f in ficheros:
+        try:
+            c = suelta(f.read(), f.filename)
+        except ErrorFotos as ex:
+            fallos.append(str(ex))
+            continue
+        fid, n = 'm' + secrets.token_hex(4), n + 1
+        with open(os.path.join(d, fid + '.jpg'), 'wb') as s:
+            s.write(c['fotos'][0])
+        F['lista'].append({'id': fid, 'n': c['n'], 'texto': c['texto'], 'km': c['km'], 'propia': True})
+    if n:
+        _escribir(d, 'fotos.json', F)
+    return n, fallos
+
+
+def buscar_fotos(pid, url=None, fichero=None):
+    """Saca las fotos de los controles de la web de la prueba o de un PDF o XLSX. Las que hubiera solo se cambian si hay otras."""
+    from generador import fotos_control as FO
+    d = _carpeta(pid)
+    try:
+        if fichero and fichero.filename:
+            ext = os.path.splitext(fichero.filename)[1].lower()
+            if ext not in EXT_FOTOS:
+                raise ErrorPlan('Las fotos se leen de un PDF o de una hoja XLSX.')
+            import tempfile
+            with tempfile.TemporaryDirectory(prefix='venb-fotos-') as tmp:
+                ruta = os.path.join(tmp, 'fotos' + ext)
+                fichero.save(ruta)
+                return _guardar_fotos(d, FO.de_archivo(ruta), os.path.basename(fichero.filename)[:120])
+        if url and url.strip():
+            return _guardar_fotos(d, FO.de_web(url), url.strip()[:400])
+    except FO.ErrorFotos as ex:
+        raise ErrorPlan(str(ex))
+    except ErrorPlan:
+        raise
+    except Exception as ex:
+        raise ErrorPlan(f'No se han podido leer las fotos ({ex}).')
+    raise ErrorPlan('Escribe la dirección de la página de la prueba o elige un archivo.')
+
+
+def _fotos_de_la_hoja(d, e):
+    """Al analizar una SR sin fotos: las que traiga la propia hoja de ruta (la de Cádiz las lleva en su segunda hoja)."""
+    hoja = os.path.join(d, 'entrada', e.get('hoja') or '')
+    if os.path.splitext(hoja)[1].lower() not in EXT_FOTOS or os.path.exists(os.path.join(d, 'fotos', 'fotos.json')):
+        return
+    try:
+        from generador.fotos_control import de_archivo
+        cs = de_archivo(hoja)
+        if cs:
+            print(f'Fotos de los controles en la hoja de ruta: {_guardar_fotos(d, cs, e.get("hoja_original") or e["hoja"])}', flush=True)
+    except Exception as ex:
+        print(f'  aviso: no se han podido leer fotos de la hoja ({ex})', flush=True)
+
+
+def fichero_foto(pid, fid):
+    ruta = os.path.join(_carpeta(pid), 'fotos', fid + '.jpg')
+    if not re.fullmatch(r'\d{2}[abc]|m[0-9a-f]{8}', fid) or not os.path.isfile(ruta):
+        raise KeyError(fid)
+    return ruta
+
+
+def cambiar_foto(pid, fid, punto=None, borrar=False, texto=None, pk=None):
+    """Asigna la foto a otro punto (su índice; '' para ninguno), cambia su texto o su km ('' para volver al de partida) o la quita."""
+    d = os.path.join(_carpeta(pid), 'fotos')
+    F, a = _leer(d, 'fotos.json'), _leer(_carpeta(pid), 'analisis.json')
+    x = next((x for x in (F or {}).get('lista', []) if x['id'] == fid), None)
+    if not x:
+        raise ErrorPlan('Esa foto ya no está en el plan.')
+    if borrar:
+        F['lista'].remove(x)
+        os.remove(os.path.join(d, fid + '.jpg'))
+    elif pk is not None:
+        if str(pk).strip():
+            try:
+                v = round(float(str(pk).replace(',', '.')), 2)
+            except ValueError:
+                v = -1
+            if not 0 <= v <= a['puntos'][-1]['km_hoja'] + 5:
+                raise ErrorPlan('El km de la foto no es un número dentro de la ruta.')
+            x['pk'] = v
+        else:
+            x.pop('pk', None)
+    elif texto is not None:
+        from generador.fotos_control import _km
+        x['texto'] = ' '.join(str(texto).split())[:300]
+        x['km'] = _km(x['texto']) if x.get('propia') else _km(x['texto']) or x['km']
+        if 'punto' not in x:           # el control que tenía se queda: el texto ya no lo mueve
+            i = next((y['i'] for y in fotos(pid)['lista'] if y['id'] == fid), None)
+            if i is not None:
+                x['punto'] = _clave(a['puntos'][i])
+    elif punto == '':
+        x['punto'] = ''
+    else:
+        try:
+            x['punto'] = _clave(a['puntos'][int(punto)])
+        except (TypeError, ValueError, IndexError):
+            raise ErrorPlan('Ese punto ya no está en el plan.')
+    _escribir(d, 'fotos.json', F)
+
+
+def quitar_fotos(pid):
+    shutil.rmtree(os.path.join(_carpeta(pid), 'fotos'), ignore_errors=True)
+
+
+def _fotos_ordenadas(pid):
+    """Las fotos en el orden de la ruta, con los datos del punto: [{'id', 'control', 'nombre', 'km', 'texto', 'suelta'}]. km: el del
+    track; el de una foto sin control, el de su texto (sin km ni control, no se puede colocar y no sale)."""
+    F, a = fotos(pid), analisis(pid)
+    if not F:
+        return []
+    import numpy as np
+    hoja, track = [p['km_hoja'] for p in a['puntos']], [p['km'] for p in a['puntos']]      # del km de la hoja al del track
+    sale = []
+    for x in F['lista']:
+        p = a['puntos'][x['i']] if x['i'] is not None else None
+        if x['ver_km'] is None:
+            continue
+        sale.append({'id': x['id'], 'control': p['control'] if p else '', 'nombre': p['nombre'] if p else '', 'texto': x['texto'],
+                     'km': p['km'] if p and abs(x['ver_km'] - p['km_hoja']) < 0.05 else round(float(np.interp(x['ver_km'], hoja, track)), 3), 'suelta': p is None})
+    return sorted(sale, key=lambda x: (x['km'], x['id']))
+
+
+def _fotos_para_movil(pid, D):
+    """Las fotos, dentro del archivo de la ruta, para verlas sin conexión. Solo en una SR; no van en la ruta que se publica."""
+    import base64
+    if not es_plan_sr(pid):
+        return []
+    sale = []
+    for x in _fotos_ordenadas(pid):
+        with open(fichero_foto(pid, x['id']), 'rb') as f:
+            sale.append({k: x[k] for k in ('km', 'control', 'nombre', 'texto')} | {'img': 'data:image/jpeg;base64,' + base64.b64encode(f.read()).decode()})
+    return sale
+
+
+def pdf_fotos(pid):
+    """PDF con las fotos de los controles, cuatro por hoja A4, para imprimir o llevarlo en el móvil. Devuelve sus bytes."""
+    import io
+    import textwrap
+    import matplotlib
+    matplotlib.use('Agg')
+    from matplotlib.backends.backend_pdf import PdfPages
+    from matplotlib.figure import Figure
+    from PIL import Image
+    lista = _fotos_ordenadas(pid)
+    if not lista:
+        raise ErrorPlan('Este plan no tiene fotos de los controles.')
+    e, buf = estado(pid), io.BytesIO()
+    nombre = (parametros(pid) or {}).get('nombre') or (analisis(pid) or {}).get('nombre') or e.get('nombre') or 'Ruta'
+    with PdfPages(buf) as pdf:
+        hojas = (len(lista) + 3) // 4
+        for h in range(hojas):
+            fig = Figure(figsize=(8.27, 11.69), dpi=150)
+            fig.text(.06, .965, f'{nombre}: fotos de los controles', size=13, weight='bold', va='center', parse_math=False)
+            fig.text(.94, .965, f'{h + 1} / {hojas}', size=9, ha='right', va='center')
+            for k, x in enumerate(lista[h * 4:h * 4 + 4]):
+                x0, y0 = .06 + .45 * (k % 2), .50 - .465 * (k // 2)
+                km = f"km {x['km']:.1f}".replace('.', ',')
+                titulo = ' '.join(t for t in (x['control'], x['nombre']) if t) or 'Foto sin control en la hoja'
+                fig.text(x0, y0 + .435, textwrap.shorten(titulo, 38, placeholder='…') + f' · {km}', size=10, weight='bold', va='center', parse_math=False)
+                lineas = textwrap.wrap(x['texto'], 62)[:2]
+                fig.text(x0, y0 + .425, '\n'.join(lineas), size=7.5, va='top', parse_math=False)
+                ax = fig.add_axes([x0, y0 + .005, .43, .385])
+                ax.imshow(Image.open(fichero_foto(pid, x['id'])), interpolation='antialiased')
+                ax.set_anchor('N')
+                ax.axis('off')
+            fig.text(.06, .02, 'Función experimental: el sitio de cada foto sale de los datos del organizador y puede no coincidir con el punto exacto del track.', size=7.5, va='center')
+            pdf.savefig(fig)
+    import tempfile
+    from generador.pdf import comprimir
+    with tempfile.TemporaryDirectory(prefix='venb-fotos-') as tmp:      # con Ghostscript, unas diez veces menos
+        ruta = os.path.join(tmp, 'fotos.pdf')
+        with open(ruta, 'wb') as f:
+            f.write(buf.getvalue())
+        comprimir(ruta)
+        with open(ruta, 'rb') as f:
+            return f.read()
 
 
 VIDEO_3D = 'video_3d.mp4'
@@ -922,6 +1179,7 @@ VIDEO_3D = 'video_3d.mp4'
 def datos_video3d(pid):
     """Lo que necesita la pantalla del vídeo 3D (generador/app/video3d.js): la ruta, la fecha y las actividades que se le parecen."""
     D = json.loads(archivo_ruta(pid)[1])
+    D.pop('fotos', None)
     p = parametros(pid) or {}
     salida = None
     if not D['ficha'] and p.get('salida'):
@@ -961,9 +1219,9 @@ def guardar_video3d(pid, flujo, tamano=None):
 
 def reglas_rm():
     """Tablas de Randonneurs Mondiaux para la página (la vista previa calcula con ellas, como generador/datos.py)."""
-    from generador.datos import APERTURA_BRM, CIERRE_BRM, DISTANCIAS_SB, LIMITE_SR600, MEDIAS_SB, limite_oficial
+    from generador.datos import APERTURA_BRM, CIERRE_BRM, DISTANCIAS_SB, FACTOR_SR, LIMITE_SR600, MEDIAS_SB, limite_oficial
     return {'limites': {d: limite_oficial(d) for d in DISTANCIAS_BREVET + DISTANCIAS_SB}, 'apertura': APERTURA_BRM, 'cierre': CIERRE_BRM,
-            'sr600': LIMITE_SR600, 'brevet': DISTANCIAS_BREVET, 'sb': DISTANCIAS_SB, 'medias_sb': MEDIAS_SB, 'max_etapas': MAX_ETAPAS}
+            'sr600': LIMITE_SR600, 'factor_sr': FACTOR_SR, 'brevet': DISTANCIAS_BREVET, 'sb': DISTANCIAS_SB, 'medias_sb': MEDIAS_SB, 'max_etapas': MAX_ETAPAS}
 
 
 def velocidad_reciente():
@@ -1346,6 +1604,42 @@ def quitar_edicion(pid):
     _lanzar(d, 'analizar')
 
 
+def cambiar_hoja(pid, hoja):
+    """Pone otra hoja de ruta en un plan (4.38) y lo vuelve a analizar con el mismo track. Se lee antes de cambiar nada: si no
+    se puede, el plan se queda como estaba."""
+    from generador.datos import leer_hoja
+    d = _carpeta(pid)
+    if en_marcha(d):
+        raise ErrorPlan('Este plan se está procesando: espera a que termine.')
+    if not hoja or not hoja.filename:
+        raise ErrorPlan('Elige el archivo de la hoja de ruta.')
+    ext = os.path.splitext(hoja.filename)[1].lower()
+    if ext not in EXT_HOJA:
+        raise ErrorPlan('La hoja de ruta debe ser PDF, ODT, ODS, XLSX o CSV.')
+    e = _leer(d, 'estado.json', {})
+    nombre = _nombre_seguro(hoja.filename, ext)
+    if nombre == e.get('gpx'):
+        nombre = 'hoja_' + nombre
+    entrada = os.path.join(d, 'entrada')
+    prueba = os.path.join(entrada, f'prueba_{secrets.token_hex(3)}{ext}')
+    hoja.save(prueba)
+    try:
+        puntos, _ = leer_hoja(prueba)
+        if len(puntos) < 2:
+            raise ValueError('solo tiene un punto')
+    except Exception as ex:
+        os.remove(prueba)
+        motivo = str(ex).replace(os.path.basename(prueba) + ': ', '')
+        raise ErrorPlan(f'Tampoco se ha podido leer «{os.path.basename(hoja.filename)[:80]}» ({motivo}). El plan no ha cambiado. '
+                        'Prueba con una hoja de cálculo sencilla, como la del ejemplo.')
+    anterior = e.get('hoja')
+    os.replace(prueba, os.path.join(entrada, nombre))
+    if anterior and anterior not in (nombre, e.get('gpx')) and os.path.exists(os.path.join(entrada, anterior)):
+        os.remove(os.path.join(entrada, anterior))
+    _estado(d, hoja=nombre, hoja_original=os.path.basename(hoja.filename)[:120])
+    quitar_edicion(pid)
+
+
 # ------------------------------------------------------------------ trabajo en segundo plano
 
 def _clave(p):
@@ -1359,19 +1653,20 @@ def _proyecto(d, cfg):
 
 
 def _analizar(d):
-    from generador.datos import DISTANCIAS_SB, LIMITES_BRM, Punto, calcular, distancia_nominal, limite_oficial, leer_gpx, leer_hoja, leer_waypoints, puntos_de_lista, velocidades
+    from generador.datos import DISTANCIAS_SB, LIMITE_SR600, LIMITES_BRM, Punto, calcular, distancia_nominal, limite_oficial, leer_gpx, leer_hoja, leer_waypoints, puntos_de_lista, velocidades
+    from generador.hoja_pdf import KM_SR, es_sr
     e = _leer(d, 'estado.json', {})
     gpx = os.path.join(d, 'entrada', e['gpx'])
-    puntos, meta, avisos = [], {}, []
+    puntos, meta, avisos, hoja_error = [], {}, [], None
     if e.get('hoja'):
         print('Leyendo la hoja de ruta…', flush=True)
         try:
             puntos, meta = leer_hoja(os.path.join(d, 'entrada', e['hoja']))
+            avisos += meta.get('avisos', [])
             print(f'  {len(puntos)} puntos, {sum(1 for p in puntos if p.control)} controles', flush=True)
         except Exception as ex:   # hoja ilegible: se sigue con el track y los puntos se ponen a mano
             print(f'  no se ha podido leer: {ex}', flush=True)
-            avisos.append(f'No se ha podido leer la hoja de ruta ({ex}). Se ha empezado con la salida y el final del track: '
-                          'añade los puntos en la tabla de Previsión («Añadir punto» y «Actualizar los puntos») o sube la ruta con una hoja de cálculo sencilla.')
+            hoja_error = str(ex)
     editados = _leer(d, 'puntos.json')
     if editados:
         puntos = puntos_de_lista(editados)
@@ -1391,6 +1686,10 @@ def _analizar(d):
     distancia = meta.get('distancia') if meta.get('distancia') in LIMITES_BRM or meta.get('distancia') in DISTANCIAS_SB else None
     if distancia is None and any(p.cierre_hoja for p in puntos):
         distancia = distancia_nominal(puntos[-1].km_hoja)
+    # Super Randonnée (4.38): lo dice la hoja o el nombre del track o de los ficheros, y mide 600 km o más; 60 h
+    sr = plan.total_km >= KM_SR and (meta.get('modalidad') == 'sr' or any(es_sr(x) for x in (e.get('nombre'), track.nombre, e.get('hoja_original'), e.get('gpx_original'))))
+    if sr:
+        distancia, limite = None, LIMITE_SR600
     if distancia:   # en un brevet, el límite es el oficial; si la hoja cierra el final a otra hora, se avisa
         oficial = limite_oficial(distancia)
         if limite and abs(limite - oficial) > 0.01:
@@ -1409,12 +1708,12 @@ def _analizar(d):
         nombre = previo_p
         _estado(d, nombre=nombre, nombre_propio=True)
     a = {'nombre': nombre[:80], 'salida': salida.isoformat(timespec='minutes') if salida else None, 'limite_h': limite,
-         'modalidad': ('sb' if distancia >= 1200 else 'brevet') if distancia else 'libre',
-         'distancia_brm': distancia or (max([x for x in DISTANCIAS_SB if x <= plan.total_km * 1.05] or [1200]) if plan.total_km >= 1140
+         'modalidad': 'sr' if sr else ('sb' if distancia >= 1200 else 'brevet') if distancia else 'libre',
+         'distancia_brm': 600 if sr else distancia or (max([x for x in DISTANCIAS_SB if x <= plan.total_km * 1.05] or [1200]) if plan.total_km >= 1140
                                         else distancia_nominal(plan.total_km)),
          'meta': {k: v for k, v in meta.items() if k in ('distancia', 'desnivel', 'club', 'lugar_salida')},
          'total_km': plan.total_km, 'total_asc': plan.total_asc, 'avisos': avisos + plan.avisos, 'anclas': plan.anclas,
-         'editados': bool(editados),
+         'editados': bool(editados), 'hoja_error': hoja_error,
          'velocidades': velocidades(), 'perfil': _perfil(track),
          **dict(zip(('subidas', 'coef'), _subidas_de(track))), 'deteccion': DETECCION,
          'puntos': [{'nombre': p.nombre, 'control': p.control, 'km_hoja': p.km_hoja, 'km': round(p.km, 3), 'km_tramo': round(p.km_tramo, 3),
@@ -1423,6 +1722,8 @@ def _analizar(d):
                      'apertura_hoja': p.apertura_hoja.isoformat(timespec='minutes') if p.apertura_hoja else None,
                      'localidad': p.extra.get('localidad', True)} for p in plan.puntos]}
     _escribir(d, 'analisis.json', a)
+    if sr:
+        _fotos_de_la_hoja(d, e)
     try:
         _escribir_gpx(d, plan)
     except Exception as ex:

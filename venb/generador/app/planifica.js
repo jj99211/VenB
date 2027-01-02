@@ -246,7 +246,7 @@ const VenBPlan = (() => {
     let ruta = "xl/worksheets/sheet1.xml";
     const wb = await leer("xl/workbook.xml"), rels = await leer("xl/_rels/workbook.xml.rels");
     if (wb && rels) {
-      const s1 = porNombre(xml(wb), "sheet")[0];
+      const hs = porNombre(xml(wb), "sheet"), s1 = hs.find(h => !/hidden/i.test(h.getAttribute("state") || "")) || hs[0];      // la primera visible
       const rid = s1 && (s1.getAttribute("r:id") || s1.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id"));
       const rel = porNombre(xml(rels), "Relationship").find(r => r.getAttribute("Id") === rid);
       if (rel) { const t = rel.getAttribute("Target"); ruta = t.startsWith("/") ? t.slice(1) : "xl/" + t; }
@@ -275,7 +275,7 @@ const VenBPlan = (() => {
     const leer = await unzip(buf), c = await leer("content.xml");
     if (!c) throw new Error("no es una hoja ODS");
     const doc = xml(c), tablas = porNombre(doc, "table");
-    let mejor = [];
+    const todas = [];
     for (const t of tablas) {
       const filas = [];
       for (const row of porNombre(t, "table-row")) {
@@ -290,9 +290,9 @@ const VenBPlan = (() => {
         }
         filas.push(fila);
       }
-      if (filas.length > mejor.length) mejor = filas;
+      if (filas.some(f => f.some(c => c !== "" && c != null))) todas.push(filas);
     }
-    return mejor;
+    return todas;
   }
   function filasCSV(texto) {
     texto = texto.replace(/^﻿/, "");
@@ -334,33 +334,83 @@ const VenBPlan = (() => {
     if (!filas.length) throw new Error("la hoja está vacía");
     for (let n = 0; n < Math.min(10, filas.length); n++) {
       const ns = filas[n].map(norm);
-      if (ns.some(c => /^(ubicacion|nombre|lugar|localidad|punto)/.test(c)) && ns.some(c => /^(km|pk|kilometro)/.test(c))) { filas = filas.slice(n); break; }
+      if (ns.some(c => /^(ubicacion|nombre|lugar|localidad|poblacion|punto)/.test(c)) && ns.some(c => /^(km|pk|kilometro)/.test(c))) { filas = filas.slice(n); break; }
     }
     const cab = filas[0].map(norm);
     const col = (...claves) => { for (const k of claves) { const i = cab.findIndex(c => c.startsWith(k)); if (i >= 0) return i; } return -1; };
-    const iC = col("control", "cp"), iN = col("ubicacion", "nombre", "lugar", "localidad", "punto"),
+    // «Nombre de la vía» solo en las filas sin población (4.38)
+    const vias = cab.map((c, i) => /\b(via|carretera|calle)\b/.test(c) ? i : -1).filter(i => i >= 0);
+    const nombres = ["ubicacion", "nombre", "lugar", "localidad", "poblacion", "punto"].flatMap(k => cab.map((c, i) => c.startsWith(k) && !vias.includes(i) ? i : -1).filter(i => i >= 0)).concat(vias);
+    const iC = col("control", "cp"), iN = nombres.length ? nombres[0] : -1, saltados = [], km = k => String(k).replace(".", ","),
       iK = col("km totales", "km total", "pk", "km", "kilometro"), iX = col("cierre");
+    if (iN < 0 || iK < 0) { const o = puntosDeOrganizador(filas); if (o) return o; }
     if (iN < 0 || iK < 0) throw new Error("necesita columnas de nombre (Ubicación) y de km; la primera fila dice: " + filas[0].filter(Boolean).join(", "));
     const puntos = [];
     for (const f of filas.slice(1)) {
       const k = parseFloat(String(f[iK] ?? "").replace(",", "."));
-      if (!isFinite(k) || f[iN] === "" || f[iN] == null) continue;
+      const nombre = nombres.map(i => String(f[i] ?? "").trim()).find(Boolean);
+      if (!isFinite(k) || !nombre) continue;
       const bruto = iC >= 0 ? f[iC] : "";
       let ctrl = SI_CONTROL.has(norm(bruto)) ? "?" : idControl(bruto);
       if (["no", "n", "0", "false", "falso"].includes(norm(bruto))) ctrl = "";
       const cx = iX >= 0 && !(typeof f[iX] === "string" && f[iX].startsWith("=")) ? aFecha(f[iX]) : null;
-      puntos.push({ nombre: String(f[iN]).trim(), km_hoja: k, control: ctrl, cierre: cx ? cx.toISOString() : null, tipo: "" });
+      // km que retroceden: se queda el control; entre dos iguales, el primero
+      const ult = () => puntos[puntos.length - 1];
+      if (ctrl) while (puntos.length && k < ult().km_hoja && !ult().control) { const p = puntos.pop(); saltados.push(`«${p.nombre}» (km ${km(p.km_hoja)}, junto al ${km(k)})`); }
+      if (puntos.length && k < ult().km_hoja) { saltados.push(`«${nombre}» (km ${km(k)}, junto al ${km(ult().km_hoja)})`); continue; }
+      puntos.push({ nombre, km_hoja: k, control: ctrl, cierre: cx ? cx.toISOString() : null, tipo: "" });
     }
     if (!puntos.length) throw new Error("no se han encontrado puntos (filas con nombre y km)");
+    if (!puntos.some(p => p.control)) { const o = puntosDeOrganizador(filas); if (o && o.some(p => p.control)) return o; }
     let n = 0; for (const p of puntos) if (p.control === "?") p.control = "C" + (++n);
+    if (saltados.length) puntos.avisos = [`La hoja tiene km que retroceden: no se ha incluido ${saltados.join(", ")}. Revísala y, si hace falta, añade el punto a mano.`];
     return puntos;
+  }
+  // hoja de un organizador (4.38): el impreso del ACP (Contr. / LOCATION / TOTAL…), el de las SR, o LOCALIDADES / KM TOTAL.
+  // Los controles van marcados con «C» a la izquierda del nombre, con «(C.3)» o con la palabra CONTROL. Como hoja_pdf.leer_tabla
+  const COL_NOMBRE = /^(localidad|poblacion|lugar|ubicacion|location|localite|puntos? de paso|controles)/, MARCA = /^\s*(?:C|CP|PC|CONTROL)\s*\.?\s*(\d*|F)\s*$/i;
+  const CONECTORES = new Set(["de", "del", "la", "las", "los", "el", "y", "e", "a", "con", "en"]);
+  const tituloDe = t => t.toLowerCase().split(/\s+/).filter(Boolean).map((p, i) => /\d/.test(p) || p === "ffcc" || (p.length <= 3 && !/[aeiouáéíóú]/.test(p)) ? p.toUpperCase() : i && CONECTORES.has(p) ? p : p[0].toUpperCase() + p.slice(1)).join(" ");
+  function nombreDeHoja(bruto) {
+    const t = String(bruto).replace(/\(\s*C\.?\s*([0-9]+|[A-Z])\b\s*\)?/i, "").replace(/\n/g, " ").replace("FF.CC", "FFCC").replace(/^\s*\.\s*|\(\s*CONTROL\s*\)/g, " ");
+    const k = t.search(/\.\s*\S|\s*-\s+(?:seguir|tomar|continuar|volver)\b|\s+(?:seguir|tomar) (?:direc|en|hasta|hacia)\b|,\s*seguir direc/i), corto = k < 0 ? t : t.slice(0, k);
+    return tituloDe((corto.trim().length > 3 ? corto : t.split(/\.\s+(?=seguir|tomar|continuar|volver)/i)[0]).replace(/\s+/g, " ").replace(/^[ .-]+|[ .-]+$/g, ""));
+  }
+  function puntosDeOrganizador(filas) {
+    const num = v => typeof v === "number" ? v : /^\s*\d+([.,]\d+)?\s*$/.test(String(v ?? "")) ? parseFloat(String(v).replace(",", ".")) : NaN;
+    let iN = -1, iK = -1; const pts = [], saltados = [];
+    filas.forEach((f, n) => {
+      const ns = Array.from(f, c => norm(c)), a = ns.findIndex(c => COL_NOMBRE.test(c));
+      if (a >= 0) {
+        const sig = Array.from(filas[n + 1] || [], c => norm(c)), dos = Array.from({ length: Math.max(ns.length, sig.length) }, (_, i) => `${ns[i] || ""} ${sig[i] || ""}`);
+        let b = -1; for (const k of ["km total", "total", "km tot", "km acum", "acumulad", "pk"]) if ((b = dos.findIndex(c => c.includes(k))) >= 0) break;
+        if (b >= 0) { iN = a; iK = b; return; }
+      }
+      const k = iN < 0 ? NaN : Math.round(num(f[iK]) * 100) / 100, bruto = String(f[iN] ?? "").trim();
+      if (!isFinite(k) || !bruto) return;
+      const nombre = nombreDeHoja(bruto), ult = pts[pts.length - 1];
+      if (ult && k < ult.km_hoja) { if (k > 0) saltados.push(`«${nombre}» (km ${String(k).replace(".", ",")}, después del ${String(ult.km_hoja).replace(".", ",")})`); return; }
+      pts.push({ nombre, km_hoja: k, control: "", cierre: null, tipo: "", _p: /\(\s*C\.?\s*([0-9]+|[A-Z])\b/i.test(bruto), _c: f.slice(0, iN).some(c => MARCA.test(String(c ?? "").split("\n").pop())), _t: /\bCONTROL\b/.test(bruto) });
+    });
+    if (pts.length < 3) return null;
+    const via = ["_p", "_c", "_t"].find(v => pts.filter(p => p[v]).length >= 2); let n = 0;
+    if (via) { pts[0][via] = pts[pts.length - 1][via] = true; pts.forEach(p => { if (p[via]) p.control = "C" + (++n); }); }
+    const r = pts.filter((p, i) => p.control || !i || p.km_hoja > pts[i - 1].km_hoja).map(({ _p, _c, _t, ...p }) => p);
+    const texto = filas.slice(0, 30).map(f => Array.from(f, c => c ?? "").join(" ")).join(" ");
+    r.sr = r[r.length - 1].km_hoja >= KM_SR && /ROUTE\s+NAME\s*:?\s*S\.?\s?R\b|\bS\.?\s?R\.?\s*-?\s*600|SUPER\s+RANDONN[ÉE]E/i.test(texto);
+    r.avisos = saltados.length ? [`La hoja tiene km que retroceden: no se ha incluido ${saltados.join(", ")}. Revísala y, si hace falta, añade el punto a mano.`] : [];
+    return r;
   }
   async function leerHoja(fichero) {
     const ext = (fichero.name.match(/\.([a-z0-9]+)$/i) || [, ""])[1].toLowerCase();
     if (ext === "pdf" || ext === "odt" || ext === "docx") throw new Error("las hojas de organizador en PDF o documento solo las lee VenB de escritorio. Aquí, una hoja de cálculo (XLSX, ODS o CSV) con las columnas Control, Ubicación y km");
     let filas;
     if (ext === "xlsx" || ext === "xlsm") filas = await filasXLSX(await fichero.arrayBuffer());
-    else if (ext === "ods") filas = await filasODS(await fichero.arrayBuffer());
+    else if (ext === "ods") {
+      const hojas = await filasODS(await fichero.arrayBuffer()); let fallo = new Error("la hoja está vacía");
+      for (const h of hojas) try { return puntosDeFilas(h); } catch (e) { if (h === hojas[0]) fallo = e; }      // la primera que se pueda leer
+      throw fallo;
+    }
     else if (ext === "csv" || ext === "txt") filas = filasCSV(await fichero.text());
     else throw new Error("formato no admitido: usa XLSX, ODS o CSV");
     return puntosDeFilas(filas);
@@ -451,6 +501,9 @@ const VenBPlan = (() => {
     if (km > desde) h += (km - desde) / tramos[tramos.length - 1][1];
     return h;
   }
+  // Super Randonnée (4.38): 600 km o más en 60 h; sin horas de control, el cierre de cada uno va en proporción a la distancia
+  const FACTOR_SR = 0.95;         // como FACTOR_SR de datos.py: en una SR, todos los tramos algo más despacio
+  const LIMITE_SR = 60, KM_SR = 585, esSR = t => /(?:^|[^a-zá-ú])SR(?:\s*-?600)?(?:[^a-zá-ú0-9]|$)|super\s*randonn[ée]e/i.test(String(t || "").replace(/_/g, " "));
   const mediaSB = d => d < 1300 ? 13.333 : d < 1900 ? 12 : 10;
   const limiteOficial = d => LIMITES_BRM[d] ?? Math.round(d / mediaSB(d) * 1e4) / 1e4;
   function horasBRM(km, distancia, final) {
@@ -478,8 +531,8 @@ const VenBPlan = (() => {
     else ul.km = total;
     if (!pts[0].tipo) pts[0].tipo = "salida";
     if (!pts[pts.length - 1].tipo) pts[pts.length - 1].tipo = "llegada";
-    const brm = P.modalidad === "brm" && P.distancia ? +P.distancia : null;
-    if (brm) {                      // en un BRM, la salida y el final son controles
+    const brm = P.modalidad === "brm" && P.distancia ? +P.distancia : null, sr = P.modalidad === "sr", lim = brm ? limiteOficial(brm) : sr ? LIMITE_SR : null;
+    if (lim) {                      // en un BRM, la salida y el final son controles
       for (const p of [pts[0], pts[pts.length - 1]]) if (!p.control) p.control = "?";
     }
     {                               // controles C1, C2… por orden (los de la hoja con otro nombre, como «CF», se conservan)
@@ -499,13 +552,14 @@ const VenBPlan = (() => {
       return { nombre: p.nombre, control, destacado: !!control || !!p.tipo, km: +p.km.toFixed(3), km_tramo: +km_tramo.toFixed(3),
         lat, lon, alt: Math.round(alt * 10) / 10, asc_tramo: Math.round(asc_tramo * 10) / 10, asc_total: Math.round(asc * 10) / 10,
         pendiente: km_tramo > 0 ? asc_tramo / (1000 * km_tramo) : 0, tipo: p.tipo || "", parada,
-        cierre_hoja: brm ? null : (p.cierre || null), apertura_hoja: null, cierre_h: null, apertura_h: null };
+        cierre_hoja: lim ? null : (p.cierre || null), apertura_hoja: null, cierre_h: null, apertura_h: null };
     });
     if (brm) out.forEach((p, i) => {
       const fin = i === out.length - 1, [ap, ci] = horasBRM(pts[i].km_hoja ?? p.km, brm, fin);   // km de la hoja, como en VenB
       if (p.control || fin) p.cierre_h = ci;
       if (p.control && i) p.apertura_h = ap;
     });
+    if (sr) out.forEach((p, i) => { if (p.control || i === out.length - 1) p.cierre_h = i ? Math.round(LIMITE_SR * p.km / total * 60) / 60 : 0; });
     // ritmo: la tabla de velocidades escalada a la media pedida (en movimiento) o al tiempo objetivo (con paradas)
     let t1 = 0;
     out.forEach((p, i) => { if (i) t1 += p.km_tramo / (velBase(p.pendiente, V) * fatiga(p.km / total, V)); });
@@ -517,17 +571,18 @@ const VenBPlan = (() => {
       V.factor = t1 / mov;
     } else V.factor = (+P.media > 0 ? +P.media : 20) / (total / t1);
     const mov = t1 / V.factor;
-    if (brm && mov + paradas > limiteOficial(brm)) avisos.push(`A ese ritmo no llegas dentro del tiempo límite del BRM ${brm} (${limiteOficial(brm)} h).`);
-    const libre = !brm, conObjetivo = libre && P.ritmo === "objetivo" && +P.objetivo_h > 0;
+    if (lim && mov + paradas > lim) avisos.push(`A ese ritmo no llegas dentro del tiempo límite ${brm ? "del BRM " + brm : "de la Super Randonnée"} (${lim} h).`);
+    if (sr && total < KM_SR) avisos.push("Una Super Randonnée tiene 600 km o más: revisa el tipo de ruta.");
+    const libre = !lim, conObjetivo = libre && P.ritmo === "objetivo" && +P.objetivo_h > 0;
     const D = {
       nombre: P.nombre || T.nombre || "Mi ruta", subtitulo: "", salida: P.salida ? P.salida + ":00" : new Date().toISOString().slice(0, 16) + ":00",
-      limite_h: brm ? limiteOficial(brm) : conObjetivo ? +P.objetivo_h : Math.round((mov + paradas) * 100) / 100,
+      limite_h: lim ? lim : conObjetivo ? +P.objetivo_h : Math.round((mov + paradas) * 100) / 100,
       parada_defecto: defecto,
-      horario: { salida: !!P.salida, limite: !!brm || conObjetivo, objetivo: libre },
+      horario: { salida: !!P.salida, limite: !!lim || conObjetivo, objetivo: libre },
       puerto: false, desnivel_puerto: null, tramo_km: null,
       total_km: total, total_asc: Math.round(asc * 10) / 10,
       track: [], puntos: out, trazo: T.trazo, velocidades: V, base: espana(T) ? "ign_mtn" : "topo",
-      infografia: null, promotor: null, ficha: false, firme: T.firme || null,
+      sr, infografia: null, promotor: null, ficha: false, firme: T.firme || null,
       // para volver a editarla en el móvil: el track preparado y lo elegido (4.1)
       movil: { version: 1, paso: PASO, ele: T.ele, nombre_gpx: T.nombre, fuente: T.fuente, wpts: T.wpts, P: JSON.parse(JSON.stringify(P)) },
     };
@@ -535,7 +590,7 @@ const VenBPlan = (() => {
     for (let i = 0; i < T.ele.length; i += paso) { const k = kmMuestra(T, i), [a, o] = enKm(T, k); D.track.push([+a.toFixed(5), +o.toFixed(5), T.ele[i], +k.toFixed(3)]); }
     const k = total, [a, o] = enKm(T, k);
     if (D.track[D.track.length - 1][3] < k - 0.001) D.track.push([+a.toFixed(5), +o.toFixed(5), T.ele[T.ele.length - 1], +k.toFixed(3)]);
-    return { D, avisos, mov, paradas };
+    return { D, avisos, mov, paradas, media_sr: total / t1 * FACTOR_SR };
   }
   // ¿la ruta está en España (península, Baleares, Canarias)? Para el mapa del IGN
   function espana(T) {
@@ -675,7 +730,7 @@ const VenBPlan = (() => {
     const P = D.movil && D.movil.P, fin = pts[n - 1].cierre_h;
     const dist = P ? (P.modalidad === "brm" ? +P.distancia : null)
       : fin != null ? (+Object.keys(LIMITES_BRM).find(d => Math.abs(LIMITES_BRM[d] - fin) < 0.01) || null) : null;
-    const prefijo = dist ? "BRM" + dist : "RUTA" + Math.round(D.total_km);
+    const prefijo = P && P.modalidad === "sr" ? "SR" + Math.round(D.total_km) : dist ? "BRM" + dist : "RUTA" + Math.round(D.total_km);
     const nombre = `${prefijo}_${mayus(pts[0].nombre, true) || "SALIDA"}_WP.gpx`;
     const kmT = D.track.map(t => t[3]), eleT = D.track.map(t => t[2]);
     const wpts = pts.map((p, i) => {
@@ -689,6 +744,6 @@ const VenBPlan = (() => {
     return { nombre, texto: `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="VenB" xmlns="http://www.topografix.com/GPX/1/1">\n  <metadata><name>${titulo}</name></metadata>\n${wpts.join("\n")}\n  <trk><name>${titulo}</name>\n    <trkseg>\n${trk.join("\n")}\n    </trkseg>\n  </trk>\n</gpx>\n` };
   }
 
-  return { prepararTrack, firme, leerHoja, puntosDeWaypoints, ajustarKm, construir, trackDe, gpxConWaypoints, nombreCorto, nombresWaypoints, MAX_GARMIN, distanciaNominal, limiteOficial,
+  return { prepararTrack, firme, leerHoja, puntosDeWaypoints, ajustarKm, construir, trackDe, gpxConWaypoints, nombreCorto, nombresWaypoints, MAX_GARMIN, distanciaNominal, limiteOficial, LIMITE_SR, KM_SR, esSR,
     kmCercano, enKm, altEn, ascenso, espana, TIPOS, LIMITES_BRM, _test: { puntosDeFilas, filasCSV, ascenso, suavizar, simplificar, horasBRM } };
 })();

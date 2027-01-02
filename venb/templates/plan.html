@@ -15,8 +15,8 @@
   {% else %}
   <h2>No se ha podido analizar la ruta</h2>
   <div class="aviso alto">{{ e.error }}</div>
-  <p>Si el GPX no trae altitudes, VenB las toma del modelo del terreno por Internet: comprueba la conexión. Si el problema es la hoja de ruta (formato desconocido o PDF escaneado, sin texto), prepara una <b>hoja de cálculo sencilla</b> con los puntos que te interesan y vuelve a <a href="{{ url_for('planificador') }}">subir la ruta</a> con ella.</p>
-  {% include '_hoja_sencilla.html' %}
+  <p>Si el GPX no trae altitudes, VenB las toma del modelo del terreno por Internet: comprueba la conexión. Si el problema es la hoja de ruta (formato desconocido o PDF escaneado, sin texto), sube otra aquí debajo.</p>
+  <div id="t-hoja">{% set editado = false %}{% set abrir = true %}{% include '_otra_hoja.html' %}</div>
   {% endif %}
   {% if e.fase == 'analizando' %}<details><summary>Ver el detalle del proceso</summary><pre class="registro">{{ e.registro|join('\n') }}</pre></details>
   {% else %}<pre class="registro">{{ e.registro|join('\n') }}</pre>{% endif %}
@@ -26,6 +26,16 @@
 <script type="application/json" id="datos-plan">{{ {'a': a, 'p': p, 'nombre': e.nombre if e.nombre_propio else None, 'reciente': reciente, 'reglas': reglas, 'fase': e.fase, 'urlGenerar': url_for('plan_generar', pid=e.id), 'urlPuntos': url_for('plan_puntos', pid=e.id), 'urlEstado': url_for('plan_estado', pid=e.id), 'urlTrazado': url_for('plan_trazado', pid=e.id)}|tojson }}</script>
 
 {% if request.args.error %}<div class="aviso alto">{{ request.args.error }}</div>{% endif %}
+{% set ilegible = e.hoja and (a.hoja_error or 'No se ha podido leer la hoja' in (a.avisos or [])|join(' ')) %}
+{% if (ilegible or not e.hoja) and not a.editados %}
+<section class="panel" id="t-hoja">
+  <h2>{{ 'No se ha podido leer la hoja de ruta' if ilegible else 'Añadir la hoja de ruta' }}</h2>
+  {% if ilegible %}<div class="aviso alto">VenB ha leído el track, pero no la hoja de ruta «{{ e.hoja_original or e.hoja }}». Por eso el plan solo tiene la salida y el final, <b>sin los puntos de control</b>.{% if a.hoja_error %} Motivo: {{ a.hoja_error }}.{% endif %}</div>
+  <p>Sube otra versión de la hoja (si la tienes en PDF, prueba con la hoja de cálculo) o prepara una sencilla como la del ejemplo. También puedes añadir los puntos a mano en la tabla de Previsión.</p>
+  {% else %}<p>Este plan se ha creado sin hoja de ruta. Si la tienes, súbela aquí y no hará falta añadir los puntos a mano.</p>{% endif %}
+  {% set editado = p %}{% set abrir = ilegible %}{% include '_otra_hoja.html' %}
+</section>
+{% endif %}
 {% if a.avisos %}<div class="aviso medio"><b>Avisos:</b><ul class="lista">{% for x in a.avisos %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
 
 <details class="panel plegable" id="t-datos-de-la-ruta" open>
@@ -34,9 +44,51 @@
     <label>Nombre<input id="nombre" maxlength="80" size="28" data-guardar="{{ url_for('plan_nombre', pid=e.id) }}" aria-describedby="nombre-aviso"> <span id="nombre-aviso" class="suave" aria-live="polite"></span></label>
     <label>Subtítulo <span class="suave">(opcional)</span><input id="subtitulo" maxlength="120" size="28" placeholder="Madrid · Gijón · Madrid"></label>
   </div>
-  <p class="suave" id="origen-hoja">{{ a.puntos|length }} puntos de la hoja, {{ a.puntos|selectattr('control')|list|length }} controles.
+  <p class="suave" id="origen-hoja">{{ a.puntos|length }} puntos{% if e.hoja and not ilegible %} de la hoja{% endif %}, {{ a.puntos|selectattr('control')|list|length }} controles.
     {% if a.anclas %}Controles colocados con {{ a.anclas }} waypoints del GPX.{% endif %}
-    {% if a.salida %}La salida y el límite vienen de la hoja de ruta.{% else %}La hoja no trae salida ni límite: rellénalos en «Planificación temporal».{% endif %}</p>
+    {% if a.salida %}La salida y el límite vienen de la hoja de ruta.{% elif a.modalidad == 'sr' %}Es una Super Randonnée: el límite son 60 h. Falta la salida: ponla en «Planificación temporal».{% elif ilegible or not e.hoja %}Rellena la salida y el límite en «Planificación temporal».{% else %}La hoja no trae salida ni límite: rellénalos en «Planificación temporal».{% endif %}</p>
+  {% if not ((ilegible or not e.hoja) and not a.editados) %}<details class="ver" id="t-hoja"{% if request.args.error_hoja %} open{% endif %}><summary>Cambiar la hoja de ruta</summary>
+  {% set editado = p or a.editados %}{% set abrir = false %}{% include '_otra_hoja.html' %}</details>{% endif %}
+</details>
+
+<details class="panel plegable" id="t-fotos"{% if not (fotos or request.args.error_fotos) and a.modalidad != 'sr' %} hidden{% endif %} open>
+  <summary><h2>Fotos de los controles (experimental)</h2></summary>
+  {% if request.args.error_fotos %}<div class="aviso alto">{{ request.args.error_fotos }}</div>{% endif %}
+  <p>En una Super Randonnée hay que hacerse una foto en cada control. VenB toma las de muestra del organizador para que en ruta veas el lugar y el encuadre: van en el archivo de <b>Llevar en el móvil</b> y se ven sin conexión.</p>
+  <div class="aviso medio">Función experimental: el sitio de cada foto sale de los datos del organizador y puede no coincidir con el punto exacto del track. Comprueba las fotos antes de salir; manda siempre el reglamento de la prueba.</div>
+  <h3>Todas a la vez: web, PDF o XLSX</h3>
+  <form class="linea f-fotos" method="post" action="{{ url_for('plan_fotos', pid=e.id) }}" enctype="multipart/form-data">
+    <label>Página web de la prueba o de sus controles<input type="text" name="url" inputmode="url" size="44" maxlength="400" placeholder="https://…"></label>
+    <label>o un PDF o una hoja XLSX con las fotos<input type="file" name="fotos" accept=".pdf,.xlsx"></label>
+    <button>{{ 'Cambiar las fotos' if fotos and fotos.origen else 'Buscar las fotos' }}</button>
+  </form>
+  <h3>Una a una</h3>
+  <form class="linea f-fotos" method="post" action="{{ url_for('plan_fotos', pid=e.id) }}" enctype="multipart/form-data">
+    <label>Fotos sueltas (JPG, PNG o WEBP; puedes elegir varias)<input type="file" name="sueltas" accept=".jpg,.jpeg,.png,.webp" multiple required></label>
+    <button>Añadir las fotos</button>
+  </form>
+  <p class="suave">Después, escribe el texto de cada una, elige su control y comprueba el km. Si el fichero se llama como el control («03 Setenil.jpg»), VenB los rellena.</p>
+  <p class="suave" id="fotos-estado" role="status"></p>
+  {% if fotos %}
+  {% set sueltas = fotos.lista|selectattr('i', 'none')|list|length %}{% set con = fotos.lista|rejectattr('i', 'none')|map(attribute='i')|list %}
+  <p><b>{{ fotos.lista|length }} fotos</b>{% if fotos.origen %} de «{{ fotos.origen }}»{% endif %}. Comprueba que cada una está en su control y en su km. El km sale del texto del organizador o, si no lo dice, del control; puedes cambiarlo.</p>
+  {% if sueltas %}<div class="aviso medio">{{ sueltas }} {{ 'foto no encaja' if sueltas == 1 else 'fotos no encajan' }} con ningún control de la hoja. Elige su control en la lista o añádelo en la tabla de Previsión. Con su km puesto, en el móvil sale en ese km.</div>{% endif %}
+  {% set ns = namespace(sin=[]) %}{% for q in a.puntos if q.control and a.puntos.index(q) not in con %}{% set ns.sin = ns.sin + [q.control ~ ' ' ~ q.nombre] %}{% endfor %}
+  {% if ns.sin %}<p class="suave">Controles sin foto: {{ ns.sin|join(', ') }}.</p>{% endif %}
+  <div class="fotos-control">
+  {% for f in fotos.lista %}<figure data-url="{{ url_for('plan_foto_cambiar', pid=e.id, fid=f.id) }}"{% if f.i is none %} class="suelta"{% endif %}>
+    <a href="{{ url_for('plan_foto', pid=e.id, fid=f.id) }}?v={{ fotos.version }}" target="_blank"><img src="{{ url_for('plan_foto', pid=e.id, fid=f.id) }}?v={{ fotos.version }}" alt="{{ f.texto or 'Foto sin texto' }}" loading="lazy"></a>
+    <textarea rows="3" maxlength="300" aria-label="Texto de la foto" placeholder="Qué hay que fotografiar">{{ f.texto }}</textarea>
+    <select aria-label="Control de la foto"><option value="">Sin control</option>{% for q in a.puntos if q.control %}<option value="{{ a.puntos.index(q) }}"{% if f.i == a.puntos.index(q) %} selected{% endif %}>{{ q.control }} {{ q.nombre }}</option>{% endfor %}</select>
+    <label class="foto-km">km <input type="text" inputmode="decimal" size="6" value="{{ ('%g' % f.ver_km)|replace('.', ',') if f.ver_km is not none else '' }}" aria-label="Km de la foto en la hoja de ruta"></label>
+    <span class="foto-aviso"{% if f.km_control is none %} hidden{% endif %}>La hoja dice km <b>{{ ('%g' % f.km_control)|replace('.', ',') if f.km_control is not none else '' }}</b>. <button type="button" class="discreto usar">Usar ese</button></span>
+    <button type="button" class="discreto quitar">Quitar</button>
+  </figure>{% endfor %}
+  </div>
+  <p><a class="boton" href="{{ url_for('plan_fotos_pdf', pid=e.id) }}" target="_blank">PDF con las fotos</a></p>
+  <form method="post" action="{{ url_for('plan_foto_cambiar', pid=e.id, fid='todas') }}" onsubmit="return confirm('¿Quitar todas las fotos de este plan?')"><button class="discreto">Quitar todas</button></form>
+  {% endif %}
+  <p class="suave">Las fotos son del organizador: VenB las guarda solo para ti. No se incluyen en la página interactiva ni en «Ruta para una web».</p>
 </details>
 
 <details class="panel plegable" id="panel-horario" open>
@@ -89,6 +141,7 @@
     <label>Parada en cada control (min)<input id="parada-comun" inputmode="numeric" size="5" value="{{ aj.plan_parada_min }}"></label>
     <button type="button" id="rellenar">Rellenar todas las paradas con este valor</button>
   </div>
+  <div class="aviso medio" id="aviso-sr" hidden></div>
   <p class="suave" id="vel-objetivo" hidden></p>
   <p><button type="button" class="discreto" id="ajustar-objetivo" hidden>Ajustar la velocidad al tiempo objetivo</button></p>
   <p class="suave" id="vel-nota"></p>
